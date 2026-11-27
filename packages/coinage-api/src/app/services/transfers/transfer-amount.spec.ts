@@ -17,7 +17,7 @@ describe('nonnegative transfers with signed item prices', () => {
         });
     }
 
-    it.each([-3, -0.001])('rejects a negative amount of %s before rounding or changing any fields', (amount) => {
+    it.each([-3, -0.001])('rejects a negative amount of %s', (amount) => {
         const value = transfer(amount);
         const before = JSON.stringify(value);
         expect(() => prepareTransferForSave(value)).toThrow('Transfer amount must not be negative');
@@ -33,7 +33,7 @@ describe('nonnegative transfers with signed item prices', () => {
         expect(JSON.stringify(value)).toBe(before);
     });
 
-    it('derives income from explicitly selected incoming accounts without changing them', () => {
+    it('derives income from explicitly selected incoming accounts', () => {
         const value = transfer(4);
         value.originAccountId = 17;
         value.targetAccountId = 1;
@@ -44,7 +44,7 @@ describe('nonnegative transfers with signed item prices', () => {
         expect(transferExpenseAmount(value)).toBe(-4);
     });
 
-    it.each([0, 3])('does not reverse a nonnegative amount of %s', (amount) => {
+    it.each([0, 3])('keeps a nonnegative amount of %s', (amount) => {
         const value = prepareTransferForSave(transfer(amount));
         expect(value).toMatchObject({ amount, originAccountId: 1, targetAccountId: 17 });
     });
@@ -63,7 +63,7 @@ describe('nonnegative transfers with signed item prices', () => {
         expect(prepareTransferForSave(transfer(1.005)).amount).toBe(1.01);
     });
 
-    it('does not count an internal transfer as receipt spending', () => {
+    it('excludes an internal transfer from receipt spending', () => {
         const value = transfer(10);
         value.targetAccount = Object.assign(new Account(), { id: 2, userId: 7 });
         expect(transferExpenseAmount(value)).toBe(0);

@@ -190,7 +190,7 @@ describe('signed items across transfer and receipt endpoints', () => {
         expect(context.receipts.save).not.toHaveBeenCalled();
     });
 
-    it('does not discard the second occurrence of an item in advanced entry', async () => {
+    it('keeps the second occurrence of an item in advanced entry', async () => {
         const context = setup();
         await context.transferController.createTransfersFromAdvancedObject(
             context.user,
@@ -295,7 +295,7 @@ describe('signed items across transfer and receipt endpoints', () => {
         await expect(context.transferController.refundTransfer(12, { refundTargetId: 12, refundDate: '2026-11-27' })).rejects.toThrow('Cannot refund');
     });
 
-    it.each(['full', 'granular', 'advanced'])('rejects negative transfer requests in %s saves without writing items or transfers', async (mode) => {
+    it.each(['full', 'granular', 'advanced'])('rejects negative transfer requests in %s saves', async (mode) => {
         const context = setup();
         const existing = Object.assign(new Transfer(), { id: 1, amount: 4, originAccountId: 1, targetAccountId: 17, ownerUserId: 7 });
         const before = JSON.stringify(existing);

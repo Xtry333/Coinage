@@ -130,7 +130,7 @@ describe('CreateEditTransferComponent', () => {
         });
     });
 
-    it.each([false, true])('blocks a negative calculated amount without changing accounts (edit: %s)', (editMode) => {
+    it.each([false, true])('blocks a negative calculated amount (edit: %s)', (editMode) => {
         const data = TestBed.inject(CoinageDataService);
         const create = jest.spyOn(data, 'postCreateSaveTransfer').mockReturnValue(of({}));
         const edit = jest.spyOn(data, 'postGranularSaveTransfer').mockReturnValue(of({}));

@@ -9,7 +9,7 @@ export function assertNonnegativeTransferAmount(amount: number): void {
     if (amount < 0) throw new BadRequestException('Transfer amount must not be negative. Use an explicit refund for returns.');
 }
 
-/** Validate money movements without changing their explicitly selected accounts. */
+/** Validate money movements. */
 export function prepareTransferForSave<T extends Partial<Transfer>>(transfer: T): T {
     if (transfer.amount === undefined) return transfer;
     assertNonnegativeTransferAmount(transfer.amount);

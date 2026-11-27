@@ -31,9 +31,7 @@
                             placeholder="0.00"
                         />
                         @if (!isTransferAmountValid) {
-                            <p class="text-sm text-red-700" role="alert">
-                                Transfer amount must be zero or positive. Use an explicit refund for returns. Accounts will not be changed automatically.
-                            </p>
+                            <p class="text-sm text-red-700" role="alert">Transfer amount must be zero or positive. Use an explicit refund for returns.</p>
                         }
                         @if (shouldDisplayShoppingList) {
                             <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | plnCurrency }}</p>

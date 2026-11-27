@@ -19,7 +19,7 @@ export class SignedItemPrices1795776000000 implements MigrationInterface {
                     ON UPDATE CASCADE ON DELETE RESTRICT
         `);
         await queryRunner.query(`ALTER TABLE transfer RENAME COLUMN account_id TO origin_account_id`);
-        // Existing negative transfers must be corrected explicitly, never by swapping accounts.
+        // Existing negative transfers must be corrected explicitly.
         await queryRunner.query(`
             ALTER TABLE transfer ADD CONSTRAINT ck_transfer_amount_nonnegative CHECK (amount >= 0)
         `);

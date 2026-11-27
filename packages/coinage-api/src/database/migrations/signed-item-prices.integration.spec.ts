@@ -11,8 +11,8 @@ import { getPostgresConnectionOptions } from '../../app/postgres-connection-opti
 import { DatabaseSourceService } from '../../app/services/database-source.service';
 import { DateParserService } from '../../app/services/date-parser.service';
 
-// Opt in with COINAGE_SIGNED_ITEMS_DB_TEST=1. No application data is touched:
-// fixtures, migrations and assertions share a disposable schema and rolled-back transaction.
+// Opt in with COINAGE_SIGNED_ITEMS_DB_TEST=1.
+// Fixtures, migrations and assertions share a disposable schema and rolled-back transaction.
 const integration = process.env['COINAGE_SIGNED_ITEMS_DB_TEST'] === '1' ? describe : describe.skip;
 
 integration('signed item migration and balances on PostgreSQL', () => {
@@ -64,7 +64,7 @@ integration('signed item migration and balances on PostgreSQL', () => {
         if (source?.isInitialized) await source.destroy();
     });
 
-    it('defaults existing items to PRODUCT and uses a reference table rather than a native enum', async () => {
+    it('defaults existing items to PRODUCT and uses a reference table', async () => {
         expect(await runner.query(`SELECT kind_code FROM item WHERE id = 10`)).toEqual([{ kind_code: 'PRODUCT' }]);
         expect(await runner.query(`SELECT code FROM item_kind ORDER BY code`)).toEqual([{ code: 'ADJUSTMENT' }, { code: 'DEPOSIT' }, { code: 'PRODUCT' }]);
     });
@@ -93,7 +93,7 @@ integration('signed item migration and balances on PostgreSQL', () => {
         expect(Number(category.amount)).toBe(-1);
     });
 
-    it('rejects legacy negative amounts during migration instead of rewriting accounts', async () => {
+    it('rejects legacy negative amounts during migration', async () => {
         await runner.startTransaction();
         try {
             const schema = `coinage_negative_transfer_test_${process.pid}_${Date.now()}`;

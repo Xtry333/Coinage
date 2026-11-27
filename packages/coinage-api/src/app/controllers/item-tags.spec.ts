@@ -78,7 +78,7 @@ describe('item tag save and listing contracts', () => {
         expect(result.isArchived).toBe(true);
     });
 
-    it('defaults new catalog items to PRODUCT without restricting signed line prices', async () => {
+    it('defaults new catalog items to PRODUCT', async () => {
         await controller.saveItem(new CreateEditItemDTO(null, null, 'Kaucja', 5, null, null));
         expect(items.save).toHaveBeenCalledWith(expect.objectContaining({ kindCode: 'PRODUCT' }));
     });

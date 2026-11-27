@@ -1,4 +1,4 @@
-/** Item classification is reference data, not a PostgreSQL enum or a pricing restriction. */
+/** Item classification is reference data. */
 export interface ItemKindDTO {
     code: string;
     name: string;

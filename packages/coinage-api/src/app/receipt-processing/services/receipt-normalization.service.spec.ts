@@ -386,7 +386,7 @@ describe('ReceiptNormalizationService', () => {
                 expect(result.items[0].containerConfidence).toBe('dimension-match');
             });
 
-            it.each([-2.49, 2.49])('matches packaging by magnitude without changing a signed price of %s', async (price) => {
+            it.each([-2.49, 2.49])('matches packaging by magnitude for a signed price of %s', async (price) => {
                 itemsWithContainersDao.getContainersUsedWithItem.mockResolvedValue([
                     makeItemContainerPair(42, 7, 'Small', { volume: 1, volumeUnit: 'l' }),
                     makeItemContainerPair(42, 8, 'Large', { volume: 2, volumeUnit: 'l' }),

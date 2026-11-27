@@ -38,7 +38,7 @@ describe('TransferDao', () => {
         expect(repository.save).toHaveBeenCalledWith({ id: 3, tags: [], editedDate: expect.any(Date) });
     });
 
-    it.each(['save', 'insert'] as const)('rejects negative amounts before %s without swapping accounts', async (method) => {
+    it.each(['save', 'insert'] as const)('rejects negative amounts before %s', async (method) => {
         const transfer = Object.assign(new Transfer(), { amount: -3, originAccountId: 1, targetAccountId: 17 });
         await expect(dao[method](transfer)).rejects.toThrow('must not be negative');
         expect(repository[method]).not.toHaveBeenCalled();

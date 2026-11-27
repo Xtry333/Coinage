@@ -63,7 +63,7 @@ describe('signed receipt review', () => {
         );
     });
 
-    it('blocks a negative receipt total without submitting or changing accounts', async () => {
+    it('blocks a negative receipt total', async () => {
         const { component, confirmReceipt, notifications } = setup();
         component.selectedOriginAccountId = 1;
         await component.onConfirm();
@@ -85,7 +85,7 @@ describe('signed receipt review', () => {
         expect(component.isSubmitting).toBe(false);
     });
 
-    it('can change the total of a negative-price line without introducing negative quantity', () => {
+    it('can change the total of a negative-price line', () => {
         const { component } = setup();
         const item = component.items[1];
         component.onQtyChange(item);
