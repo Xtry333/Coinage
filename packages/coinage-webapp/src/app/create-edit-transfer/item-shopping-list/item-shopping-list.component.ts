@@ -76,38 +76,11 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             parts.push(container.name);
         }
 
-        if (container.weight && container.weightUnit) {
-            parts.push(`${container.weight}${container.weightUnit}`);
-        }
-
-        if (container.volume && container.volumeUnit) {
-            parts.push(`${container.volume}${container.volumeUnit}`);
-        }
-
         return parts.length > 0 ? ` [${parts.join(', ')}]` : '';
     }
 
     public getContainerDisplayName(container: ContainerDTO): string {
-        const parts: string[] = [];
-
-        if (container.name) {
-            parts.push(container.name);
-        }
-
-        const specs: string[] = [];
-        if (container.weight && container.weightUnit) {
-            specs.push(`${container.weight}${container.weightUnit}`);
-        }
-
-        if (container.volume && container.volumeUnit) {
-            specs.push(`${container.volume}${container.volumeUnit}`);
-        }
-
-        if (specs.length > 0) {
-            parts.push(`(${specs.join(', ')})`);
-        }
-
-        return parts.join(' ');
+        return container.name || 'Unnamed format';
     }
 
     private filterItems(): void {

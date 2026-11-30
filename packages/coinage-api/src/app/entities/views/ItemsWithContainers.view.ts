@@ -2,15 +2,14 @@ import { ManyToOne, ViewColumn, ViewEntity } from 'typeorm';
 
 import type { PackagingMeasurement } from '@app/interfaces';
 
-import { ITEMS_WITH_MEASUREMENTS_V1 } from '../../../database/sql/product-packaging-contents-v1';
+import { ITEMS_WITH_MEASUREMENTS_V2 } from '../../../database/sql/items-with-measurements-v2';
 import { Container } from '../Container.entity';
 import { Item } from '../Item.entity';
 import { ItemPackaging } from '../ItemPackaging.entity';
-import { DecimalToNumberTransformer } from '../transformers/decimal-to-number.transformer';
 import { ItemPackagingContents } from './ItemPackagingContents.view';
 
 @ViewEntity({
-    expression: ITEMS_WITH_MEASUREMENTS_V1,
+    expression: ITEMS_WITH_MEASUREMENTS_V2,
     dependsOn: [Item, Container, ItemPackaging, ItemPackagingContents],
 })
 export class ItemsWithContainers {
@@ -31,12 +30,6 @@ export class ItemsWithContainers {
     public itemCategoryId!: number | null;
 
     @ViewColumn()
-    public itemContainerSize!: number | null;
-
-    @ViewColumn()
-    public itemContainerSizeUnit!: string | null;
-
-    @ViewColumn()
     public itemCreatedDate!: Date;
 
     @ViewColumn()
@@ -48,22 +41,6 @@ export class ItemsWithContainers {
     @ViewColumn()
     public containerName!: string | null;
 
-    @ViewColumn()
-    public containerWeight!: number | null;
-
-    @ViewColumn()
-    public containerWeightUnit!: string | null;
-
-    @ViewColumn()
-    public containerVolume!: number | null;
-
-    @ViewColumn()
-    public containerVolumeUnit!: string | null;
-
-    @ViewColumn({ transformer: new DecimalToNumberTransformer() })
-    public containerItemCount!: number | null;
-
-    // Keep these for backward compatibility if needed
     @ManyToOne(() => Item, { eager: true, nullable: false })
     public item!: Item | null;
 

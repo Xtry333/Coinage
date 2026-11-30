@@ -199,7 +199,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     }
 
     public containerLabel(container: ContainerDTO): string {
-        return `${container.id} · ${packagingLabel({ ...container, containerId: container.id, containerName: container.name, barcode: null })}`;
+        return `${container.id} · ${container.name || 'Unnamed format'}`;
     }
 
     public editSharedContainer(id: number): void {

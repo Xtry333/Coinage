@@ -7,7 +7,8 @@ import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
-import { ItemPackagingService, validatePackaging } from './item-packaging.service';
+import { ItemPackagingContents } from '../entities/views/ItemPackagingContents.view';
+import { ItemPackagingService, toPackagingDTO, validatePackaging } from './item-packaging.service';
 
 const input: ItemPackagingInput = {
     containerId: 7,
@@ -63,6 +64,42 @@ describe('packaging validation', () => {
     ])('rejects invalid names or manually supplied composite totals: %p', (patch) => {
         expect(() => validatePackaging({ ...input, ...patch })).toThrow();
     });
+
+    it('ignores stale compatibility totals on an outer package with an authoritative empty measurement list', () => {
+        expect(() => validatePackaging({ ...input, name: 'Box', containedPackagingId: 1, containedCount: 24, measurements: [] })).not.toThrow();
+    });
+});
+
+describe('packaging response compatibility projections', () => {
+    it('derives projections from measurement rows, never stale scalar fields', () => {
+        const packaging = Object.assign(new ItemPackaging(), {
+            id: 1,
+            itemId: 10,
+            name: 'Unknown package',
+            measurements: [],
+            volume: 500,
+            volumeUnit: 'ml',
+            itemCount: 1,
+        });
+        expect(toPackagingDTO(packaging)).toMatchObject({ measurements: [], volume: null, volumeUnit: null, itemCount: null });
+        packaging.projectLegacyContents();
+        expect(packaging).toMatchObject({ volume: null, volumeUnit: null, itemCount: null });
+    });
+
+    it('projects outer totals only from the derived measurement array while retaining the legacy structural count', () => {
+        const packaging = Object.assign(new ItemPackaging(), {
+            contents: Object.assign(new ItemPackagingContents(), {
+                measurements: [{ kind: 'volume', value: 6, unit: 'l' }],
+                itemCount: 24,
+                volume: 999,
+                volumeUnit: 'ml',
+            }),
+            measurements: [],
+        });
+        packaging.projectLegacyContents();
+        expect(packaging).toMatchObject({ volume: 6, volumeUnit: 'l', itemCount: 24 });
+        expect(toPackagingDTO(packaging)).toMatchObject({ measurements: [{ kind: 'volume', value: 6, unit: 'l' }], volume: 6, itemCount: 24 });
+    });
 });
 
 describe('derived packaging contents', () => {
@@ -116,7 +153,7 @@ describe('ItemPackagingService', () => {
 
     beforeEach(() => {
         variants = [];
-        container = Object.assign(new Container(), { id: 7, name: 'Can', weight: null, weightUnit: null, volume: 330, volumeUnit: 'ml', itemCount: 1 });
+        container = Object.assign(new Container(), { id: 7, name: 'Can' });
         repository = {
             find: jest.fn(async ({ where }) => variants.filter((p) => Object.entries(where).every(([key, value]) => p[key as keyof ItemPackaging] === value))),
             findOneBy: jest.fn(
@@ -166,7 +203,7 @@ describe('ItemPackagingService', () => {
         expect(first.id).not.toBe(second.id);
         expect(first.volume).toBe(330);
         expect(otherProduct.weight).toBe(400);
-        expect(container.volume).toBe(330);
+        expect(container).toEqual({ id: 7, name: 'Can' });
         expect(items.findOne).toHaveBeenCalledWith({ where: { id: 10 }, lock: { mode: 'pessimistic_write' }, loadEagerRelations: false });
     });
 
@@ -251,7 +288,7 @@ describe('ItemPackagingService', () => {
         expect(corrected).toMatchObject({ id: original.id, name: 'Corrected can', volume: 350, isPreferred: true, isArchived: false });
         expect(variants).toHaveLength(2);
         expect(variants.find((p) => p.id === other.id)).toMatchObject({ name: 'Can', volume: 330 });
-        expect(container).toMatchObject({ name: 'Can', volume: 330 });
+        expect(container).toEqual({ id: 7, name: 'Can' });
     });
 
     it('corrects archived packages without reactivating them or taking preference from the current package', async () => {
@@ -318,17 +355,10 @@ describe('ItemPackagingService', () => {
         expect(await service.resolve(10, null, 7, previous)).toBeNull();
     });
 
-    it('snapshots legacy container selections per product, reusing an exact match', async () => {
-        const first = await service.resolve(10, undefined, 7);
-        const repeated = await service.resolve(10, undefined, 7);
-        const otherProduct = await service.resolve(20, undefined, 7);
-        expect(first?.id).toBe(repeated?.id);
-        expect(otherProduct?.id).not.toBe(first?.id);
-        container.volume = 500;
-        expect(first?.volume).toBe(330);
-        const changed = await service.resolve(10, undefined, 7);
-        expect(changed?.volume).toBe(500);
-        expect(changed?.id).not.toBe(first?.id);
+    it('requires a product variant instead of inferring a size from a shared container', async () => {
+        await expect(service.resolve(10, undefined, 7)).rejects.toThrow('Select a product packaging variant');
+        expect(transaction).not.toHaveBeenCalled();
+        expect(repository.save).not.toHaveBeenCalled();
     });
 
     it('validates before entering a transaction and checks catalog references', async () => {

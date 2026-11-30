@@ -1,10 +1,10 @@
-import { ContainersController } from './containers.controller';
 import { ContainerDao } from '../daos/container.dao';
 import { ItemsWithContainersDao } from '../daos/itemsWithContainers.dao';
 import { SharedContainersService } from '../services/shared-containers.service';
+import { ContainersController } from './containers.controller';
 
 describe('ContainersController legacy compatibility', () => {
-    it('does not substitute packaging names or composite totals for shared container definitions', async () => {
+    it('returns only shared names, ignoring stale sizes and product packaging totals', async () => {
         const getById = jest.fn().mockResolvedValue({
             id: 7,
             name: 'Legacy can',
@@ -31,9 +31,9 @@ describe('ContainersController legacy compatibility', () => {
                 name: 'Legacy can',
                 weight: null,
                 weightUnit: null,
-                volume: 250,
-                volumeUnit: 'ml',
-                itemCount: 1,
+                volume: null,
+                volumeUnit: null,
+                itemCount: null,
             },
         ]);
         expect(getById).toHaveBeenCalledTimes(1);

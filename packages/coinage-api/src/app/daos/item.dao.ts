@@ -4,8 +4,8 @@ import { Equal, ILike, In, Raw, Repository } from 'typeorm';
 
 import { ItemWithLastUsedPriceDTO, TagDTO } from '@app/interfaces';
 
-import { BaseDao } from './base.dao';
 import { Item } from '../entities/Item.entity';
+import { BaseDao } from './base.dao';
 
 interface ItemWithLastUsedPriceDBObject {
     id: number;
@@ -15,8 +15,6 @@ interface ItemWithLastUsedPriceDBObject {
     last_unit_price: number | null;
     last_used_date: Date | null;
     category_id: number;
-    container_size: number | null;
-    container_size_unit: string | null;
     tags: TagDTO[];
 }
 
@@ -65,8 +63,8 @@ export class ItemDao extends BaseDao {
                 new ItemWithLastUsedPriceDTO(
                     item.id,
                     this.formatItemName(item),
-                    item.container_size,
-                    item.container_size_unit,
+                    null,
+                    null,
                     item.last_used_date,
                     item.last_unit_price ?? 0,
                     item.category_id,
@@ -77,7 +75,7 @@ export class ItemDao extends BaseDao {
     }
 
     private formatItemName(item: ItemWithLastUsedPriceDBObject): string {
-        return `${item.brand ?? ''} ${item.name} ${item.container_size ?? ''}${item.container_size ? item.container_size_unit : ''}`.trim();
+        return [item.brand?.trim(), item.name].filter(Boolean).join(' ');
     }
 
     public save(entity: Item): Promise<Item> {

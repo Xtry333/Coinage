@@ -1,7 +1,8 @@
 import { createSpyFromClass, Spy } from 'jest-auto-spies';
 import { DataSource } from 'typeorm';
 
-import { makeCategory, makeContainer, makeContractor, makeItem, makeItemContainerPair } from '@coinage-app/test/mock-generators/receipt-normalization.mock';
+import { PackagingMeasurement } from '@app/interfaces';
+import { makeCategory, makeContractor, makeItem, makeItemContainerPair } from '@coinage-app/test/mock-generators/receipt-normalization.mock';
 
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
@@ -13,10 +14,10 @@ import { matchesDimensions, parseContainerDimensions, ReceiptNormalizationServic
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeDataSource(priceRows: Array<{ containerId: number; lastUnitPrice: number }> = [], containers = []): Partial<DataSource> {
+function makeDataSource(priceRows: Array<{ packagingId: number; lastUnitPrice: number }> = []): Partial<DataSource> {
     return {
         query: jest.fn().mockResolvedValue(priceRows),
-        getRepository: jest.fn().mockReturnValue({ find: jest.fn().mockResolvedValue(containers) }),
+        getRepository: jest.fn(),
     };
 }
 
@@ -95,54 +96,43 @@ describe('parseContainerDimensions', () => {
 // ─── matchesDimensions ────────────────────────────────────────────────────────
 
 describe('matchesDimensions', () => {
-    it('matches by volume', () => {
-        const c = { volume: 1, volumeUnit: 'L', weight: null, weightUnit: null, itemCount: null };
-        expect(matchesDimensions(c, { volume: 1, volumeUnit: 'L' })).toBe(true);
-    });
+    const volume = (value: number, unit: string): PackagingMeasurement => ({ kind: 'volume', value, unit });
+    const mass = (value: number, unit: string): PackagingMeasurement => ({ kind: 'mass', value, unit });
+    const count = (value: number): PackagingMeasurement => ({ kind: 'count', value, unit: 'pcs' });
 
-    it('matches by volume case-insensitively', () => {
-        const c = { volume: 500, volumeUnit: 'ml', weight: null, weightUnit: null, itemCount: null };
-        expect(matchesDimensions(c, { volume: 500, volumeUnit: 'ML' })).toBe(true);
-    });
-
-    it('matches by weight', () => {
-        const c = { volume: null, volumeUnit: null, weight: 250, weightUnit: 'g', itemCount: null };
-        expect(matchesDimensions(c, { weight: 250, weightUnit: 'g' })).toBe(true);
-    });
-
-    it('does not match when volume value differs', () => {
-        const c = { volume: 2, volumeUnit: 'L', weight: null, weightUnit: null, itemCount: null };
-        expect(matchesDimensions(c, { volume: 1, volumeUnit: 'L' })).toBe(false);
-    });
-
-    it('does not match when unit differs', () => {
-        const c = { volume: 500, volumeUnit: 'L', weight: null, weightUnit: null, itemCount: null };
-        expect(matchesDimensions(c, { volume: 500, volumeUnit: 'ML' })).toBe(false);
-    });
-
-    it('does not match when container has no dimensions', () => {
-        const c = { volume: null, volumeUnit: null, weight: null, weightUnit: null, itemCount: null };
-        expect(matchesDimensions(c, { volume: 1, volumeUnit: 'L' })).toBe(false);
+    it.each([
+        [volume(1, 'l'), { volume: 1, volumeUnit: 'L' }, true],
+        [volume(500, 'ml'), { volume: 500, volumeUnit: 'ML' }, true],
+        [mass(250, 'g'), { weight: 250, weightUnit: 'g' }, true],
+        [volume(2, 'l'), { volume: 1, volumeUnit: 'l' }, false],
+        [volume(500, 'l'), { volume: 500, volumeUnit: 'ml' }, false],
+        [volume(0.005, 'l'), { volume: 0.01, volumeUnit: 'l' }, false],
+        [volume(1, 'm3'), { volume: 1000, volumeUnit: 'l' }, true],
+    ])('compares declared measurements in compatible units: %p', (measurement, parsed, expected) => {
+        expect(matchesDimensions({ measurements: [measurement] }, parsed)).toBe(expected);
     });
 
     it('matches equivalent units and multipack totals while rejecting individual packages', () => {
         const parsed = parseContainerDimensions('Cola 24x250ml');
         if (!parsed) throw new Error('Expected multipack dimensions');
-        expect(matchesDimensions({ volume: 6, volumeUnit: 'l', itemCount: 24 }, parsed)).toBe(true);
-        expect(matchesDimensions({ volume: 250, volumeUnit: 'ml', itemCount: 1 }, parsed)).toBe(false);
-        expect(matchesDimensions({ volume: 6, volumeUnit: 'l', itemCount: 12 }, parsed)).toBe(false);
+        expect(matchesDimensions({ measurements: [volume(6, 'l'), count(24)] }, parsed)).toBe(true);
+        expect(matchesDimensions({ measurements: [volume(250, 'ml'), count(1)] }, parsed)).toBe(false);
+        expect(matchesDimensions({ measurements: [volume(6, 'l'), count(12)] }, parsed)).toBe(false);
         const yogurt = parseContainerDimensions('Jogurt 4x125g');
         if (!yogurt) throw new Error('Expected multipack dimensions');
-        expect(matchesDimensions({ weight: 0.5, weightUnit: 'kg', itemCount: 4 }, yogurt)).toBe(true);
+        expect(matchesDimensions({ measurements: [mass(0.5, 'kg'), count(4)] }, yogurt)).toBe(true);
     });
 
     it('matches count-only packs and requires every explicit measurement to agree', () => {
-        expect(matchesDimensions({ itemCount: 10 }, { itemCount: 10 })).toBe(true);
-        expect(matchesDimensions({ itemCount: 6 }, { itemCount: 10 })).toBe(false);
-        expect(
-            matchesDimensions({ volume: 1, volumeUnit: 'l', weight: 500, weightUnit: 'g' }, { volume: 1, volumeUnit: 'l', weight: 1, weightUnit: 'kg' }),
-        ).toBe(false);
-        expect(matchesDimensions({ volume: 0.005, volumeUnit: 'l' }, { volume: 0.01, volumeUnit: 'l' })).toBe(false);
+        expect(matchesDimensions({ measurements: [count(10)] }, { itemCount: 10 })).toBe(true);
+        expect(matchesDimensions({ measurements: [count(6)] }, { itemCount: 10 })).toBe(false);
+        expect(matchesDimensions({ measurements: [volume(1, 'l'), mass(500, 'g')] }, { volume: 1, volumeUnit: 'l', weight: 1, weightUnit: 'kg' })).toBe(false);
+    });
+
+    it.each([[], undefined])('never falls back to legacy projections for unknown measurements: %p', (measurements) => {
+        const stale = { measurements, volume: 1, volumeUnit: 'l', itemCount: 1 };
+        expect(matchesDimensions(stale, { volume: 1, volumeUnit: 'l' })).toBe(false);
+        expect(matchesDimensions(stale, { itemCount: 1 })).toBe(false);
     });
 
     it('requires optional coverage and energy measurements to match rather than guessing by price', () => {
@@ -150,7 +140,6 @@ describe('matchesDimensions', () => {
         expect(matchesDimensions({ measurements: [{ kind: 'coverage', value: 2, unit: 'm2' }] }, { coverage: 1.44 })).toBe(false);
         expect(matchesDimensions({ measurements: [] }, { coverage: 1.44 })).toBe(false);
         expect(matchesDimensions({ measurements: [{ kind: 'energy', value: 2000, unit: 'wh' }] }, { energy: 2 })).toBe(true);
-        expect(matchesDimensions({ volume: 1, volumeUnit: 'm3' }, { volume: 1000, volumeUnit: 'l' })).toBe(true);
     });
 });
 
@@ -381,8 +370,8 @@ describe('ReceiptNormalizationService', () => {
                 // Container 7 (1L) last price: 2.39 — close to receipt price 2.49 (~4%)
                 // Container 8 (2L) last price: 4.99 — far from receipt price 2.49 (~100%)
                 dataSource.query = jest.fn().mockResolvedValue([
-                    { containerId: 7, lastUnitPrice: 2.39 },
-                    { containerId: 8, lastUnitPrice: 4.99 },
+                    { packagingId: 7, lastUnitPrice: 2.39 },
+                    { packagingId: 8, lastUnitPrice: 4.99 },
                 ]);
 
                 const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2%', price: 2.49 }] });
@@ -413,8 +402,8 @@ describe('ReceiptNormalizationService', () => {
                     makeItemContainerPair(42, 8, 'Large', { volume: 2, volumeUnit: 'l' }),
                 ]);
                 dataSource.query = jest.fn().mockResolvedValue([
-                    { containerId: 7, lastUnitPrice: -2.39 },
-                    { containerId: 8, lastUnitPrice: 4.99 },
+                    { packagingId: 7, lastUnitPrice: -2.39 },
+                    { packagingId: 8, lastUnitPrice: 4.99 },
                 ]);
                 const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2%', price }] });
                 expect(result.items[0].price).toBe(price);
@@ -424,7 +413,7 @@ describe('ReceiptNormalizationService', () => {
 
             it('does not auto-assign the only variant when the receipt specifies a different size', async () => {
                 itemsWithContainersDao.getContainersUsedWithItem.mockResolvedValue([makeItemContainerPair(42, 7, 'Small', { volume: 0.5, volumeUnit: 'l' })]);
-                dataSource.query = jest.fn().mockResolvedValue([{ containerId: 7, lastUnitPrice: 2.49 }]);
+                dataSource.query = jest.fn().mockResolvedValue([{ packagingId: 7, lastUnitPrice: 2.49 }]);
                 const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2% 1L', price: 2.49 }] });
                 expect(result.items[0].suggestedContainer).toBeNull();
                 expect(result.items[0].needsContainerConfirmation).toBe(true);
@@ -436,8 +425,8 @@ describe('ReceiptNormalizationService', () => {
                 itemsWithContainersDao.getContainersUsedWithItem.mockResolvedValue([pair1L, pair2L]);
                 // Prices are far from receipt price — no price match
                 dataSource.query = jest.fn().mockResolvedValue([
-                    { containerId: 7, lastUnitPrice: 10.0 },
-                    { containerId: 8, lastUnitPrice: 20.0 },
+                    { packagingId: 7, lastUnitPrice: 10.0 },
+                    { packagingId: 8, lastUnitPrice: 20.0 },
                 ]);
 
                 // OCR name contains "1L" → should match the 1L container
@@ -455,8 +444,8 @@ describe('ReceiptNormalizationService', () => {
                 itemsWithContainersDao.getContainersUsedWithItem.mockResolvedValue([pair1L, pair2L]);
                 // Prices far off — no price match
                 dataSource.query = jest.fn().mockResolvedValue([
-                    { containerId: 7, lastUnitPrice: 10.0 },
-                    { containerId: 8, lastUnitPrice: 20.0 },
+                    { packagingId: 7, lastUnitPrice: 10.0 },
+                    { packagingId: 8, lastUnitPrice: 20.0 },
                 ]);
                 // OCR name has no dimensions — no dimension match either
                 const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2%', price: 2.49 }] });
@@ -469,33 +458,31 @@ describe('ReceiptNormalizationService', () => {
                 expect(item.historicalContainers.map((c) => c.id)).toEqual(expect.arrayContaining([7, 8]));
             });
 
-            it('falls through to name-based extraction when item has no container history', async () => {
+            it('leaves packaging unspecified when the product has no variants, even with an OCR size', async () => {
                 itemsWithContainersDao.getContainersUsedWithItem.mockResolvedValue([]);
-                const oneL = makeContainer(5, '1L butelka', { volume: 1, volumeUnit: 'L' });
-                (dataSource.getRepository as jest.Mock).mockReturnValue({ find: jest.fn().mockResolvedValue([oneL]) });
 
                 const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2% 1L', price: 2.49 }] });
                 const item = result.items[0];
 
-                expect(item.suggestedContainer?.id).toBe(5);
-                expect(item.containerConfidence).toBe('dimension-match');
-                expect(item.needsContainerConfirmation).toBe(true);
+                expect(item.suggestedContainer).toBeNull();
+                expect(item.containerConfidence).toBe('none');
+                expect(item.needsContainerConfirmation).toBe(false);
+                expect(dataSource.getRepository).not.toHaveBeenCalled();
             });
         });
 
         describe('for a new item', () => {
-            it('suggests a container by dimension when OCR name contains volume', async () => {
+            it('never borrows another product’s shared size when OCR contains a volume', async () => {
                 itemDao.getAll.mockResolvedValue([]);
-                const halfLitre = makeContainer(3, '500ml butelka', { volume: 500, volumeUnit: 'ML' });
-                (dataSource.getRepository as jest.Mock).mockReturnValue({ find: jest.fn().mockResolvedValue([halfLitre]) });
 
                 const result = await service.normalize({ items: [{ name: 'Nowy sok 500ml', price: 3.99 }] });
                 const item = result.items[0];
 
                 expect(item.isNew).toBe(true);
-                expect(item.suggestedContainer?.id).toBe(3);
-                expect(item.containerConfidence).toBe('dimension-match');
-                expect(item.needsContainerConfirmation).toBe(true);
+                expect(item.suggestedContainer).toBeNull();
+                expect(item.containerConfidence).toBe('none');
+                expect(item.needsContainerConfirmation).toBe(false);
+                expect(dataSource.getRepository).not.toHaveBeenCalled();
             });
 
             it('returns no container suggestion when OCR name has no dimension info', async () => {

@@ -60,13 +60,26 @@ describe('item tag save and listing contracts', () => {
         item.brand = 'Old brand';
         item.categoryId = 5;
         tags.getByIds.mockResolvedValue([]);
-        const result = await controller.saveItem(new CreateEditItemDTO(2, null, 'Oat milk', null, 500, 'ml', []));
+        const result = await controller.saveItem(new CreateEditItemDTO(2, null, 'Oat milk', null, null, null, []));
 
         expect(items.getById).toHaveBeenCalledWith(2);
         expect(items.save).toHaveBeenCalledWith(item);
-        expect(item).toMatchObject({ id: 2, brand: null, name: 'Oat milk', categoryId: null, containerSize: 500, containerSizeUnit: 'ml', tags: [] });
+        expect(item).toMatchObject({ id: 2, brand: null, name: 'Oat milk', categoryId: null, tags: [] });
+        expect(item).not.toHaveProperty('containerSize');
         expect(result).toEqual({ insertedId: 2 });
         expect(transferItems.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [500, 'ml'],
+        [null, 'ml'],
+        [500, null],
+    ])('rejects retired item size fields %p/%p before writing', async (size, unit) => {
+        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, size as number, unit as string))).rejects.toThrow(
+            'Item-level sizes are retired',
+        );
+        expect(items.getById).not.toHaveBeenCalled();
+        expect(items.save).not.toHaveBeenCalled();
     });
 
     it('includes archive status in item details', async () => {
@@ -142,7 +155,12 @@ describe('item tag save and listing contracts', () => {
                 transfer: Promise.resolve(transfer),
                 unitPrice: 3,
                 packagingId: index + 10,
-                packaging: Object.assign(new ItemPackaging(), { id: index + 10, itemId: 2, containerId: 7, volume, volumeUnit: 'ml' }),
+                packaging: Object.assign(new ItemPackaging(), {
+                    id: index + 10,
+                    itemId: 2,
+                    containerId: 7,
+                    measurements: [{ kind: 'volume', value: volume, unit: 'ml' }],
+                }),
             }),
         );
         transferItems.findAllWithItemAndContainer.mockResolvedValue(lines);
@@ -200,7 +218,13 @@ describe('item tag save and listing contracts', () => {
                 volumeUnit: null,
                 containedPackagingId: 24,
                 containedCount: 24,
-                contents: Object.assign(new ItemPackagingContents(), { volume: 6, volumeUnit: 'l', itemCount: 24 }),
+                contents: Object.assign(new ItemPackagingContents(), {
+                    measurements: [
+                        { kind: 'volume', value: 6, unit: 'l' },
+                        { kind: 'count', value: 24, unit: 'pcs' },
+                    ],
+                    itemCount: 24,
+                }),
             }),
         });
         transferItems.findAllWithItemAndContainer.mockResolvedValue([line]);
@@ -214,5 +238,25 @@ describe('item tag save and listing contracts', () => {
                 lastUnitPrice: 48,
             }),
         ]);
+    });
+
+    it.each([false, true])('does not infer unknown product contents from stale sizes (has package: %s)', async (hasPackage) => {
+        Object.assign(item, { containerSize: 500, containerSizeUnit: 'ml' });
+        const container = Object.assign(new Container(), { id: 7, name: 'Bottle', volume: 900, volumeUnit: 'ml' });
+        const line = Object.assign(new TransferItem(), {
+            id: 99,
+            item,
+            containerId: 7,
+            container: Promise.resolve(container),
+            transfer: Promise.resolve(Object.assign(new Transfer(), { createdDate: new Date('2026-11-01'), currency: { symbol: 'PLN' } })),
+            packagingId: hasPackage ? 25 : null,
+            packaging: hasPackage ? Object.assign(new ItemPackaging(), { id: 25, name: 'Unmeasured', measurements: [], volume: 800, volumeUnit: 'ml' }) : null,
+        });
+        transferItems.findAllWithItemAndContainer.mockResolvedValue([line]);
+        transferItems.findByItemId.mockResolvedValue([]);
+        items.getAll.mockResolvedValue([item]);
+        const [row] = await controller.getAllItemsWithContainers();
+        expect(row).toMatchObject({ containerSize: null, containerSizeUnit: null, packagingMeasurements: [], containerVolume: null });
+        expect((await controller.getItemById(2)).container).toBeNull();
     });
 });

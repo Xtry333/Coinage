@@ -14,9 +14,9 @@ export class ItemWithContainerDTO {
     public tags!: TagDTO[];
 
     // Deprecated item-level container fields (marked for removal)
-    /** @deprecated Use containerName, containerWeight, containerVolume instead */
+    /** @deprecated Always null. Use packagingMeasurements. */
     public containerSize?: number | null;
-    /** @deprecated Use containerName, containerWeight, containerVolume instead */
+    /** @deprecated Always null. Use packagingMeasurements. */
     public containerSizeUnit?: string | null;
 
     // Container entity information

@@ -15,8 +15,7 @@ export class ItemDetailsDTO {
     public tags!: TagDTO[];
     public isArchived!: boolean;
     /**
-     * @deprecated Prefer transfer-level container fields on TransferWithItemDetailsDTO.
-     * Kept for backward compatibility.
+     * @deprecated Always null. Use transfer-level packagingMeasurements.
      */
     @Type(() => ItemContainer) public container!: ItemContainer | null;
     @Type(() => Date) public createdDate!: Date;
@@ -42,10 +41,15 @@ export class TransferWithItemDetailsDTO {
     public quantity!: number;
     public unitPrice!: number;
     public containerName!: string | null;
+    /** @deprecated Projection of packagingMeasurements for older clients. */
     public containerWeight!: number | null;
+    /** @deprecated Use packagingMeasurements. */
     public containerWeightUnit!: Unit | null;
+    /** @deprecated Use packagingMeasurements. */
     public containerVolume!: number | null;
+    /** @deprecated Use packagingMeasurements. */
     public containerVolumeUnit!: Unit | null;
+    /** @deprecated Legacy structural count; only measurements declare pieces. */
     public containerItemCount!: number | null;
     @Type(() => Date) public date!: Date;
 }

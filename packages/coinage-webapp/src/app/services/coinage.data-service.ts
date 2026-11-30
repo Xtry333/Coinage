@@ -41,7 +41,6 @@ import {
     TotalInMonthByCategory,
     TransferDTO,
     TransferDetailsDTO,
-    UpdateSharedContainerDTO,
 } from '@app/interfaces';
 
 @Injectable({
@@ -240,10 +239,8 @@ export class CoinageDataService {
         return { id: response.insertedId, name: trimmed, weight: null, weightUnit: null, volume: null, volumeUnit: null, itemCount: null };
     }
 
-    public updateSharedContainer(container: ContainerDTO, correctMatchingPackaging: boolean, acknowledgeHistoricalImpact: boolean): Promise<BaseResponseDTO> {
-        const { id, ...fields } = container;
-        const request: UpdateSharedContainerDTO = { ...fields, correctMatchingPackaging, acknowledgeHistoricalImpact };
-        return lastValueFrom(this.http.put<BaseResponseDTO>(`${CoinageDataService.API_URL}containers/${id}`, request));
+    public updateSharedContainer(container: Pick<ContainerDTO, 'id' | 'name'>): Promise<BaseResponseDTO> {
+        return lastValueFrom(this.http.put<BaseResponseDTO>(`${CoinageDataService.API_URL}containers/${container.id}`, { name: container.name }));
     }
 
     public deleteTransfer(transferId: number): Observable<boolean> {

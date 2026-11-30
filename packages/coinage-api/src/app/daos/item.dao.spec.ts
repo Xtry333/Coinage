@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 
-import { ItemDao } from './item.dao';
 import { Item } from '../entities/Item.entity';
+import { ItemDao } from './item.dao';
 
 describe('item picker tag projection', () => {
     it('returns tags with the last-used-price rows, including never-used items', async () => {
@@ -12,8 +12,8 @@ describe('item picker tag projection', () => {
                 name: 'Milk',
                 brand: null,
                 category_id: 5,
-                container_size: null,
-                container_size_unit: null,
+                container_size: 500,
+                container_size_unit: 'ml',
                 last_used_date: null,
                 last_unit_price: null,
                 tags,
@@ -23,6 +23,9 @@ describe('item picker tag projection', () => {
         const [item] = await dao.getAllWithLastUsedPrice();
         expect(item.tags).toEqual(tags);
         expect(item.lastUsedDate).toBeNull();
+        expect(item.name).toBe('Milk');
+        expect(item.containerSize).toBeNull();
+        expect(item.containerSizeUnit).toBeNull();
         expect(query.mock.calls[0][0]).toContain("'[]'::jsonb");
         expect(query.mock.calls[0][0]).toContain('FROM item_tag it JOIN tag t');
         expect(query.mock.calls[0][0]).toContain('WHERE NOT i.is_archived');

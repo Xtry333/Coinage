@@ -1,3 +1,5 @@
+import { getPackagingMeasurements } from '@app/interfaces';
+
 import { Category, TransferTypeEnum } from '../../app/entities/Category.entity';
 import { Container } from '../../app/entities/Container.entity';
 import { Contractor } from '../../app/entities/Contractor.entity';
@@ -20,30 +22,19 @@ export function makeContractor(id: number, name: string): Contractor {
     return c;
 }
 
-export function makeItem(id: number, name: string, opts?: { brand?: string; categoryId?: number; containerSize?: number; containerSizeUnit?: string }): Item {
+export function makeItem(id: number, name: string, opts?: { brand?: string; categoryId?: number }): Item {
     const i = new Item();
     i.id = id;
     i.name = name;
     i.brand = opts?.brand ?? null;
     i.categoryId = opts?.categoryId ?? null;
-    i.containerSize = opts?.containerSize ?? null;
-    i.containerSizeUnit = opts?.containerSizeUnit ?? null;
     return i;
 }
 
-export function makeContainer(
-    id: number,
-    name: string,
-    opts?: { volume?: number; volumeUnit?: string; weight?: number; weightUnit?: string; itemCount?: number },
-): Container {
+export function makeContainer(id: number, name: string): Container {
     const c = new Container();
     c.id = id;
     c.name = name;
-    c.volume = opts?.volume ?? null;
-    c.volumeUnit = opts?.volumeUnit ?? null;
-    c.weight = opts?.weight ?? null;
-    c.weightUnit = opts?.weightUnit ?? null;
-    c.itemCount = opts?.itemCount ?? null;
     return c;
 }
 
@@ -58,16 +49,11 @@ export function makeItemContainerPair(
     p.itemName = 'Item ' + itemId;
     p.itemBrand = null;
     p.itemCategoryId = null;
-    p.itemContainerSize = null;
-    p.itemContainerSizeUnit = null;
     p.itemCreatedDate = new Date();
     p.itemUpdatedDate = new Date();
     p.containerId = containerId;
     p.containerName = containerName;
-    p.containerVolume = opts?.volume ?? null;
-    p.containerVolumeUnit = opts?.volumeUnit ?? null;
-    p.containerWeight = opts?.weight ?? null;
-    p.containerWeightUnit = opts?.weightUnit ?? null;
-    p.containerItemCount = opts?.itemCount ?? null;
+    p.packagingId = containerId;
+    p.measurements = getPackagingMeasurements(opts ?? {});
     return p;
 }

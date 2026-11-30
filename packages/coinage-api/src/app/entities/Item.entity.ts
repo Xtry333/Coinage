@@ -38,12 +38,6 @@ export class Item extends WithDateEntity {
     })
     public tags!: Tag[];
 
-    @Column({ type: 'float', nullable: true })
-    public containerSize!: number | null;
-
-    @Column({ type: 'varchar', length: 16, nullable: true })
-    public containerSizeUnit!: string | null;
-
     @Column({ default: false })
     public isArchived!: boolean;
 }

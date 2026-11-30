@@ -56,13 +56,14 @@ export class ItemPackaging {
     @AfterLoad()
     public projectLegacyContents(): void {
         // Keep entities loadable by the unbundled TypeORM CLI without runtime path aliases.
-        const mass = this.measurements?.find((measurement) => measurement.kind === 'mass');
-        const volume = this.measurements?.find((measurement) => measurement.kind === 'volume');
-        this.weight = this.contents?.weight ?? mass?.value ?? null;
-        this.weightUnit = this.contents?.weightUnit ?? mass?.unit ?? null;
-        this.volume = this.contents?.volume ?? volume?.value ?? null;
-        this.volumeUnit = this.contents?.volumeUnit ?? volume?.unit ?? null;
-        this.itemCount = this.contents?.itemCount ?? this.measurements?.find((measurement) => measurement.kind === 'count')?.value ?? null;
+        const measurements = this.contents?.measurements ?? this.measurements;
+        const mass = measurements?.find((measurement) => measurement.kind === 'mass');
+        const volume = measurements?.find((measurement) => measurement.kind === 'volume');
+        this.weight = mass?.value ?? null;
+        this.weightUnit = mass?.unit ?? null;
+        this.volume = volume?.value ?? null;
+        this.volumeUnit = volume?.unit ?? null;
+        this.itemCount = this.contents?.itemCount ?? measurements?.find((measurement) => measurement.kind === 'count')?.value ?? null;
     }
     @Column({ type: 'varchar', length: 64, nullable: true }) public barcode!: string | null;
     @Column({ default: false }) public isPreferred!: boolean;

@@ -1,6 +1,6 @@
 # Product packaging variants
 
-`product_packaging` owns each package's name, optional barcode, and preferred/archive status. A package is either a leaf with zero or more typed rows in `packaging_measurement`, or an outer package containing a specific version of another package of the same product. The old `item_packaging` table is retained as a deprecated migration snapshot and is no longer read or written by the application. The existing `Container` entity and optional FK are retained for legacy compatibility; they do not supply new packaging names.
+`product_packaging` owns each package's name, optional barcode, and preferred/archive status. A package is either a leaf with zero or more typed rows in `packaging_measurement`, or an outer package containing a specific version of another package of the same product. The old `item_packaging` table is retained as a deprecated migration snapshot and is no longer read or written by the application. The existing `Container` entity and optional FK are retained as shared format names only; sizes belong exclusively to product packaging.
 
 ## Usage
 
@@ -53,15 +53,15 @@ Parents remain pinned to the chosen inner version. Replacing Can with a new 0.3 
 - The API requires both `correctExistingPackaging: true` and `acknowledgeHistoricalImpact: true` on `PUT /items/:itemId/packaging/:id`. Without correction mode, replacement behavior is unchanged. Corrections also validate affected outer packages for cycles, nesting limits, and unsafe totals.
 - No additional database migration is needed.
 
-### Editing shared / legacy containers
+### Editing shared format names
 
 Use **Edit shared container** beside a packaging variant, or **Manage shared / legacy containers** beneath the packaging list to select any original definition, including unused containers. This is deliberately separate from product-specific **Edit package**.
 
-- Shared names change only on records displaying the legacy container name. Named packaging variants keep their own names. Legacy purchases without packaging snapshots also read the updated container measurements.
-- Saving requires acknowledging the historical impact. By default, saved product-packaging sizes remain unchanged.
-- **Also correct matching historical sizes** is an explicit retroactive correction. It updates linked **leaf** variants whose complete previous weight, volume, units, and pack count match the old container definition, including archived variants across products. Outer totals automatically reflect corrections to their referenced leaves. Independently defined leaf sizes remain untouched.
-- Historical price-per-weight/volume displays can change after a correction; purchase prices and quantities are never changed.
-- The shared definition and any matching leaf-size corrections are saved atomically.
+- Shared names change only on records displaying that format's name. Named packaging variants keep their own names.
+- Saving requires acknowledging the shared rename. Product measurements and historical purchase values stay unchanged.
+- Shared size editing and global matching-size corrections are retired. Use the acknowledged **Correct existing package** action on the specific product package instead.
+- Receipt matching and price comparisons read measurement arrays only. Unknown measurements stay unknown; no item-level or shared-container size fallback is used. A new product never inherits another product's shared size from its OCR name.
+- The older multiple-transfer entry flow has no package selector and therefore displays no standardized contents price.
 
 ## Migration and compatibility
 
@@ -75,13 +75,21 @@ Back up the database, then run `yarn migration:run` before starting the updated 
 
 `1795900000000-AddOptionalPackagingMeasurements.ts` creates `product_packaging` and `packaging_measurement` and copies **all** existing package versions, including archived ones. IDs, names, barcodes, preference, container references, and containment links are preserved. Stored leaf weight, volume, and count become typed measurement rows; missing values stay missing. Unit casing is normalized in the new rows without changing the legacy snapshot.
 
-Historical purchase `packaging_id` values remain unchanged; their same-product FK now targets `product_packaging`. Purchase quantities, prices, and discounts are not modified. The new `product_packaging_contents` view derives all measurements, while `items_with_containers` exposes active variants with compatibility projections. The old table and its old contents view remain available for inspection but do not reflect subsequent edits. The new sequence is advanced beyond the copied IDs.
+Historical purchase `packaging_id` values remain unchanged; their same-product FK now targets `product_packaging`. Purchase quantities, prices, and discounts are not modified. The new `product_packaging_contents` view derives all measurements. The old table and its old contents view remain available for inspection but do not reflect subsequent edits. The new sequence is advanced beyond the copied IDs.
 
 Back up the database and stop older API instances before migrating, then deploy the updated API and webapp together. The migration is transactional and deliberately fails rather than silently discarding malformed old measurements. Run `yarn migration:run` in development; production runs pending migrations on startup. A downgrade requires restoring a backup, since the old table cannot represent new coverage, length, or energy measurements.
 
-Older clients sending only `containerId` remain supported: the API resolves or creates an exact product-specific snapshot. Price-per-liter/kilogram calculations and receipt matching use variant measurements, not mutable shared-container sizes.
+`1795996801000-RetireLegacySizing.ts` completes the sizing cleanup:
 
-The packaging API accepts `measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }]` and returns the same shape with normalized units. An explicitly supplied array (including `[]`) is authoritative over deprecated `weight`, `volume`, and `itemCount` fields. Old inputs without `measurements` are converted on save; compatibility size fields remain in responses.
+- Copies all original shared container rows into `legacy_container_sizes` and every old item size into `legacy_item_sizes` for inspection. The application does not map or modify these snapshots, or the original `item_packaging` snapshot.
+- Converts any remaining purchases with a non-null `container_id` but no `packaging_id` into archived, non-preferred product-specific leaf packages, one per item/container pair. Their current legacy measurements are copied with normalized units; unmeasured contents stay empty. These packages are separate from existing versions, including intentionally unmeasured ones.
+- Leaves existing package IDs, containment links, measurements, and purchased values unchanged. Only the missing `packaging_id` links are filled in. Explicitly loose purchases (both IDs null) remain loose, even when an old item size exists.
+- Fails transactionally on missing referenced containers or malformed referenced measurements, rather than silently losing historical contents. Invalid unused container sizes are preserved in the snapshot but never become active measurements.
+- Drops `container.weight`, `weight_unit`, `volume`, `volume_unit`, `item_count`, and `item.container_size` / `container_size_unit`. The new version of `items_with_containers` exposes measurement arrays instead of legacy size projections.
+
+New assignments must select a product `packagingId` (or null for loose/unspecified purchases). Container-only assignments are rejected; older clients editing a purchase can keep its existing package when they omit `packagingId` and do not change the item/container. Non-null item-level sizes, non-null shared-container sizes, and shared-size correction mode are rejected. Deploy the updated API and webapp together after migrating.
+
+The packaging API accepts `measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }]` and returns the same shape with normalized units. An explicitly supplied array (including `[]`) is authoritative over deprecated `weight`, `volume`, and `itemCount` fields. Old product-packaging inputs without `measurements` are still converted at the API boundary; this does not restore shared or item-level sizing. Compatibility package fields in responses are generated from measurements. Retired item/shared size response fields are null.
 
 This migration is intentionally forward-only: the old shared-container model cannot represent the new product catalog losslessly. Rollback requires restoring a backup.
 
@@ -92,7 +100,7 @@ Run the API and webapp test/typecheck targets through Nx. The PostgreSQL integra
 ```powershell
 $env:COINAGE_PACKAGING_DB_TEST = '1'
 $env:NODE_OPTIONS = '--require dotenv/config'
-yarn nx test coinage-api --runInBand --testPathPatterns="item-packaging.integration|optional-packaging-measurements.integration|NormalizeMeasurementUnits" --skipNxCache
+yarn nx test coinage-api --runInBand --testPathPatterns="item-packaging.integration|optional-packaging-measurements.integration|retire-legacy-sizing.integration|NormalizeMeasurementUnits" --skipNxCache
 ```
 
 The integration suite uses a disposable schema inside a transaction and always rolls it back; application tables are not modified.

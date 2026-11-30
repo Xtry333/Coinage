@@ -21,7 +21,6 @@ export class SharedContainerEditorComponent implements OnChanges, OnDestroy {
 
     public draft?: ContainerDTO;
     public acknowledged = false;
-    public correctHistoricalSizes = false;
     public saving = false;
     public error = '';
     public readonly formId = `shared-container-${nextEditorId++}`;
@@ -34,9 +33,8 @@ export class SharedContainerEditorComponent implements OnChanges, OnDestroy {
 
     public ngOnChanges(): void {
         this.generation++;
-        this.draft = this.container ? { ...this.container } : undefined;
+        this.draft = this.container ? { ...this.container, weight: null, weightUnit: null, volume: null, volumeUnit: null, itemCount: null } : undefined;
         this.acknowledged = false;
-        this.correctHistoricalSizes = false;
         this.error = '';
     }
 
@@ -47,14 +45,7 @@ export class SharedContainerEditorComponent implements OnChanges, OnDestroy {
     public get valid(): boolean {
         const p = this.draft;
         if (!p) return false;
-        const validSize = (value: number | null, unit: string | null, units: string[]) =>
-            (value == null && unit == null) || (typeof value === 'number' && Number.isFinite(value) && value > 0 && unit != null && units.includes(unit));
-        return (
-            (p.name?.trim().length ?? 0) <= 64 &&
-            validSize(p.weight, p.weightUnit, ['g', 'kg']) &&
-            validSize(p.volume, p.volumeUnit, ['ml', 'cl', 'l']) &&
-            (p.itemCount == null || (Number.isSafeInteger(p.itemCount) && p.itemCount > 0 && p.itemCount <= 2147483647))
-        );
+        return (p.name?.trim().length ?? 0) <= 64;
     }
 
     public async save(): Promise<void> {
@@ -65,10 +56,10 @@ export class SharedContainerEditorComponent implements OnChanges, OnDestroy {
         this.busyChange.emit(true);
         this.error = '';
         try {
-            const response = await this.data.updateSharedContainer(request, this.correctHistoricalSizes, true);
+            const response = await this.data.updateSharedContainer(request);
             if (response.error || response.insertedId !== request.id) throw new Error('Container not saved');
             if (generation !== this.generation) return;
-            this.notifications.push({ title: 'Shared Container Saved', message: response.message ?? 'Shared changes apply to historical items too.' });
+            this.notifications.push({ title: 'Shared Format Saved', message: response.message ?? 'Package names and measurements are unchanged.' });
             this.saving = false;
             this.busyChange.emit(false);
             this.saved.emit(request);

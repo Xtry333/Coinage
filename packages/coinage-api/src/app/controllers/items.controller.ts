@@ -7,11 +7,12 @@ import {
     CreateEditItemDTO,
     DEFAULT_ITEM_KIND,
     getPackagingMeasurements,
-    ItemContainer,
     ItemDetailsDTO,
     ItemKindDTO,
     ItemWithContainerDTO,
     ItemWithLastUsedPriceDTO,
+    legacyPackagingContents,
+    PackagingMeasurement,
     TransferWithItemDetailsDTO,
     uniqueTags,
 } from '@app/interfaces';
@@ -60,7 +61,8 @@ export class ItemsController {
             const item = await transferItem.item;
             const category = item ? await item.category : null;
             const container = transferItem.containerId ? await transferItem.container : null;
-            const contents = transferItem.packaging?.contents ?? transferItem.packaging ?? container;
+            const measurements = this.packagingMeasurements(transferItem);
+            const legacy = legacyPackagingContents(measurements);
             const transfer = await transferItem.transfer;
 
             // Create unique key for item + container combination
@@ -77,17 +79,17 @@ export class ItemsController {
                 categoryName: category?.name || null,
                 tags: uniqueTags(item?.tags),
                 // Deprecated fields marked
-                containerSize: item?.containerSize || null,
-                containerSizeUnit: item?.containerSizeUnit || null,
+                containerSize: null,
+                containerSizeUnit: null,
                 // Container entity information
                 containerId: container?.id || null,
                 packagingId: transferItem.packagingId ?? null,
-                packagingMeasurements: contents ? getPackagingMeasurements(contents) : [],
+                packagingMeasurements: measurements,
                 containerName: transferItem.packaging?.name ?? container?.name ?? null,
-                containerWeight: contents?.weight ?? null,
-                containerWeightUnit: parseUnit(contents?.weightUnit ?? null) ?? null,
-                containerVolume: contents?.volume ?? null,
-                containerVolumeUnit: parseUnit(contents?.volumeUnit ?? null) ?? null,
+                containerWeight: legacy.weight,
+                containerWeightUnit: parseUnit(legacy.weightUnit) ?? null,
+                containerVolume: legacy.volume,
+                containerVolumeUnit: parseUnit(legacy.volumeUnit) ?? null,
                 // Initialize with this transfer item's data
                 lastUsedDate: transfer.createdDate,
                 lastUnitPrice: transferItem.unitPrice,
@@ -120,8 +122,10 @@ export class ItemsController {
                 categoryId: item.categoryId ?? 0,
                 categoryName: category?.name ?? null,
                 tags: uniqueTags(item.tags),
-                containerSize: item.containerSize,
-                containerSizeUnit: item.containerSizeUnit,
+                containerSize: null,
+                containerSizeUnit: null,
+                packagingId: null,
+                packagingMeasurements: [],
                 lastUsedDate: null,
                 lastUnitPrice: null,
             });
@@ -142,14 +146,8 @@ export class ItemsController {
 
     @Get('/:itemId')
     public async getItemById(@Param('itemId', ParseIntPipe) itemId: number): Promise<ItemDetailsDTO> {
-        const item = await this.itemDao.getById(itemId),
-            category = await item.category,
-            container = item.containerSizeUnit ? new ItemContainer() : null;
-
-        if (container && item.containerSizeUnit) {
-            container.size = item.containerSize ?? undefined;
-            container.unit = parseUnit(item.containerSizeUnit) ?? null;
-        }
+        const item = await this.itemDao.getById(itemId);
+        const category = await item.category;
 
         const transferItems = await this.transferItemDao.findByItemId(itemId);
         const transfersWithItems = await Promise.all(transferItems.map(async (transferItem) => this.toTransfersWithItemsDTO(transferItem)));
@@ -162,7 +160,8 @@ export class ItemsController {
                     id: transferItem.packagingId ?? transferItem.containerId,
                     container: await transferItem.container,
                     name: transferItem.packaging?.name,
-                    contents: transferItem.packaging?.contents ?? transferItem.packaging ?? (await transferItem.container),
+                    measurements: this.packagingMeasurements(transferItem),
+                    itemCount: transferItem.packaging?.contents?.itemCount,
                 })),
         );
 
@@ -174,14 +173,15 @@ export class ItemsController {
             seen.add(entry.id);
             const container = entry.container;
             const advancedContainer = new AdvancedItemContainer();
+            const legacy = legacyPackagingContents(entry.measurements);
             advancedContainer.id = entry.id;
             advancedContainer.name = entry.name ?? container?.name ?? null;
-            advancedContainer.weight = entry.contents?.weight ?? undefined;
-            advancedContainer.weightUnit = parseUnit(entry.contents?.weightUnit ?? null) ?? undefined;
-            advancedContainer.volume = entry.contents?.volume ?? undefined;
-            advancedContainer.volumeUnit = parseUnit(entry.contents?.volumeUnit ?? null) ?? undefined;
-            advancedContainer.itemCount = entry.contents?.itemCount ?? null;
-            advancedContainer.measurements = entry.contents ? getPackagingMeasurements(entry.contents) : [];
+            advancedContainer.weight = legacy.weight ?? undefined;
+            advancedContainer.weightUnit = parseUnit(legacy.weightUnit) ?? undefined;
+            advancedContainer.volume = legacy.volume ?? undefined;
+            advancedContainer.volumeUnit = parseUnit(legacy.volumeUnit) ?? undefined;
+            advancedContainer.itemCount = entry.itemCount ?? legacy.itemCount;
+            advancedContainer.measurements = entry.measurements;
             itemContainers.push(advancedContainer);
         }
 
@@ -194,7 +194,7 @@ export class ItemsController {
             categoryName: category?.name ?? null,
             tags: uniqueTags(item.tags),
             isArchived: item.isArchived,
-            container: container,
+            container: null,
             createdDate: item.createdDate,
             editedDate: item.editedDate,
             transfersWithItems: transfersWithItems,
@@ -204,6 +204,9 @@ export class ItemsController {
 
     @Post('/save')
     public async saveItem(@Body() item: CreateEditItemDTO): Promise<BaseResponseDTO> {
+        if (item.containerSize != null || item.containerSizeUnit != null) {
+            throw new BadRequestException('Item-level sizes are retired. Edit the product packaging measurements instead.');
+        }
         const entity: Item = item.id !== null ? await this.itemDao.getById(item.id) : new Item();
 
         entity.brand = item.brand;
@@ -214,8 +217,6 @@ export class ItemsController {
         }
         entity.kindCode = kindCode;
         entity.categoryId = item.categoryId;
-        entity.containerSize = item.containerSize;
-        entity.containerSizeUnit = item.containerSizeUnit;
         if (typeof item.isArchived === 'boolean') {
             entity.isArchived = item.isArchived;
         }
@@ -228,36 +229,22 @@ export class ItemsController {
         return { insertedId: inserted.id };
     }
 
+    private packagingMeasurements(transferItem: TransferItem): PackagingMeasurement[] {
+        const contents = transferItem.packaging?.contents ?? transferItem.packaging;
+        // Never fall back to mutable shared formats or deprecated item-level sizes.
+        return getPackagingMeasurements({ measurements: contents?.measurements ?? [] });
+    }
+
     private async toTransfersWithItemsDTO(transferItem: TransferItem): Promise<TransferWithItemDetailsDTO> {
         const transfer = await transferItem.transfer;
-        let containerName: string | null = null;
-        let containerWeight: number | null = null;
-        let containerWeightUnit: any | null = null;
-        let containerVolume: number | null = null;
-        let containerVolumeUnit: any | null = null;
-        let containerItemCount: number | null = null;
-
-        if (transferItem.containerId != null || transferItem.packagingId != null) {
-            const container = await transferItem.container;
-            const contents = transferItem.packaging?.contents ?? transferItem.packaging ?? container;
-            if (contents) {
-                containerName = transferItem.packaging?.name ?? container?.name ?? null;
-                containerWeight = contents.weight ?? null;
-                containerWeightUnit = parseUnit(contents.weightUnit ?? null) ?? null;
-                containerVolume = contents.volume ?? null;
-                containerVolumeUnit = parseUnit(contents.volumeUnit ?? null) ?? null;
-                containerItemCount = contents.itemCount ?? null;
-            }
-        }
+        const container = transferItem.containerId != null ? await transferItem.container : null;
+        const measurements = this.packagingMeasurements(transferItem);
+        const legacy = legacyPackagingContents(measurements);
         return {
             transferId: transfer.id,
             transferItemId: transferItem.id,
             packagingId: transferItem.packagingId ?? null,
-            packagingMeasurements: transferItem.packaging
-                ? getPackagingMeasurements(transferItem.packaging.contents ?? transferItem.packaging)
-                : transferItem.containerId != null
-                  ? getPackagingMeasurements(await transferItem.container)
-                  : [],
+            packagingMeasurements: measurements,
             transferName: transfer.description,
             tags: getTransferTags(transfer),
             transferContractorId: transfer.contractor?.id ?? null,
@@ -270,12 +257,12 @@ export class ItemsController {
             unitPrice: transferItem.unitPrice,
             totalPrice: transferItem.totalSetPrice,
             setDiscount: transferItem.totalSetDiscount,
-            containerName: containerName,
-            containerWeight: containerWeight,
-            containerWeightUnit: containerWeightUnit,
-            containerVolume: containerVolume,
-            containerVolumeUnit: containerVolumeUnit,
-            containerItemCount: containerItemCount,
+            containerName: transferItem.packaging?.name ?? container?.name ?? null,
+            containerWeight: legacy.weight,
+            containerWeightUnit: parseUnit(legacy.weightUnit) ?? null,
+            containerVolume: legacy.volume,
+            containerVolumeUnit: parseUnit(legacy.volumeUnit) ?? null,
+            containerItemCount: transferItem.packaging?.contents?.itemCount ?? legacy.itemCount,
         };
     }
 }

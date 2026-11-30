@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/
 import { ActivatedRoute, Router } from '@angular/router';
 import * as Rx from 'rxjs';
 
-import { Unit } from '@app/common-units';
-import { AdvancedItemContainer, formatPackagingMeasurement, ItemDetailsDTO } from '@app/interfaces';
+import { formatPackagingMeasurement, ItemDetailsDTO } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
@@ -48,21 +47,6 @@ export class TransferItemDetailsComponent implements OnInit, OnDestroy {
 
     public ngOnDestroy(): void {
         this.routeSubscription.unsubscribe();
-    }
-
-    public perItemWeight(container: AdvancedItemContainer): string | null {
-        const weight = container.weight ?? null;
-        const weightUnit = (container.weightUnit as Unit) ?? null;
-        const itemCount = container.itemCount ?? null;
-        if (!weight || !itemCount || itemCount <= 0) return null;
-        const perItem = weight / itemCount;
-        if (weightUnit === Unit.KG) {
-            return perItem >= 1 ? `${perItem.toFixed(3)} kg` : `${(perItem * 1000).toFixed(0)} g`;
-        }
-        if (weightUnit === Unit.G) {
-            return perItem >= 1000 ? `${(perItem / 1000).toFixed(3)} kg` : `${perItem.toFixed(0)} g`;
-        }
-        return `${perItem.toFixed(3)} ${weightUnit ?? ''}`.trim();
     }
 
     private loadItemDetails(id: number): Promise<void> {

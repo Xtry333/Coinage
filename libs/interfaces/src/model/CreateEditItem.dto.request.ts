@@ -6,7 +6,9 @@ export class CreateEditItemDTO {
         public brand: string | null,
         public name: string,
         public categoryId: number | null,
+        /** @deprecated Must be null. Set sizes on product packaging instead. */
         containerSize: number | null,
+        /** @deprecated Must be null. */
         public containerSizeUnit: string | null,
         tagIds?: number[],
         isArchived?: boolean,

@@ -6,7 +6,7 @@ import { ContainerDao } from '../daos/container.dao';
 import { ItemsWithContainersDao } from '../daos/itemsWithContainers.dao';
 import { Container } from '../entities/Container.entity';
 import { AuthGuard } from '../services/auth.guard';
-import { SharedContainersService } from '../services/shared-containers.service';
+import { SharedContainersService, validateContainerFormat } from '../services/shared-containers.service';
 
 @UseGuards(AuthGuard)
 @Controller('containers')
@@ -33,7 +33,7 @@ export class ContainersController {
 
         const itemContainerPairs = await this.itemsWithContainersDao.getContainersUsedWithItem(itemId);
 
-        // This legacy endpoint still returns physical container definitions, not named variant totals.
+        // This legacy endpoint returns shared format names, never product contents.
         const ids = [...new Set(itemContainerPairs.map((pair) => pair.containerId).filter((id): id is number => id != null))];
         return Promise.all(ids.map(async (id) => this.toContainerDTO(await this.containerDao.getById(id))));
     }
@@ -54,6 +54,7 @@ export class ContainersController {
 
     @Post()
     public async createContainer(@Body() containerData: CreateEditContainerDTO): Promise<BaseResponseDTO> {
+        validateContainerFormat(containerData);
         const container = new Container();
         this.mapToEntity(container, containerData);
 
@@ -92,20 +93,15 @@ export class ContainersController {
         return {
             id: container.id,
             name: container.name,
-            weight: container.weight,
-            weightUnit: container.weightUnit,
-            volume: container.volume,
-            volumeUnit: container.volumeUnit,
-            itemCount: container.itemCount,
+            weight: null,
+            weightUnit: null,
+            volume: null,
+            volumeUnit: null,
+            itemCount: null,
         };
     }
 
     private mapToEntity(container: Container, data: CreateEditContainerDTO): void {
-        if (data.name !== undefined) container.name = data.name;
-        if (data.weight !== undefined) container.weight = data.weight;
-        if (data.weightUnit !== undefined) container.weightUnit = data.weightUnit;
-        if (data.volume !== undefined) container.volume = data.volume;
-        if (data.volumeUnit !== undefined) container.volumeUnit = data.volumeUnit;
-        if (data.itemCount !== undefined) container.itemCount = data.itemCount;
+        container.name = data.name?.trim() || null;
     }
 }

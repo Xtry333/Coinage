@@ -302,33 +302,9 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     }
 
     public formatContainer(item: ItemWithContainerDTO): string {
-        if (item.packagingMeasurements !== undefined && (item.containerName || item.packagingId)) {
-            return [item.containerName || 'Package', ...item.packagingMeasurements.map(formatPackagingMeasurement)].join(' · ');
-        }
         if (item.containerName || item.packagingId) {
-            let result = item.containerName || 'Package';
-
-            // Add container details if available
-            const details: string[] = [];
-            if (item.containerWeight && item.containerWeightUnit) {
-                details.push(`${item.containerWeight}${item.containerWeightUnit}`);
-            }
-            if (item.containerVolume && item.containerVolumeUnit) {
-                details.push(`${item.containerVolume}${item.containerVolumeUnit}`);
-            }
-
-            if (details.length > 0) {
-                result += ` (${details.join(', ')})`;
-            }
-
-            return result;
+            return [item.containerName || 'Package', ...(item.packagingMeasurements ?? []).map(formatPackagingMeasurement)].join(' · ');
         }
-
-        // Fallback to deprecated container size if no container entity
-        if (item.packagingId === undefined && item.containerSize && item.containerSizeUnit) {
-            return `${item.containerSize}${item.containerSizeUnit} (deprecated)`;
-        }
-
         return 'No container';
     }
 
@@ -338,72 +314,14 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
 
     public calculateStandardPrices(item: ItemWithContainerDTO): string {
         if (item.lastUnitPrice == null) return '—';
-        if (item.packagingMeasurements !== undefined) {
-            return (
-                packagingStandardRates(item.lastUnitPrice, item.packagingMeasurements)
-                    .map(
-                        (rate) =>
-                            `${this.formatCurrency(rate.value, item.lastUnitPriceCurrency || 'PLN')}/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`,
-                    )
-                    .join(' · ') || '—'
-            );
-        }
-        return [this.calculateStandardPricePerLiter(item), this.calculateStandardPricePerKg(item)].filter((price) => price !== '—').join(' · ') || '—';
-    }
-
-    public calculateStandardPricePerLiter(item: ItemWithContainerDTO): string {
-        if (!item.lastUnitPrice || !item.containerVolume || !item.containerVolumeUnit) {
-            return '—';
-        }
-
-        let volumeInLiters = item.containerVolume;
-
-        // Convert to liters based on unit
-        switch (item.containerVolumeUnit) {
-            case 'ml':
-                volumeInLiters = item.containerVolume / 1000;
-                break;
-            case 'cl':
-                volumeInLiters = item.containerVolume / 100;
-                break;
-            case 'l':
-                // Already in liters
-                break;
-            default:
-                return '—'; // Unknown unit
-        }
-
-        if (volumeInLiters <= 0) return '—';
-
-        const pricePerLiter = item.lastUnitPrice / volumeInLiters;
-        const currencyShorthand = item.lastUnitPriceCurrency || 'PLN';
-        return `${this.formatCurrency(pricePerLiter, currencyShorthand)}/L`;
-    }
-
-    public calculateStandardPricePerKg(item: ItemWithContainerDTO): string {
-        if (!item.lastUnitPrice || !item.containerWeight || !item.containerWeightUnit) {
-            return '—';
-        }
-
-        let weightInKg = item.containerWeight;
-
-        // Convert to kg based on unit
-        switch (item.containerWeightUnit) {
-            case 'g':
-                weightInKg = item.containerWeight / 1000;
-                break;
-            case 'kg':
-                // Already in kg
-                break;
-            default:
-                return '—'; // Unknown unit
-        }
-
-        if (weightInKg <= 0) return '—';
-
-        const pricePerKg = item.lastUnitPrice / weightInKg;
-        const currencyShorthand = item.lastUnitPriceCurrency || 'PLN';
-        return `${this.formatCurrency(pricePerKg, currencyShorthand)}/kg`;
+        return (
+            packagingStandardRates(item.lastUnitPrice, item.packagingMeasurements ?? [])
+                .map(
+                    (rate) =>
+                        `${this.formatCurrency(rate.value, item.lastUnitPriceCurrency || 'PLN')}/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`,
+                )
+                .join(' · ') || '—'
+        );
     }
 
     private formatCurrency(value: number, currency: string): string {

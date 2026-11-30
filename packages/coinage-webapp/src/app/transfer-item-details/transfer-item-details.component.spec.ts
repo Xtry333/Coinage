@@ -4,6 +4,8 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
+import { Unit } from '@app/common-units';
+
 import { NavigatorService } from '../app-routing/navigator.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
@@ -65,6 +67,22 @@ describe('TransferItemDetailsComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('Archived — hidden from new transfers');
+    });
+
+    it('shows declared measurements without falling back to item/shared compatibility sizes', () => {
+        component.item.container = { size: 500, unit: Unit.ML };
+        component.item.itemContainers = [
+            { id: 1, name: 'Unknown package', measurements: [], volume: 900, volumeUnit: Unit.ML },
+            { id: 2, name: 'Measured bottle', measurements: [{ kind: 'volume', value: 2, unit: 'l' }], volume: 800, volumeUnit: Unit.ML },
+        ];
+        fixture.detectChanges();
+        const text = fixture.nativeElement.textContent;
+        expect(text).toContain('Unknown package');
+        expect(text).toContain('Measured bottle');
+        expect(text).toContain('2 l');
+        expect(text).not.toContain('900');
+        expect(text).not.toContain('800');
+        expect(text).not.toContain('500');
     });
 
     it('shows created and edited dates below the transfers table', () => {

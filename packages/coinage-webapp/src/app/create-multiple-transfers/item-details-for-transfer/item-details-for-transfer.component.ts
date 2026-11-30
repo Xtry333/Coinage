@@ -210,17 +210,7 @@ export class AddItemsToTransferComponent implements OnInit {
     public get itemDetailsInfo(): string {
         const details = this.selectedItemDetails;
         const setDiscountString = details.setDiscount ? ` - ${details.setDiscount}zł` : '';
-        return `${details.name}, ${details.amount} x ${details.unitPrice}zł${setDiscountString} => ${details.totalPrice - (details.setDiscount ?? 0)}zł (${
-            this.standardUnitaryPrice
-        })`;
-    }
-
-    private get standardUnitaryPrice(): string {
-        const details = this.selectedItemDetails;
-        const item = this.allItems.find((item) => item.id === this.selectedItemDetails.id);
-        if (item && item.containerSize !== null && item.containerSizeUnit !== null) {
-            return `${(details.unitPrice / item.containerSize).toFixed(3)}zł/${item.containerSizeUnit}`;
-        }
-        return '';
+        // This entry flow does not select a package, so it cannot infer a standardized contents price.
+        return `${details.name}, ${details.amount} x ${details.unitPrice}zł${setDiscountString} => ${details.totalPrice - (details.setDiscount ?? 0)}zł`;
     }
 }

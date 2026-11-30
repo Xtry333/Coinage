@@ -47,5 +47,6 @@ describe('unbundled TypeORM CLI', () => {
         expect(loaded.initialized).toBe(false);
         expect(loaded.tables).toEqual(expect.arrayContaining(['product_packaging', 'packaging_measurement']));
         expect(loaded.migrations).toContain('AddOptionalPackagingMeasurements1795900000000');
+        expect(loaded.migrations).toContain('RetireLegacySizing1795996801000');
     }, 35000);
 });

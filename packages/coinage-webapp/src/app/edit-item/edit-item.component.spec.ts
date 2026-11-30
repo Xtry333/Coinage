@@ -8,10 +8,10 @@ import { BehaviorSubject, of, throwError } from 'rxjs';
 import { Unit } from '@app/common-units';
 import { BaseResponseDTO, CreateEditItemDTO, ItemDetailsDTO } from '@app/interfaces';
 
-import { EditItemComponent } from './edit-item.component';
 import { NavigatorService } from '../app-routing/navigator.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
+import { EditItemComponent } from './edit-item.component';
 
 describe('EditItemComponent', () => {
     let component: EditItemComponent;
@@ -87,14 +87,27 @@ describe('EditItemComponent', () => {
     it('loads the existing item into an independent editable form', async () => {
         await load();
         expect(data.getItemDetails).toHaveBeenCalledWith(12);
-        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, 500, Unit.ML, [2], false, 'PRODUCT'));
+        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, null, null, [2], false, 'PRODUCT'));
         expect(component.categories).toEqual([{ id: 5, name: 'Groceries' }]);
         expect(fixture.nativeElement.querySelector('#itemName').value).toBe('Milk');
         expect(fixture.nativeElement.querySelector('#itemBrand').value).toBe('Brand');
         expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(false);
     });
 
-    it('submits edits for the same item, preserving legacy container data', async () => {
+    it('places tags in a single main-grid column like the transfer editor', async () => {
+        await load();
+        const grid: HTMLElement = fixture.nativeElement.querySelector('fieldset.grid');
+        const selectors: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('app-tag-selector');
+        expect(selectors).toHaveLength(1);
+        const field = selectors[0].parentElement;
+        expect(field?.parentElement).toBe(grid);
+        expect(field?.classList.contains('col-span-1')).toBe(true);
+        expect(field?.classList.contains('min-w-0')).toBe(true);
+        expect(field?.querySelector('label')?.getAttribute('for')).toBe('itemTags');
+        expect(field?.textContent).toContain('All transfers containing this item inherit these tags automatically.');
+    });
+
+    it('submits edits for the same item without resending retired sizes from cached responses', async () => {
         await load();
         const nameInput: HTMLInputElement = fixture.nativeElement.querySelector('#itemName');
         nameInput.value = '  Oat milk  ';
@@ -105,7 +118,7 @@ describe('EditItemComponent', () => {
         fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await fixture.whenStable();
 
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, 500, Unit.ML, [4, 2], false, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, null, null, [4, 2], false, 'PRODUCT'));
         expect(data.postCreateItem.mock.calls[0][0]).not.toHaveProperty('itemContainers');
         expect(notifications.push).toHaveBeenCalledWith({ title: 'Item Saved', message: 'Oat milk', linkTo: '/item/details/12' });
         expect(navigator.goTo).toHaveBeenCalledWith('/item/details/12');
@@ -134,7 +147,7 @@ describe('EditItemComponent', () => {
         await component.onClickSaveItem();
 
         expect(inputs().isArchived).toBe(true);
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, 500, Unit.ML, [2], true, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, null, null, [2], true, 'PRODUCT'));
     });
 
     it('loads the archived status into the edit control', async () => {

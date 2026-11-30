@@ -20,7 +20,7 @@ import { TransferItem } from '../entities/TransferItem.entity';
 
 export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
     const contents = packaging.contents ?? packaging;
-    const measurements = getPackagingMeasurements(contents);
+    const measurements = getPackagingMeasurements({ measurements: contents.measurements ?? [] });
     const legacy = legacyPackagingContents(measurements);
     return {
         id: packaging.id,
@@ -34,7 +34,7 @@ export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
         nestingDepth: packaging.contents?.nestingDepth ?? 1,
         measurements,
         ...legacy,
-        itemCount: contents.itemCount ?? legacy.itemCount,
+        itemCount: packaging.contents?.itemCount ?? legacy.itemCount,
         barcode: packaging.barcode,
         isPreferred: packaging.isPreferred,
         isArchived: packaging.isArchived,
@@ -61,7 +61,7 @@ export function validatePackaging(data: ItemPackagingInput): void {
             throw new BadRequestException('Select a contained package and a positive integer count.');
         }
         if (
-            [data.weight, data.weightUnit, data.volume, data.volumeUnit, data.itemCount].some((value) => value != null) ||
+            (data.measurements === undefined && [data.weight, data.weightUnit, data.volume, data.volumeUnit, data.itemCount].some((value) => value != null)) ||
             (Array.isArray(data.measurements) && data.measurements.length > 0)
         ) {
             throw new BadRequestException('Outer-package contents are calculated from the contained package; do not enter totals.');
@@ -216,7 +216,7 @@ export class ItemPackagingService {
         });
     }
 
-    // Older clients still send containerId only. Snapshot that legacy definition once per product.
+    // Preserve existing historical selections, but never infer a new product size from a shared format.
     public async resolve(itemId: number, id: number | null | undefined, containerId: number | null, previous?: TransferItem): Promise<ItemPackaging | null> {
         if (id === null) return null;
         if (id !== undefined) {
@@ -229,41 +229,6 @@ export class ItemPackagingService {
             return this.resolve(itemId, previous.packagingId, containerId);
         }
         if (containerId == null) return null;
-        return this.dataSource.transaction(async (manager) => {
-            await this.lockItem(manager, itemId);
-            const container = await manager.getRepository(Container).findOneBy({ id: containerId });
-            if (!container) throw new BadRequestException('Container not found.');
-            const repository = manager.getRepository(ItemPackaging);
-            const variants = await repository.find({ where: { itemId, containerId } });
-            const match = variants.find(
-                (p) =>
-                    p.containedPackagingId == null &&
-                    p.weight === container.weight &&
-                    p.weightUnit === container.weightUnit &&
-                    p.volume === container.volume &&
-                    p.volumeUnit === container.volumeUnit &&
-                    p.itemCount === container.itemCount &&
-                    getPackagingMeasurements(p).every((measurement) => ['mass', 'volume', 'count'].includes(measurement.kind)),
-            );
-            if (match) return match;
-            const saved = await repository.save(
-                repository.create({
-                    itemId,
-                    name: container.name?.trim() || 'Package',
-                    containedPackagingId: null,
-                    containedCount: null,
-                    containerId,
-                    container,
-                    barcode: null,
-                    isPreferred: false,
-                    isArchived: false,
-                }),
-            );
-            const measurements = getPackagingMeasurements(container);
-            validatePackagingMeasurements(measurements);
-            await replacePackagingMeasurements(manager, saved, measurements);
-            await this.updateItemEditedDate(manager, itemId);
-            return saved;
-        });
+        throw new BadRequestException('Select a product packaging variant. Shared container formats no longer identify product sizes.');
     }
 }

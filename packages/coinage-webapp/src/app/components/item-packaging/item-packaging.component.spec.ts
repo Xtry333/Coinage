@@ -289,7 +289,7 @@ describe('ItemPackagingComponent', () => {
         component.containers.push({ id: 99, name: 'Old unused bottle', weight: null, weightUnit: null, volume: 500, volumeUnit: 'ml', itemCount: null });
         component.editSharedContainer(7);
         fixture.detectChanges();
-        expect(fixture.nativeElement.textContent).toContain('99 · Old unused bottle · 500 ml');
+        expect(fixture.nativeElement.textContent).toContain('99 · Old unused bottle');
         expect(fixture.nativeElement.querySelector('app-shared-container-editor')).not.toBeNull();
         expect(component.draft).toBeUndefined();
         expect(component.editingContainer?.id).toBe(7);

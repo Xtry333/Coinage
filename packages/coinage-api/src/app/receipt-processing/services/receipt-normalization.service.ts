@@ -2,14 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import { PackagingMeasurement } from '@app/interfaces';
+import { getPackagingMeasurements, legacyPackagingContents, normalizeMeasurementUnit, PackagingMeasurement } from '@app/interfaces';
 
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
 import { ItemDao } from '../../daos/item.dao';
 import { ItemsWithContainersDao } from '../../daos/itemsWithContainers.dao';
 import { Category, TransferTypeEnum } from '../../entities/Category.entity';
-import { Container } from '../../entities/Container.entity';
 import { Contractor } from '../../entities/Contractor.entity';
 import { Item } from '../../entities/Item.entity';
 import { ItemsWithContainers } from '../../entities/views/ItemsWithContainers.view';
@@ -106,9 +105,8 @@ interface ParsedDimensions {
     energy?: number;
 }
 
-interface ContainerWithPrice {
-    containerId: number | null;
-    packagingId?: number | null;
+interface PackagingWithPrice {
+    packagingId: number;
     lastUnitPrice: number;
 }
 
@@ -223,7 +221,7 @@ export class ReceiptNormalizationService {
             ? { itemId: resolvedItem.id, isNew: false, name: resolvedItem.name, brand: resolvedItem.brand ?? null, categoryId: resolvedItem.categoryId ?? null }
             : {};
 
-        // Resolve container against the matched item (or from OCR name for new items)
+        // Select only the matched product's packaging variants.
         const containerResult = await this.resolveContainer(extracted.name, extracted.price, resolvedItem);
 
         return {
@@ -245,8 +243,8 @@ export class ReceiptNormalizationService {
             const historicalPairs = await this.itemsWithContainersDao.getContainersUsedWithItem(resolvedItem.id);
 
             if (historicalPairs.length === 0) {
-                // No container history — fall through to name-based extraction below
-                return this.resolveContainerFromName(extractedName);
+                // No product packaging exists; a shared format cannot supply contents.
+                return this.noPackagingSuggestion();
             }
 
             const parsed = parseContainerDimensions(extractedName);
@@ -291,82 +289,45 @@ export class ReceiptNormalizationService {
             };
         }
 
-        // New item — try to infer container from the OCR name
-        return this.resolveContainerFromName(extractedName);
+        // A new product cannot inherit another product's packaging from a shared size.
+        return this.noPackagingSuggestion();
     }
 
-    /**
-     * For new items: parse volume/weight from the OCR name and look for a matching
-     * existing container in the DB.  Returns no confirmation required if nothing found
-     * (no point showing an empty picker for a brand-new item).
-     */
-    private async resolveContainerFromName(
-        extractedName: string,
-    ): Promise<Pick<NormalizedItem, 'suggestedContainer' | 'historicalContainers' | 'containerConfidence' | 'needsContainerConfirmation'>> {
-        const parsed = parseContainerDimensions(extractedName);
-        if (!parsed) {
-            return { suggestedContainer: null, historicalContainers: [], containerConfidence: 'none', needsContainerConfirmation: false };
-        }
-
-        // Look for an existing container with matching dimensions
-        const allContainers: Container[] = await this.dataSource.getRepository(Container).find();
-        const match = allContainers.find((c) => matchesDimensions(c, parsed));
-
-        if (match) {
-            const suggested: SuggestedContainer = {
-                id: match.id,
-                name: match.name,
-                volume: match.volume,
-                volumeUnit: match.volumeUnit,
-                weight: match.weight,
-                weightUnit: match.weightUnit,
-                itemCount: match.itemCount,
-                lastUnitPrice: null,
-            };
-            this.logger.debug(`New item: container "${match.name}" inferred from OCR name "${extractedName}" by dimensions`);
-            return {
-                suggestedContainer: suggested,
-                historicalContainers: [],
-                containerConfidence: 'dimension-match',
-                needsContainerConfirmation: true,
-            };
-        }
-
+    private noPackagingSuggestion(): Pick<
+        NormalizedItem,
+        'suggestedContainer' | 'historicalContainers' | 'containerConfidence' | 'needsContainerConfirmation'
+    > {
         return { suggestedContainer: null, historicalContainers: [], containerConfidence: 'none', needsContainerConfirmation: false };
     }
 
     // ─── Price enrichment ─────────────────────────────────────────────────────
 
     /**
-     * Fetch the most recent unit price for each container+item pair from transfer_item.
-     * The ItemsWithContainers view groups by item+container but strips pricing data,
-     * so we need a targeted raw query here.
+     * Fetch the most recent unit price for each product packaging version.
      */
     private async enrichWithLastPrices(
         itemId: number,
         pairs: ItemsWithContainers[],
     ): Promise<Array<{ suggested: SuggestedContainer; lastUnitPrice: number | null }>> {
-        const priceRows: ContainerWithPrice[] = await this.dataSource.query(
-            `SELECT ti.container_id AS "containerId", ti.packaging_id AS "packagingId", ti.unit_price AS "lastUnitPrice"
+        const priceRows: PackagingWithPrice[] = await this.dataSource.query(
+            `SELECT ti.packaging_id AS "packagingId", ti.unit_price AS "lastUnitPrice"
              FROM transfer_item ti
              JOIN transfer t ON t.id = ti.transfer_id
-             WHERE ti.item_id = $1 AND (ti.container_id IS NOT NULL OR ti.packaging_id IS NOT NULL)
-             ORDER BY t.date DESC`,
+             WHERE ti.item_id = $1 AND ti.packaging_id IS NOT NULL
+             ORDER BY t.date DESC, ti.id DESC`,
             [itemId],
         );
 
-        // Keep only the first (most recent) row per container
-        const latestPriceByContainer = new Map<string, number>();
+        // Keep only the first (most recent) row per package.
+        const latestPriceByPackaging = new Map<number, number>();
         for (const row of priceRows) {
-            const key = row.packagingId ? `p-${row.packagingId}` : `c-${row.containerId}`;
-            if (!latestPriceByContainer.has(key)) {
-                latestPriceByContainer.set(key, row.lastUnitPrice);
+            if (!latestPriceByPackaging.has(row.packagingId)) {
+                latestPriceByPackaging.set(row.packagingId, row.lastUnitPrice);
             }
         }
 
         return pairs.map((pair) => {
-            const key = pair.packagingId ? `p-${pair.packagingId}` : `c-${pair.containerId}`;
-            const lastUnitPrice = latestPriceByContainer.get(key) ?? null;
+            const lastUnitPrice = latestPriceByPackaging.get(pair.packagingId) ?? null;
             return { suggested: this.pairToSuggested(pair, lastUnitPrice), lastUnitPrice };
         });
     }
@@ -400,22 +361,19 @@ export class ReceiptNormalizationService {
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     private pairToSuggested(pair: ItemsWithContainers, lastUnitPrice: number | null): SuggestedContainer {
+        const measurements = getPackagingMeasurements({ measurements: pair.measurements ?? [] });
         return {
             id: pair.containerId,
-            ...(pair.packagingId ? { packagingId: pair.packagingId } : {}),
+            packagingId: pair.packagingId,
             name: pair.containerName,
-            volume: pair.containerVolume,
-            volumeUnit: pair.containerVolumeUnit,
-            weight: pair.containerWeight,
-            weightUnit: pair.containerWeightUnit,
-            itemCount: pair.containerItemCount,
-            measurements: pair.measurements,
+            ...legacyPackagingContents(measurements),
+            measurements,
             lastUnitPrice,
         };
     }
 
     private formatItemLabel(item: Item): string {
-        const parts = [item.brand, item.name, item.containerSize ? `${item.containerSize}${item.containerSizeUnit ?? ''}` : null];
+        const parts = [item.brand, item.name];
         return parts.filter((p): p is string => p !== null && p !== undefined && p !== '').join(' ');
     }
 
@@ -513,17 +471,7 @@ export function parseContainerDimensions(name: string): ParsedDimensions | null 
  * Compare total package contents in compatible units. Every explicit receipt
  * measurement/count must match, so a multipack cannot be mistaken for one can.
  */
-export function matchesDimensions(
-    container: {
-        measurements?: PackagingMeasurement[];
-        volume?: number | null;
-        volumeUnit?: string | null;
-        weight?: number | null;
-        weightUnit?: string | null;
-        itemCount?: number | null;
-    },
-    parsed: ParsedDimensions,
-): boolean {
+export function matchesDimensions(packaging: { measurements?: PackagingMeasurement[] }, parsed: ParsedDimensions): boolean {
     const matchesSize = (
         value: number | null | undefined,
         unit: string | null | undefined,
@@ -532,26 +480,28 @@ export function matchesDimensions(
         scales: Record<string, number>,
     ) => {
         if (value == null || !Number.isFinite(value) || value <= 0 || !Number.isFinite(expected) || expected <= 0) return false;
-        const scale = scales[unit?.trim().toLowerCase() ?? ''];
-        const expectedScale = scales[expectedUnit?.trim().toLowerCase() ?? ''];
+        const scale = scales[normalizeMeasurementUnit(unit ?? '')];
+        const expectedScale = scales[normalizeMeasurementUnit(expectedUnit ?? '')];
         if (scale == null || expectedScale == null) return false;
         const actual = value * scale;
         const target = expected * expectedScale;
         return Number.isFinite(actual) && Number.isFinite(target) && Math.abs(actual - target) <= Math.max(actual, target) * 1e-6;
     };
+    const volume = packaging.measurements?.find((measurement) => measurement.kind === 'volume');
+    const mass = packaging.measurements?.find((measurement) => measurement.kind === 'mass');
+    const count = packaging.measurements?.find((measurement) => measurement.kind === 'count');
     const checks: boolean[] = [];
     if (parsed.volume !== undefined)
-        checks.push(matchesSize(container.volume, container.volumeUnit, parsed.volume, parsed.volumeUnit, { ml: 1, cl: 10, dl: 100, l: 1000, m3: 1000000 }));
-    if (parsed.weight !== undefined)
-        checks.push(matchesSize(container.weight, container.weightUnit, parsed.weight, parsed.weightUnit, { mg: 0.001, g: 1, kg: 1000 }));
+        checks.push(matchesSize(volume?.value, volume?.unit, parsed.volume, parsed.volumeUnit, { ml: 1, cl: 10, dl: 100, l: 1000, m3: 1000000 }));
+    if (parsed.weight !== undefined) checks.push(matchesSize(mass?.value, mass?.unit, parsed.weight, parsed.weightUnit, { mg: 0.001, g: 1, kg: 1000 }));
     if (parsed.itemCount !== undefined)
-        checks.push(Number.isSafeInteger(parsed.itemCount) && parsed.itemCount > 0 && (container.itemCount ?? 1) === parsed.itemCount);
+        checks.push(count?.unit === 'pcs' && Number.isSafeInteger(parsed.itemCount) && parsed.itemCount > 0 && count?.value === parsed.itemCount);
     if (parsed.coverage !== undefined) {
-        const coverage = container.measurements?.find((measurement) => measurement.kind === 'coverage');
+        const coverage = packaging.measurements?.find((measurement) => measurement.kind === 'coverage');
         checks.push(matchesSize(coverage?.value, coverage?.unit, parsed.coverage, 'm2', { m2: 1 }));
     }
     if (parsed.energy !== undefined) {
-        const energy = container.measurements?.find((measurement) => measurement.kind === 'energy');
+        const energy = packaging.measurements?.find((measurement) => measurement.kind === 'energy');
         checks.push(matchesSize(energy?.value, energy?.unit, parsed.energy, 'kwh', { wh: 0.001, kwh: 1 }));
     }
     return checks.length > 0 && checks.every(Boolean);

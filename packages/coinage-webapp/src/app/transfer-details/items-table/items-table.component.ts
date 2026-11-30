@@ -80,14 +80,6 @@ export class ItemsTableComponent implements OnChanges {
             parts.push(container.name);
         }
 
-        if (container.weight && container.weightUnit) {
-            parts.push(`${container.weight}${container.weightUnit}`);
-        }
-
-        if (container.volume && container.volumeUnit) {
-            parts.push(`${container.volume}${container.volumeUnit}`);
-        }
-
         return parts.length > 0 ? ` [${parts.join(', ')}]` : '';
     }
 

@@ -31,12 +31,16 @@ describe('TransferTableComponent', () => {
         expect(component.getStandardPrice(line)).toBe('—');
     });
 
-    it('uses total package contents for price comparisons and retains the legacy response fallback', () => {
+    it('uses declared total measurements without falling back to deprecated item sizes', () => {
         component.item = { container: { size: 500, unit: Unit.ML } } as ItemDetailsDTO;
         expect(
-            component.getStandardPrice({ packagingId: 7, unitPrice: 48, containerVolume: 6, containerVolumeUnit: Unit.L } as TransferWithItemDetailsDTO),
+            component.getStandardPrice({
+                packagingId: 7,
+                unitPrice: 48,
+                packagingMeasurements: [{ kind: 'volume', value: 6, unit: 'l' }],
+            } as TransferWithItemDetailsDTO),
         ).toBe('8.000 zł/L');
-        expect(component.getStandardPrice({ unitPrice: 12 } as TransferWithItemDetailsDTO)).toBe('24.000 zł/L');
+        expect(component.getStandardPrice({ unitPrice: 12 } as TransferWithItemDetailsDTO)).toBe('—');
     });
 
     it('shows coverage and energy package rates instead of assuming every package is measured in kg/l', () => {

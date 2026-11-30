@@ -57,6 +57,11 @@
                             required
                         ></ng-select>
                     </div>
+                    <div class="col-span-1 min-w-0 space-y-2">
+                        <label class="block text-sm font-medium text-gray-700" for="itemTags">Tags</label>
+                        <app-tag-selector [(tagIds)]="selectedItemInputs.tagIds" [disabled]="saving" inputId="itemTags"></app-tag-selector>
+                        <p class="text-xs text-gray-500">All transfers containing this item inherit these tags automatically.</p>
+                    </div>
                 </fieldset>
 
                 <div class="flex items-start gap-3">
@@ -74,11 +79,6 @@
                     </div>
                 </div>
 
-                <div class="space-y-2">
-                    <label class="block text-sm font-medium text-gray-700" for="itemTags">Tags</label>
-                    <app-tag-selector [(tagIds)]="selectedItemInputs.tagIds" [disabled]="saving" inputId="itemTags"></app-tag-selector>
-                    <p class="text-xs text-gray-500">All transfers containing this item inherit these tags automatically.</p>
-                </div>
                 <p class="text-sm text-gray-500">
                     Changes apply to this catalog item everywhere it is used. Quantities and prices are edited on individual transfers.
                 </p>

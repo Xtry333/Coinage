@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
+import { Unit } from '@app/common-units';
 import { ItemWithContainerDTO } from '@app/interfaces';
 
 import { CoinageDataService } from '../services/coinage.data-service';
@@ -83,6 +84,22 @@ describe('ItemsListTableComponent tag filtering', () => {
 
     it('does not label explicitly loose purchases with a deprecated item size', () => {
         expect(component.formatContainer({ ...items[0], packagingId: null, containerSize: 500, containerSizeUnit: 'ml' })).toBe('No container');
+    });
+
+    it.each([[], undefined])('ignores stale size projections when measurements are unknown: %p', (packagingMeasurements) => {
+        const stale: ItemWithContainerDTO = {
+            ...items[0],
+            packagingId: 7,
+            containerName: 'Unmeasured package',
+            packagingMeasurements,
+            containerVolume: 500,
+            containerVolumeUnit: Unit.ML,
+            containerSize: 1000,
+            containerSizeUnit: 'ml',
+            lastUnitPrice: 6,
+        };
+        expect(component.formatContainer(stale)).toBe('Unmeasured package');
+        expect(component.calculateStandardPrices(stale)).toBe('—');
     });
 
     it('shows optional coverage and piece measurements with corresponding package rates', () => {

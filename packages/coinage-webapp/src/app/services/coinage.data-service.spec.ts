@@ -41,23 +41,13 @@ describe('CoinageDataService', () => {
         expect(await pending).toEqual(response);
     });
 
-    it.each([false, true])('updates an existing shared container with explicit correction consent: %p', async (correctMatchingPackaging) => {
-        const pending = service.updateSharedContainer(
-            { id: 7, name: 'Can', weight: null, weightUnit: null, volume: 350, volumeUnit: 'ml', itemCount: 1 },
-            correctMatchingPackaging,
-            true,
-        );
+    it('updates only a shared format name, never stale measurement fields', async () => {
+        const stale = { id: 7, name: 'Can', weight: null, weightUnit: null, volume: 350, volumeUnit: 'ml', itemCount: 1 };
+        const pending = service.updateSharedContainer(stale);
         const request = TestBed.inject(HttpTestingController).expectOne('/api/containers/7');
         expect(request.request.method).toBe('PUT');
         expect(request.request.body).toEqual({
             name: 'Can',
-            weight: null,
-            weightUnit: null,
-            volume: 350,
-            volumeUnit: 'ml',
-            itemCount: 1,
-            correctMatchingPackaging,
-            acknowledgeHistoricalImpact: true,
         });
         request.flush({ insertedId: 7 });
         expect(await pending).toEqual({ insertedId: 7 });
