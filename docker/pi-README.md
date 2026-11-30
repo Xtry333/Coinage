@@ -5,7 +5,7 @@ No Node.js, Yarn, source checkout, registry login, or internet access is needed 
 
 ## Install or update
 
-1. Copy **all five bundle files** into your existing deployment folder. Merge/overwrite the generated files only: do not replace the folder or delete its `.env` or data directories.
+1. Copy **all six bundle files** into your existing deployment folder. Merge/overwrite the generated files only: do not replace the folder or delete its `.env`, data, or backup directories.
 2. Keep your existing `.env` in that same folder. No env file or secrets are included in the bundle. The required settings are `COINAGE_POSTGRES_PASSWORD`, `COINAGE_API_JWT_SECRET`, `COINAGE_ADMIN_USERNAME`, and `COINAGE_ADMIN_PASSWORD`. Optional `COINAGE_POSTGRES_DB`, `COINAGE_POSTGRES_USER`, and `COMPOSE_PROJECT_NAME` are reused too. Ports follow `COINAGE_WEBAPP_PORT` (default 4200), `COINAGE_API_PORT` (default 3333), and `COINAGE_POSTGRES_PORT` (default 5432); see below. Other API settings, including receipt AI configuration, are read from `.env` at runtime.
 3. Back up the database and receipt uploads before updating. **If upgrading an older layout, follow the one-time storage migration below before starting.** Run:
 
@@ -45,6 +45,22 @@ Missing or empty port settings retain the defaults above. Shell environment over
 - Production API startup automatically applies pending database migrations in one transaction. If any migration fails, the entire pending batch is rolled back and API startup fails. Replacing images does not undo previously committed migrations.
 - Changing `.env` does not automatically reset an existing PostgreSQL role password or an already-created application's admin password.
 
+### Downloadable data backup
+
+Install `zip` once on the Pi (`sudo apt install zip`), then run:
+
+```sh
+sudo sh backup.sh
+```
+
+The script creates **`./backup/CoinageData-YYYY-MM-DD.zip`**, using the Pi's local date and paths relative to the deployment folder. The ZIP contains the entire `data/` directory, including PostgreSQL, receipt uploads, and hidden files. It does not include `.env` or the bundle files. With `sudo`, the archive is owned by the invoking user so it can be downloaded normally. Keep it private: it contains accounts, password hashes, and financial data.
+
+Because `data/pg/` contains raw PostgreSQL files, **the script stops the deployment while zipping**. It restarts only the services that were running beforehand, including after a backup failure or interrupt. Services that were already stopped stay stopped. Allow for downtime and do not start containers or modify data while the backup runs. After a power failure or forced kill, check the containers and restart them manually if needed.
+
+An existing same-day ZIP is never overwritten; move it aside before rerunning. Concurrent backups are blocked. Failed ZIPs are removed, and a restart failure is reported without deleting a completed ZIP.
+
+This is a physical filesystem backup, not a portable SQL export. Restore only with the deployment stopped, on a compatible PostgreSQL version/platform, and restore PostgreSQL's original file ownership and permissions before starting. ZIP extraction alone may not preserve ownership. Keep the matching `.env` securely elsewhere. For a portable production-to-test database transfer, use `pg_dump`/`pg_restore` instead.
+
 ### One-time storage migration
 
 Before the first start with this layout:
@@ -69,9 +85,9 @@ The API still sees `/app/api/uploads` inside its container, and PostgreSQL still
 If you intentionally customize `compose.yaml` (for example, to keep different existing data paths), verify the original transfer with `sha256sum -c SHA256SUMS` **before** editing it. After making trusted local edits, refresh the checksum list before running `start.sh`:
 
 ```sh
-sha256sum images.tar compose.yaml start.sh README.md > SHA256SUMS
+sha256sum images.tar compose.yaml start.sh backup.sh README.md > SHA256SUMS
 ```
 
 The `.env` file is not checksummed, so changing runtime secrets does not require this step. A legacy-path customization also requires reviewing the safety check in `start.sh`; prefer migrating to `data/`. Reapply any customizations after copying a new bundle, which replaces the generated files and checksum list.
 
-For the next update, build a new bundle on the PC, copy its five files into this same folder, and run `sh start.sh` again. No `.env` edits are required unless your runtime configuration changes.
+For the next update, build a new bundle on the PC, copy its six files into this same folder, and run `sh start.sh` again. No `.env` edits are required unless your runtime configuration changes.

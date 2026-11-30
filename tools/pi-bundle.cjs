@@ -10,7 +10,12 @@ const workspaceRoot = path.resolve(__dirname, '..');
 const platform = 'linux/arm64';
 const databaseImage = 'postgres:18.6-alpine';
 const imageNames = ['coinage-api:latest', 'coinage-webapp:latest', databaseImage];
-const assets = { 'compose.yaml': 'docker-compose.pi.yml', 'start.sh': 'docker/start-pi.sh', 'README.md': 'docker/pi-README.md' };
+const assets = {
+    'compose.yaml': 'docker-compose.pi.yml',
+    'start.sh': 'docker/start-pi.sh',
+    'backup.sh': 'docker/backup-pi.sh',
+    'README.md': 'docker/pi-README.md',
+};
 const bundleFiles = ['images.tar', ...Object.keys(assets), 'SHA256SUMS'];
 
 function createBundlePlan(archive) {
@@ -90,7 +95,7 @@ async function createBundle({ root = workspaceRoot, docker = runDocker, log = co
         fs.mkdirSync(destination, { recursive: true });
         for (const name of bundleFiles) fs.renameSync(path.join(staging, name), path.join(destination, name));
         log(`Pi bundle ready: ${destination}`);
-        log('Copy its five files into the target folder, keep the existing .env/data, then run: sh start.sh');
+        log('Copy its six files into the target folder, keep the existing .env/data/backup, then run: sh start.sh');
         return destination;
     } finally {
         fs.rmSync(staging, { recursive: true, force: true });

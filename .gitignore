@@ -45,6 +45,7 @@ Thumbs.db
 
 # DB Files
 coinage-data.sql
+/backup/
 /backups/
 *.dump
 /data/

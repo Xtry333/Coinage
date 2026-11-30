@@ -58,7 +58,7 @@ Use these when trying to build for production deployment (slow process and runni
 - `yarn docker:up` - Start docker-compose services
 - `yarn docker:down` - Stop docker-compose services
 
-Docker build scripts load only local `coinage-api:latest` and `coinage-webapp:latest` images; there is no application-image publishing or registry deployment workflow. For Pi deployment, run `yarn build:pi`, transfer the five files from `dist/coinage-pi/`, and run `sh start.sh` on the Pi. Runtime settings come from the target folder's existing `.env`.
+Docker build scripts load only local `coinage-api:latest` and `coinage-webapp:latest` images; there is no application-image publishing or registry deployment workflow. For Pi deployment, run `yarn build:pi`, transfer the six files from `dist/coinage-pi/`, and run `sh start.sh` on the Pi. Runtime settings come from the target folder's existing `.env`. The bundled `backup.sh` stops the deployment, archives `data/` to `backup/CoinageData-YYYY-MM-DD.zip`, and restarts previously running services.
 
 Compose uses `COINAGE_WEBAPP_PORT` for the published web port and `COINAGE_POSTGRES_PORT` for the published database port; their internal container ports stay 80 and 5432. `COINAGE_API_PORT` sets the API listener and nginx upstream together (published only in local Docker). `nginx.conf.template` is rendered by the web image at startup. Restart native servers or recreate containers after port changes; no runtime env files are baked into images.
 

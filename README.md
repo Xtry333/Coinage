@@ -105,6 +105,8 @@ corepack yarn install --immutable
 
 PostgreSQL 18 data is stored under the project-local `data/pg/` directory (ignored by Git); the native API writes receipt files under the project-local `uploads/` directory. All Docker stacks use `data/pg/` for PostgreSQL and `data/uploads/` for receipts. The API's internal container path remains `/app/api/uploads` so stored receipt paths stay valid. The image-based stack requires `.env` before starting. Existing installations must follow the [one-time storage migration](docker/pi-README.md#one-time-storage-migration) before using the new paths.
 
+If your development database used the external `coinage_data` volume, changing to `data/pg/` does **not** copy that database. Back up the old database, stop its container, and explicitly migrate/restore it to the bind mount before starting the updated stack. Keep the old volume until the restored database has been verified; do not run `docker volume rm` or `down -v` as part of this switch.
+
 Stop `corepack yarn dev` with Ctrl+C, then stop PostgreSQL without deleting its data:
 
 ```powershell
@@ -146,11 +148,12 @@ coinage-pi/
   images.tar       # API, webapp, and PostgreSQL images
   compose.yaml     # Standalone Compose configuration
   start.sh         # Check transfer, import images, and start Compose
+  backup.sh        # Stop services, ZIP data/, and restart previously running services
   SHA256SUMS       # Transfer integrity checks
   README.md
 ```
 
-Manually transfer these five files into your Pi's deployment folder. **Keep the `.env` already present there**, along with the database and uploads. Merge the files into the folder; do not replace/delete the entire deployment directory. No `.env`, database contents, receipts, source checkout, or production secrets are included in the bundle. Only the build machine needs internet access; the Pi gets all three images from the archive.
+Manually transfer these six files into your Pi's deployment folder. **Keep the `.env` already present there**, along with the database, uploads, and backups. Merge the files into the folder; do not replace/delete the entire deployment directory. No `.env`, database contents, receipts, source checkout, or production secrets are included in the bundle. Only the build machine needs internet access; the Pi gets all three images from the archive.
 
 On the Pi, run from the deployment folder:
 
@@ -159,6 +162,8 @@ sh start.sh
 ```
 
 The script validates the transfer and existing `.env`, imports `images.tar`, and runs Compose with local images only. It recreates the containers so the latest images and runtime settings are used; it does not delete persistent storage or overwrite `.env`. Docker's fixed `latest` name is used for both apps: **there is no tag/version argument to provide**. The bundle does not read/copy the build machine's env files; secrets enter the containers only from the target `.env` at runtime. Other API settings in that file (including receipt AI configuration) are reused too.
+
+For a downloadable backup, install `zip` on the Pi once (`sudo apt install zip`), then run `sudo sh backup.sh`. It briefly stops the deployment, archives all of `data/` to `./backup/CoinageData-YYYY-MM-DD.zip`, and restarts only the services that were running, even on failure. Existing same-day backups are not overwritten. This is a physical PostgreSQL backup, not a portable SQL export; see [backup and restore caveats](docker/pi-README.md#downloadable-data-backup).
 
 Compose cannot load archives itself. If you prefer to run Compose directly, first run `docker load --input images.tar`, then `docker compose up -d --no-build --pull never --force-recreate`. The shipped `compose.yaml` is discovered automatically, reads `.env`, and never attempts to build or pull images. `start.sh` also checks `SHA256SUMS` before importing.
 

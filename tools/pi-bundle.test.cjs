@@ -16,6 +16,7 @@ function setup(t) {
     fs.mkdirSync(path.join(root, 'docker'));
     fs.writeFileSync(path.join(root, 'docker-compose.pi.yml'), 'services:\r\n    coinage-api:\r\n        image: coinage-api:latest\r\n');
     fs.writeFileSync(path.join(root, 'docker/start-pi.sh'), '#!/bin/sh\r\necho start\r\n');
+    fs.writeFileSync(path.join(root, 'docker/backup-pi.sh'), '#!/bin/sh\r\necho backup\r\n');
     fs.writeFileSync(path.join(root, 'docker/pi-README.md'), '# Pi bundle\r\n');
     fs.writeFileSync(path.join(root, '.env'), 'COINAGE_POSTGRES_PASSWORD=never-transfer-this-build-machine-secret\n');
     const calls = [];
@@ -42,7 +43,7 @@ test('Pi plan always builds ARM64 local latest images and includes PostgreSQL wi
     assert.equal(plan.commands[1][plan.commands[1].indexOf('--tag') + 1], 'coinage-webapp:latest');
 });
 
-test('creates exactly the five transferable files with checksums, Linux line endings, and no env/data', async (t) => {
+test('creates exactly the six transferable files with checksums, Linux line endings, and no env/data', async (t) => {
     const fixture = setup(t);
     const destination = await createBundle(fixture);
     assert.equal(destination, path.join(fixture.root, 'dist', 'coinage-pi'));
@@ -50,13 +51,13 @@ test('creates exactly the five transferable files with checksums, Linux line end
     assert.equal(fixture.calls.length, 4);
     assert.ok(fixture.calls.every(({ options }) => options.cwd === fixture.root));
     const checksumLines = fs.readFileSync(path.join(destination, 'SHA256SUMS'), 'utf8').trim().split('\n');
-    assert.equal(checksumLines.length, 4);
+    assert.equal(checksumLines.length, 5);
     for (const line of checksumLines) {
         const [hash, filename] = line.split('  ');
         assert.equal(hash, await sha256(path.join(destination, filename)));
         assert.ok(!filename.includes('.env'));
     }
-    for (const filename of ['start.sh', 'compose.yaml', 'README.md']) {
+    for (const filename of ['start.sh', 'backup.sh', 'compose.yaml', 'README.md']) {
         const content = fs.readFileSync(path.join(destination, filename), 'utf8');
         assert.ok(!content.includes('\r'));
         assert.ok(!content.includes('never-transfer-this-build-machine-secret'));
