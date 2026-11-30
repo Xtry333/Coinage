@@ -2,17 +2,16 @@ import { ManyToOne, ViewColumn, ViewEntity } from 'typeorm';
 
 import type { PackagingMeasurement } from '@app/interfaces';
 
-import { ITEMS_WITH_MEASUREMENTS_V2 } from '../../../database/sql/items-with-measurements-v2';
-import { Container } from '../Container.entity';
+import { ITEMS_WITH_PACKAGING_V1 } from '../../../database/sql/items-with-packaging-v1';
 import { Item } from '../Item.entity';
 import { ItemPackaging } from '../ItemPackaging.entity';
 import { ItemPackagingContents } from './ItemPackagingContents.view';
 
 @ViewEntity({
-    expression: ITEMS_WITH_MEASUREMENTS_V2,
-    dependsOn: [Item, Container, ItemPackaging, ItemPackagingContents],
+    expression: ITEMS_WITH_PACKAGING_V1,
+    dependsOn: [Item, ItemPackaging, ItemPackagingContents],
 })
-export class ItemsWithContainers {
+export class ItemsWithPackaging {
     @ViewColumn()
     public packagingId!: number;
     @ViewColumn()
@@ -36,14 +35,8 @@ export class ItemsWithContainers {
     public itemUpdatedDate!: Date;
 
     @ViewColumn()
-    public containerId!: number | null;
-
-    @ViewColumn()
-    public containerName!: string | null;
+    public packagingName!: string;
 
     @ManyToOne(() => Item, { eager: true, nullable: false })
     public item!: Item | null;
-
-    @ManyToOne(() => Container, { eager: true, nullable: true })
-    public container!: Container | null;
 }

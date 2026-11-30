@@ -2,16 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Equal, Repository } from 'typeorm';
 
-import { BaseDao } from './base.dao';
-import { Item } from '../entities/Item.entity';
 import { User } from '../entities/User.entity';
-import { ItemsWithContainers } from '../entities/views/ItemsWithContainers.view';
+import { ItemsWithPackaging } from '../entities/views/ItemsWithPackaging.view';
+import { BaseDao } from './base.dao';
 
 @Injectable()
 export class UserDao extends BaseDao {
     public constructor(
         @InjectRepository(User) private readonly userRepository: Repository<User>,
-        @InjectRepository(ItemsWithContainers) private readonly itemsRepository: Repository<ItemsWithContainers>,
+        @InjectRepository(ItemsWithPackaging) private readonly itemsRepository: Repository<ItemsWithPackaging>,
         private readonly dataSource: DataSource,
     ) {
         super();
@@ -34,9 +33,9 @@ export class UserDao extends BaseDao {
         return new Date(result[0].now);
     }
 
-    public async testItemView(): Promise<ItemsWithContainers[]> {
-        const items = await this.dataSource.getRepository(ItemsWithContainers).find({
-            order: { itemId: 'ASC' }
+    public async testItemView(): Promise<ItemsWithPackaging[]> {
+        const items = await this.dataSource.getRepository(ItemsWithPackaging).find({
+            order: { itemId: 'ASC' },
         });
         return items;
     }

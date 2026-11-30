@@ -58,9 +58,9 @@
                     <span>Packaging</span>
                     @if (showFilters) {
                         <app-table-filter
-                            [filterName]="ItemTableColumn.Container"
+                            [filterName]="ItemTableColumn.Packaging"
                             [filterType]="FilterType.MultiCheckbox"
-                            [filterOptions]="optionsForCheckboxFilters.containers"
+                            [filterOptions]="optionsForCheckboxFilters.packaging"
                             [popupSide]="PopupSide.ToLeft"
                             (filterEvent)="onPerformFilter($event)"
                         ></app-table-filter>
@@ -112,7 +112,7 @@
                     </td>
                     <td>{{ getCategoryName(item) }}</td>
                     <td><app-tag-badges [tags]="item.tags"></app-tag-badges></td>
-                    <td class="text-right font-mono">{{ formatContainer(item) }}</td>
+                    <td class="text-right font-mono">{{ formatPackaging(item) }}</td>
                     <td class="text-right font-mono">
                         {{ item.lastUnitPrice | appCurrency: getCurrencyCode(item) }}
                     </td>

@@ -7,7 +7,6 @@ import { finalize } from 'rxjs/operators';
 import {
     AccountDTO,
     CategoryDTO,
-    ContainerDTO,
     ContractorDTO,
     CreateEditTransferModelDTO,
     GranularCreateEditTransferModelDTO,
@@ -51,7 +50,6 @@ export class CreateEditTransferComponent implements OnInit {
     public totalPayment = 0;
     public categories: CategoryDTO[] = [];
     public contractors: ContractorDTO[] = [];
-    public containers: ContainerDTO[] = [];
     public accounts: AccountDTO[] = [];
     public availableTags: TagDTO[] = [];
     public editMode = false;
@@ -129,21 +127,15 @@ export class CreateEditTransferComponent implements OnInit {
                 }
             }
         });
-        Rx.zip(
-            this.coinageData.getCategoryList(),
-            this.coinageData.getContractorList(),
-            this.coinageData.getContainerList(),
-            this.coinageData.getAllAvailableAccounts(),
-        )
+        Rx.zip(this.coinageData.getCategoryList(), this.coinageData.getContractorList(), this.coinageData.getAllAvailableAccounts())
             .pipe(
                 finalize(() => {
                     this.showPage = true;
                 }),
             )
-            .subscribe(([categories, contractors, containers, accounts]) => {
+            .subscribe(([categories, contractors, accounts]) => {
                 this.categories = categories;
                 this.contractors = contractors;
-                this.containers = containers;
                 this.accounts = accounts;
                 this.includeTransferAccounts();
             });
@@ -364,7 +356,6 @@ export class CreateEditTransferComponent implements OnInit {
                 item.totalPrice,
                 item.setDiscount,
                 0,
-                item.containerId,
                 item.transferItemId,
                 item.tags,
                 item.packagingId,
@@ -428,7 +419,6 @@ export class CreateEditTransferComponent implements OnInit {
             original.price !== current.price ||
             original.totalPrice !== current.totalPrice ||
             (original.setDiscount ?? 0) !== (current.setDiscount ?? 0) ||
-            original.containerId !== current.containerId ||
             original.packagingId !== current.packagingId ||
             original.name !== current.name ||
             original.id !== current.id

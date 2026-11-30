@@ -145,7 +145,6 @@ export class TransferController {
                     unitPrice: item.unitPrice,
                     totalPrice: item.totalSetPrice,
                     setDiscount: item.totalSetDiscount,
-                    containerId: item.containerId,
                     packagingId: item.packagingId ?? null,
                     packaging: item.packaging ? toPackagingDTO(item.packaging) : null,
                     transferItemId: item.id,
@@ -353,7 +352,6 @@ export class TransferController {
                     existingItem.itemId = item.id;
                     existingItem.quantity = item.amount;
                     existingItem.unitPrice = item.price;
-                    existingItem.containerId = item.containerId ?? null;
                     existingItem.packagingId = item.packagingId;
                     existingItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
                     existingItem.totalSetDiscount = item.setDiscount ?? 0;
@@ -367,7 +365,6 @@ export class TransferController {
                     transferItem.quantity = item.amount;
                     transferItem.transferId = inserted.id;
                     transferItem.unitPrice = item.price;
-                    transferItem.containerId = item.containerId ?? null;
                     transferItem.packagingId = item.packagingId;
                     transferItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
                     transferItem.totalSetDiscount = item.setDiscount ?? 0;
@@ -459,7 +456,6 @@ export class TransferController {
                     existingItem.itemId = item.id;
                     existingItem.quantity = item.amount;
                     existingItem.unitPrice = item.price;
-                    existingItem.containerId = item.containerId ?? null;
                     existingItem.packagingId = item.packagingId;
                     existingItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
                     existingItem.totalSetDiscount = item.setDiscount ?? 0;
@@ -477,7 +473,6 @@ export class TransferController {
                 transferItem.quantity = item.amount;
                 transferItem.transferId = inserted.id;
                 transferItem.unitPrice = item.price;
-                transferItem.containerId = item.containerId ?? null;
                 transferItem.packagingId = item.packagingId;
                 transferItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
                 transferItem.totalSetDiscount = item.setDiscount ?? 0;

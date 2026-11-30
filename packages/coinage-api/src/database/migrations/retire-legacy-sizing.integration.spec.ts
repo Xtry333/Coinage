@@ -2,11 +2,8 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 
 import entities from '../../app/entities/_index';
-import { Container } from '../../app/entities/Container.entity';
-import { ItemsWithContainers } from '../../app/entities/views/ItemsWithContainers.view';
 import { getPostgresConnectionOptions } from '../../app/postgres-connection-options';
 import { ItemPackagingService } from '../../app/services/item-packaging.service';
-import { SharedContainersService } from '../../app/services/shared-containers.service';
 import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging';
 import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagingComposition';
 import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-AddOptionalPackagingMeasurements';
@@ -166,12 +163,14 @@ integration('legacy sizing cleanup on PostgreSQL', () => {
         `);
         for (const retired of ['weight', 'volume', 'item_count', 'container_size', 'container_size_unit', 'container_volume', 'item_container_size'])
             expect(columns.map((column) => column.column_name)).not.toContain(retired);
-        expect(await runner.manager.getRepository(Container).findOneBy({ id: 7 })).toEqual({ id: 7, name: 'Current bottle' });
+        expect(await runner.query('SELECT * FROM container WHERE id = 7')).toEqual([{ id: 7, name: 'Current bottle' }]);
         expect(
-            (await runner.manager.getRepository(ItemsWithContainers).find()).some((entry) => entry.packagingId === 40 && entry.measurements.length === 0),
+            (await runner.query('SELECT * FROM items_with_containers')).some(
+                (entry: { packaging_id: number; measurements: unknown[] }) => entry.packaging_id === 40 && entry.measurements.length === 0,
+            ),
         ).toBe(true);
         const isolated = isolatedSource();
-        await new SharedContainersService(isolated).update(7, { name: 'Renamed format' });
+        await runner.query("UPDATE container SET name = 'Renamed format' WHERE id = 7");
         const api = new ItemPackagingService(isolated);
         const created = await api.save(1, { name: 'Measured roll', measurements: [{ kind: 'length', value: 50, unit: 'm' }] });
         expect(created.id).toBeGreaterThan(40);

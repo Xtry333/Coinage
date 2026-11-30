@@ -13,7 +13,6 @@ import { ModalComponent } from './modal/modal.component';
 import { MoneyAmountComponent } from './money-amount/money-amount.component';
 import { PackagingSelectorComponent } from './packaging-selector/packaging-selector.component';
 import { SectionComponent } from './section/section.component';
-import { SharedContainerEditorComponent } from './shared-container-editor/shared-container-editor.component';
 import { TagSelectorComponent } from './tag-selector/tag-selector.component';
 
 @NgModule({
@@ -29,7 +28,6 @@ import { TagSelectorComponent } from './tag-selector/tag-selector.component';
         TagSelectorComponent,
         ItemPackagingComponent,
         PackagingSelectorComponent,
-        SharedContainerEditorComponent,
     ],
     exports: [
         SectionComponent,
@@ -42,7 +40,6 @@ import { TagSelectorComponent } from './tag-selector/tag-selector.component';
         TagSelectorComponent,
         ItemPackagingComponent,
         PackagingSelectorComponent,
-        SharedContainerEditorComponent,
     ],
 })
 export class CommonComponentsModule {}

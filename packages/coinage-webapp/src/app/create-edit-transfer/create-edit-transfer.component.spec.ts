@@ -7,9 +7,9 @@ import { of } from 'rxjs';
 
 import { ShoppingListItem, TransferDetailsDTO } from '@app/interfaces';
 
-import { CreateEditTransferComponent } from './create-edit-transfer.component';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
+import { CreateEditTransferComponent } from './create-edit-transfer.component';
 
 describe('CreateEditTransferComponent', () => {
     let component: CreateEditTransferComponent;
@@ -49,7 +49,6 @@ describe('CreateEditTransferComponent', () => {
         jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
         jest.spyOn(data, 'getCategoryList').mockResolvedValue([]);
         jest.spyOn(data, 'getContractorList').mockResolvedValue([]);
-        jest.spyOn(data, 'getContainerList').mockResolvedValue([]);
         jest.spyOn(data, 'getAllAvailableAccounts').mockResolvedValue([]);
 
         fixture.detectChanges();
@@ -78,7 +77,7 @@ describe('CreateEditTransferComponent', () => {
         const tag = { id: 1, name: 'Holiday', color: null };
         component.availableTags = [tag];
         component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test', tagIds: [1] };
-        component.itemsInTransfer = [new ShoppingListItem(10, 'Sunscreen', 1, 10, 10, 0, 1, null, null, [tag])];
+        component.itemsInTransfer = [new ShoppingListItem(10, 'Sunscreen', 1, 10, 10, 0, 1, null, [tag])];
         expect(component.effectiveTags).toEqual([{ ...tag, isDirect: true, isInherited: true }]);
 
         component.selectedTransferInputs.tagIds = [];
@@ -95,24 +94,25 @@ describe('CreateEditTransferComponent', () => {
         component.transferId = 3;
         component.redirectAfterSave = false;
         component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test', tagIds: [1, 1] };
-        component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 1, 10, 10, 0, 1, null, 5, [{ id: 2, name: 'Food', color: null }])];
+        component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 1, 10, 10, 0, 1, 5, [{ id: 2, name: 'Food', color: null }])];
 
         component.onClickSaveTransfer();
         expect(save.mock.calls[0][0].tagIds).toEqual([1]);
         expect(save.mock.calls[0][0].tagIds).not.toContain(2);
     });
 
-    it('detects a packaging-only edit even when both sizes use the same container', () => {
+    it('detects a packaging-only edit between package versions', () => {
         const data = TestBed.inject(CoinageDataService);
         const save = jest.spyOn(data, 'postGranularSaveTransfer').mockReturnValue(of({}));
         component.editMode = true;
         component.transferId = 3;
         component.redirectAfterSave = false;
         component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test' };
-        component.originalItemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 7, 5, [], 41)];
-        component.itemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 7, 5, [], 42)];
+        component.originalItemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 5, [], 41)];
+        component.itemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 5, [], 42)];
         component.onClickSaveTransfer();
-        expect(save.mock.calls[0][0].itemChanges.editedItems).toEqual([expect.objectContaining({ packagingId: 42, containerId: 7 })]);
+        expect(save.mock.calls[0][0].itemChanges.editedItems).toEqual([expect.objectContaining({ packagingId: 42 })]);
+        expect(save.mock.calls[0][0].itemChanges.editedItems[0]).not.toHaveProperty('containerId');
     });
 
     it('sends gross prices and total set discounts when creating a transfer', () => {
@@ -158,7 +158,6 @@ describe('CreateEditTransferComponent', () => {
         jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-27');
         jest.spyOn(data, 'getCategoryList').mockReturnValue(of([]));
         jest.spyOn(data, 'getContractorList').mockReturnValue(of([]));
-        jest.spyOn(data, 'getContainerList').mockReturnValue(of([]));
         jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(of([{ id: 1, name: 'Cash' }]));
         jest.spyOn(data, 'getTransferDetails').mockResolvedValue(
             Object.assign(new TransferDetailsDTO(), {
@@ -207,8 +206,8 @@ describe('CreateEditTransferComponent', () => {
         component.transferId = 3;
         component.redirectAfterSave = false;
         component.selectedTransferInputs = { amount: 10 - setDiscount, date: '2026-11-01', description: 'Milk' };
-        component.originalItemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, 2, 1, null, 5)];
-        component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, setDiscount, 1, null, 5)];
+        component.originalItemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, 2, 1, 5)];
+        component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, setDiscount, 1, 5)];
 
         component.onClickSaveTransfer();
 
@@ -226,7 +225,6 @@ describe('CreateEditTransferComponent', () => {
         jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
         jest.spyOn(data, 'getCategoryList').mockResolvedValue([]);
         jest.spyOn(data, 'getContractorList').mockResolvedValue([]);
-        jest.spyOn(data, 'getContainerList').mockResolvedValue([]);
         jest.spyOn(data, 'getAllAvailableAccounts').mockResolvedValue([]);
         jest.spyOn(data, 'getTransferDetails').mockResolvedValue(
             Object.assign(new TransferDetailsDTO(), {

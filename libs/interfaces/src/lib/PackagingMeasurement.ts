@@ -1,5 +1,9 @@
 export type PackagingMeasurementKind = 'mass' | 'volume' | 'count' | 'coverage' | 'length' | 'energy';
 
+/** Units that can describe a variable purchase quantity rather than fixed package contents. */
+export const PACKAGING_QUANTITY_UNITS = ['g', 'kg', 'ml', 'cl', 'l', 'm3', 'm2', 'mm', 'cm', 'm', 'wh', 'kwh'] as const;
+export type PackagingQuantityUnit = (typeof PACKAGING_QUANTITY_UNITS)[number];
+
 export interface PackagingMeasurement {
     kind: PackagingMeasurementKind;
     value: number;
@@ -40,6 +44,10 @@ export function measurementUnitLabel(unit: string): string {
         default:
             return unit;
     }
+}
+
+export function packagingQuantityLabel(unit: string): string {
+    return `variable quantity · ${measurementUnitLabel(unit)}`;
 }
 
 export function validatePackagingMeasurements(measurements: unknown): asserts measurements is PackagingMeasurement[] {
@@ -140,4 +148,13 @@ export function packagingStandardRates(price: number, measurements: readonly Pac
         const value = price / amount;
         return amount > 0 && Number.isFinite(amount) && Number.isFinite(value) ? [{ kind: measurement.kind, value, unit: scale[0] }] : [];
     });
+}
+
+/** Convert a price per variable purchase unit to the same canonical rates as fixed package contents. */
+export function packagingQuantityStandardRates(price: number, unit: string): PackagingMeasurement[] {
+    if (!Number.isFinite(price)) return [];
+    const normalized = normalizeMeasurementUnit(unit);
+    const definition = PACKAGING_MEASUREMENTS.find((entry) => entry.kind !== 'count' && entry.units.includes(normalized));
+    if (!definition) return [];
+    return packagingStandardRates(price, [{ kind: definition.kind, value: 1, unit: normalized }]);
 }

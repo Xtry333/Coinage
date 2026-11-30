@@ -31,7 +31,6 @@ export class AddItemsToTransferComponent implements OnInit {
     public autoAdjustTitleText = 'This field automagically adjusts according to other fields. Click to move to last changed field.';
 
     public allItems: ItemWithLastUsedPriceDTO[] = [];
-    public allContainers: ItemWithLastUsedPriceDTO[] = [];
 
     public itemsLoading = true;
 
@@ -116,10 +115,6 @@ export class AddItemsToTransferComponent implements OnInit {
             }
         }
         this.onItemDetailsChanged();
-    }
-
-    public onContainerSelected(selected: ShoppingListItem): void {
-        // NOOP
     }
 
     public onAmountChanged(): void {

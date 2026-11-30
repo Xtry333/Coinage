@@ -11,22 +11,17 @@ export interface NormalizedReceiptItemDTO {
     categoryId: number | null;
     price: number;
     quantity: number;
-    suggestedContainer: NormalizedContainerDTO | null;
-    historicalContainers: NormalizedContainerDTO[];
-    containerConfidence: 'auto-single' | 'price-match' | 'dimension-match' | 'none';
-    needsContainerConfirmation: boolean;
+    suggestedPackaging: NormalizedPackagingDTO | null;
+    availablePackaging: NormalizedPackagingDTO[];
+    packagingConfidence: 'auto-single' | 'price-match' | 'dimension-match' | 'none';
+    needsPackagingConfirmation: boolean;
 }
 
-export interface NormalizedContainerDTO {
-    measurements?: PackagingMeasurement[];
-    packagingId?: number;
-    containerId: number | null;
-    containerName: string;
-    volume: number | null;
-    volumeUnit: string | null;
-    weight: number | null;
-    weightUnit: string | null;
-    itemCount: number | null;
+export interface NormalizedPackagingDTO {
+    measurements: PackagingMeasurement[];
+    packagingId: number;
+    name: string | null;
+    quantityUnit?: string | null;
     lastUnitPrice: number | null;
 }
 

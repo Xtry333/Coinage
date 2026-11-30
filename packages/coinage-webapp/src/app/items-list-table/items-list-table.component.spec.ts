@@ -3,8 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
-import { Unit } from '@app/common-units';
-import { ItemWithContainerDTO } from '@app/interfaces';
+import { ItemWithPackagingDTO } from '@app/interfaces';
 
 import { CoinageDataService } from '../services/coinage.data-service';
 import { FilterType } from '../transfers-table/table-filter/table-filter.component';
@@ -13,7 +12,7 @@ import { ItemTableColumn, ItemsListTableComponent } from './items-list-table.com
 describe('ItemsListTableComponent tag filtering', () => {
     const holiday = { id: 1, name: 'Holiday', color: null };
     const food = { id: 2, name: 'Food', color: null };
-    const items: ItemWithContainerDTO[] = [
+    const items: ItemWithPackagingDTO[] = [
         { id: 10, name: 'Milk', categoryId: 5, tags: [food] },
         { id: 20, name: 'Sunscreen', categoryId: 6, tags: [holiday] },
         { id: 30, name: 'Picnic', categoryId: 5, tags: [holiday, food] },
@@ -23,7 +22,7 @@ describe('ItemsListTableComponent tag filtering', () => {
 
     beforeEach(() => {
         const data = {
-            getItemsWithContainers: () => of(items),
+            getItemsWithPackaging: () => of(items),
             getCategoryList: () => of([]),
             getTags: () => of([holiday, food]),
         };
@@ -82,38 +81,34 @@ describe('ItemsListTableComponent tag filtering', () => {
         expect(component.isAnyFilterApplied).toBe(false);
     });
 
-    it('does not label explicitly loose purchases with a deprecated item size', () => {
-        expect(component.formatContainer({ ...items[0], packagingId: null, containerSize: 500, containerSizeUnit: 'ml' })).toBe('No container');
+    it('labels explicitly loose purchases without inventing a package size', () => {
+        expect(component.formatPackaging({ ...items[0], packagingId: null })).toBe('No packaging');
     });
 
     it.each([[], undefined])('ignores stale size projections when measurements are unknown: %p', (packagingMeasurements) => {
-        const stale: ItemWithContainerDTO = {
+        const stale: ItemWithPackagingDTO = {
             ...items[0],
             packagingId: 7,
-            containerName: 'Unmeasured package',
+            packagingName: 'Unmeasured package',
             packagingMeasurements,
-            containerVolume: 500,
-            containerVolumeUnit: Unit.ML,
-            containerSize: 1000,
-            containerSizeUnit: 'ml',
             lastUnitPrice: 6,
         };
-        expect(component.formatContainer(stale)).toBe('Unmeasured package');
+        expect(component.formatPackaging(stale)).toBe('Unmeasured package');
         expect(component.calculateStandardPrices(stale)).toBe('—');
     });
 
     it('shows optional coverage and piece measurements with corresponding package rates', () => {
-        const tiles: ItemWithContainerDTO = {
+        const tiles: ItemWithPackagingDTO = {
             ...items[0],
             packagingId: 7,
-            containerName: 'Tile box',
+            packagingName: 'Tile box',
             lastUnitPrice: 72,
             packagingMeasurements: [
                 { kind: 'coverage', value: 1.44, unit: 'm2' },
                 { kind: 'count', value: 8, unit: 'pcs' },
             ],
         };
-        expect(component.formatContainer(tiles)).toBe('Tile box · 1.44 m² · 8 pcs');
+        expect(component.formatPackaging(tiles)).toBe('Tile box · 1.44 m² · 8 pcs');
         expect(component.calculateStandardPrices(tiles)).toBe('50,00 zł/m² · 9,00 zł/pcs');
         expect(component.calculateStandardPrices({ ...tiles, lastUnitPrice: 0 })).toBe('0,00 zł/m² · 0,00 zł/pcs');
     });
@@ -128,7 +123,7 @@ describe('ItemsListTableComponent edit links', () => {
                 {
                     provide: CoinageDataService,
                     useValue: {
-                        getItemsWithContainers: () => of([{ id: 12, name: 'Milk', categoryId: 5, tags: [] }]),
+                        getItemsWithPackaging: () => of([{ id: 12, name: 'Milk', categoryId: 5, tags: [] }]),
                         getCategoryList: () => of([]),
                         getTags: () => of([]),
                     },
@@ -147,37 +142,37 @@ describe('ItemsListTableComponent edit links', () => {
 describe('ItemsListTableComponent packaging filtering', () => {
     it('keeps used, unused and distinct packaging rows uniquely identified', () => {
         const component = new ItemsListTableComponent({} as CoinageDataService);
-        const items: ItemWithContainerDTO[] = [
+        const items: ItemWithPackagingDTO[] = [
             { id: 1, name: 'Used', categoryId: 5, tags: [], transferItemId: 2, packagingId: 10 },
             { id: 2, name: 'Unused', categoryId: 5, tags: [] },
             { id: 1, name: 'Used', categoryId: 5, tags: [], packagingId: 11 },
-            { id: 1, name: 'Legacy', categoryId: 5, tags: [], containerId: 10 },
+            { id: 1, name: 'Loose', categoryId: 5, tags: [], packagingId: null },
         ];
         expect(new Set(items.map((item, index) => component.itemIdTracker(index, item))).size).toBe(items.length);
     });
 
-    it('distinguishes named variants independently of legacy container references', () => {
-        const items: ItemWithContainerDTO[] = [
-            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 21, containerId: 7, containerName: 'Can' },
-            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 22, containerId: 7, containerName: 'Box' },
-            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 23, containerId: null, containerName: 'Pallet' },
+    it('distinguishes named package versions', () => {
+        const items: ItemWithPackagingDTO[] = [
+            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 21, packagingName: 'Can' },
+            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 22, packagingName: 'Box' },
+            { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 23, packagingName: 'Pallet' },
         ];
         const component = new ItemsListTableComponent({
-            getItemsWithContainers: () => of(items),
+            getItemsWithPackaging: () => of(items),
             getCategoryList: () => of([]),
             getTags: () => of([]),
         } as unknown as CoinageDataService);
         component.ngOnInit();
-        component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Container, selectedIds: [22] });
+        component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Packaging, selectedIds: [22] });
         expect(component.filteredItems).toEqual([items[1]]);
-        component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Container, selectedIds: [23] });
+        component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Packaging, selectedIds: [23] });
         expect(component.filteredItems).toEqual([items[2]]);
         component.ngOnDestroy();
     });
 });
 
 describe('ItemsListTableComponent archived items', () => {
-    const items: ItemWithContainerDTO[] = [
+    const items: ItemWithPackagingDTO[] = [
         { id: 1, name: 'Active', categoryId: 5, tags: [], isArchived: false },
         { id: 2, name: 'Archived', categoryId: 5, tags: [], isArchived: true, packagingId: 10, transferItemId: 20 },
         { id: 2, name: 'Archived', categoryId: 5, tags: [], isArchived: true, packagingId: 11, transferItemId: 21 },
@@ -187,7 +182,7 @@ describe('ItemsListTableComponent archived items', () => {
 
     beforeEach(() => {
         component = new ItemsListTableComponent({
-            getItemsWithContainers: () => of(items),
+            getItemsWithPackaging: () => of(items),
             getCategoryList: () => of([]),
             getTags: () => of([]),
         } as unknown as CoinageDataService);
@@ -242,7 +237,7 @@ describe('ItemsListTableComponent archived items', () => {
                 {
                     provide: CoinageDataService,
                     useValue: {
-                        getItemsWithContainers: () => of(items),
+                        getItemsWithPackaging: () => of(items),
                         getCategoryList: () => of([]),
                         getTags: () => of([]),
                     },
@@ -272,7 +267,7 @@ describe('ItemsListTableComponent archived items', () => {
                 {
                     provide: CoinageDataService,
                     useValue: {
-                        getItemsWithContainers: () => of([items[1]]),
+                        getItemsWithPackaging: () => of([items[1]]),
                         getCategoryList: () => of([]),
                         getTags: () => of([]),
                     },

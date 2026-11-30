@@ -61,7 +61,6 @@ describe('TransferDetailsComponent', () => {
                 isEthereal: false,
             } as any),
         );
-        jest.spyOn(CoinageDataService.prototype, 'getContainerList').mockReturnValue(of([]));
         fixture = TestBed.createComponent(TransferDetailsComponent);
         component = fixture.componentInstance;
         fixture.detectChanges();

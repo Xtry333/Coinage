@@ -159,8 +159,8 @@
                                     (ngModelChange)="onNameChange(item)"
                                     type="text"
                                 />
-                                @if (item.suggestedContainer) {
-                                    <div class="mt-0.5 text-xs text-gray-400">{{ item.suggestedContainer.containerName }}</div>
+                                @if (item.suggestedPackaging) {
+                                    <div class="mt-0.5 text-xs text-gray-400">{{ item.suggestedPackaging.name }}</div>
                                 }
                                 @if (item.itemId && !item.isNew) {
                                     <app-packaging-selector
@@ -168,6 +168,12 @@
                                         [packagingId]="item.packagingId"
                                         (packagingChange)="onPackagingChanged(item, $event)"
                                     ></app-packaging-selector>
+                                }
+                                @if (item.needsPackagingConfirmation && item.packagingId === undefined) {
+                                    <div class="mt-1 text-xs text-amber-800" role="alert">
+                                        Select packaging or
+                                        <button class="underline" (click)="onPackagingChanged(item, null)" type="button">explicitly choose no packaging</button>.
+                                    </div>
                                 }
                             </td>
 
@@ -249,7 +255,7 @@
         }
         <button
             class="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            [disabled]="isSubmitting || !selectedOriginAccountId || includedItems.length === 0 || totalAmount < 0"
+            [disabled]="isSubmitting || !selectedOriginAccountId || includedItems.length === 0 || totalAmount < 0 || hasUnconfirmedPackaging"
             (click)="onConfirm()"
             type="button"
         >

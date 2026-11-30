@@ -4,7 +4,7 @@ import { IconDefinition } from '@fortawesome/fontawesome-common-types';
 import { faClock, faFeatherAlt, faReceipt, faReply } from '@fortawesome/free-solid-svg-icons';
 import * as Rx from 'rxjs';
 
-import { CategoryDTO, ContainerDTO, SplitTransferDTO, TransferDetailsDTO, TransferType, TransferTypeEnum } from '@app/interfaces';
+import { CategoryDTO, SplitTransferDTO, TransferDetailsDTO, TransferType, TransferTypeEnum } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
@@ -33,7 +33,6 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     public routeSubscription!: Rx.Subscription;
 
     public categories: CategoryDTO[] = [];
-    public containers: ContainerDTO[] = [];
 
     public constructor(
         private readonly route: ActivatedRoute,
@@ -60,10 +59,10 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     }
 
     private loadTransferDetails(id: number): void {
-        Promise.all([this.coinageData.getTransferDetails(id), Rx.lastValueFrom(this.coinageData.getContainerList())])
-            .then(([transfer, containers]) => {
+        this.coinageData
+            .getTransferDetails(id)
+            .then((transfer) => {
                 this.transfer = transfer;
-                this.containers = containers;
                 this.totalPaymentToContractor =
                     // transfer.amount * TransferType[transfer.type].mathSymbol +
                     transfer.otherTransfers

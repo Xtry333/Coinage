@@ -69,7 +69,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         this.items = normalized.items.map((item) => ({
             ...item,
             included: true,
-            packagingId: item.needsContainerConfirmation ? undefined : item.suggestedContainer?.packagingId,
+            packagingId: item.needsPackagingConfirmation ? undefined : item.suggestedPackaging?.packagingId,
             _lastEdited: 'price' as const,
             _total: roundMoney(item.price * item.quantity),
         }));
@@ -77,6 +77,10 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
 
     public get includedItems(): ReviewItem[] {
         return this.items.filter((i) => i.included);
+    }
+
+    public get hasUnconfirmedPackaging(): boolean {
+        return this.includedItems.some((item) => item.needsPackagingConfirmation && item.packagingId === undefined);
     }
 
     public get totalAmount(): number {
@@ -184,6 +188,11 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
 
         if (this.includedItems.length === 0) {
             this.notificationService.push({ title: 'Error', message: 'No items selected' });
+            return;
+        }
+
+        if (this.hasUnconfirmedPackaging) {
+            this.notificationService.push({ title: 'Error', message: 'Select packaging or explicitly choose no packaging for each item requiring confirmation.' });
             return;
         }
 

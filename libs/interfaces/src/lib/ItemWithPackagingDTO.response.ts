@@ -1,9 +1,7 @@
-import { Unit } from '@app/common-units';
-
 import { PackagingMeasurement } from './PackagingMeasurement';
 import { TagDTO } from './TagDTO.response';
 
-export class ItemWithContainerDTO {
+export class ItemWithPackagingDTO {
     public id!: number;
     public name!: string;
     public kindCode?: string;
@@ -13,21 +11,10 @@ export class ItemWithContainerDTO {
     public categoryName?: string | null;
     public tags!: TagDTO[];
 
-    // Deprecated item-level container fields (marked for removal)
-    /** @deprecated Always null. Use packagingMeasurements. */
-    public containerSize?: number | null;
-    /** @deprecated Always null. Use packagingMeasurements. */
-    public containerSizeUnit?: string | null;
-
-    // Container entity information
-    public containerId?: number | null;
     public packagingId?: number | null;
     public packagingMeasurements?: PackagingMeasurement[];
-    public containerName?: string | null;
-    public containerWeight?: number | null;
-    public containerWeightUnit?: Unit | null;
-    public containerVolume?: number | null;
-    public containerVolumeUnit?: Unit | null;
+    public packagingName?: string | null;
+    public packagingQuantityUnit?: string | null;
 
     // Usage and pricing information
     public lastUsedDate?: Date | null;

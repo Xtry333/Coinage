@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnI
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { NgSelectComponent } from '@ng-select/ng-select';
 
-import { ContainerDTO, CreateEditItemDTO, ItemPackagingDTO, ItemWithLastUsedPriceDTO, ShoppingListItem, roundMoney } from '@app/interfaces';
+import { CreateEditItemDTO, ItemPackagingDTO, ItemWithLastUsedPriceDTO, ShoppingListItem, roundMoney } from '@app/interfaces';
 
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
@@ -24,13 +24,12 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
 
     @Input() public selectedCategoryId: number | null = null;
     @Input() public preselectedItems: ShoppingListItem[] = [];
-    @Input() public containers: ContainerDTO[] = [];
     @Input() public shouldOverrideTotalCostOnChange: boolean = true;
 
     @Output() public itemListChanged = new EventEmitter<ShoppingListItem[]>();
     @Output() public totalCostChanged = new EventEmitter<number>();
 
-    public selectedItem: ShoppingListItem = new ShoppingListItem(undefined, '', 1, 0, 0, 0, 0, null, null);
+    public selectedItem: ShoppingListItem = new ShoppingListItem(undefined, '', 1, 0, 0, 0, 0, null);
     public itemList: ShoppingListItem[] = [];
 
     public constructor(
@@ -64,25 +63,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         return !this.itemsLoading;
     }
 
-    public getContainerDetails(containerId: number | null | undefined): string {
-        if (!containerId) return '';
-
-        const container = this.containers.find((c) => c.id === containerId);
-        if (!container) return '';
-
-        const parts: string[] = [];
-
-        if (container.name) {
-            parts.push(container.name);
-        }
-
-        return parts.length > 0 ? ` [${parts.join(', ')}]` : '';
-    }
-
-    public getContainerDisplayName(container: ContainerDTO): string {
-        return container.name || 'Unnamed format';
-    }
-
     private filterItems(): void {
         this.searchableItems = this.allItems; //.filter((item) => this.selectedCategoryId === null || item.categoryId === this.selectedCategoryId);
     }
@@ -91,7 +71,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         if (this.selectedCategoryId === null) {
             throw new Error();
         }
-        const item = new CreateEditItemDTO(null, null, name, this.selectedCategoryId, null, null);
+        const item = new CreateEditItemDTO(null, null, name, this.selectedCategoryId);
         const response = await this.coinageDataService.postCreateItem(item);
         if (response.insertedId) {
             this.notificationService.push({ title: `Item Created`, message: name });
@@ -103,8 +83,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             lastUnitPrice: 0,
             kindCode: 'PRODUCT',
             lastUsedDate: null,
-            containerSize: null,
-            containerSizeUnit: null,
             tags: [],
         };
         this.allItems.push(addedItem);
@@ -122,7 +100,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             roundMoney(this.selectedItem.price * this.selectedItem.amount),
             this.selectedItem.setDiscount ?? 0,
             item?.categoryId ?? 0,
-            this.selectedItem.containerId,
             null,
             item?.tags ?? [],
             this.selectedItem.packagingId,
@@ -133,7 +110,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         this.selectedItem.price = 0;
         this.selectedItem.amount = 1;
         this.selectedItem.setDiscount = 0;
-        this.selectedItem.containerId = null;
         this.selectedItem.packagingId = undefined;
     }
 
@@ -157,20 +133,13 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         this.emitItemListChanges();
     }
 
-    public onItemContainerChanged(item: ShoppingListItem): void {
-        // Container change doesn't affect pricing, just need to emit the updated item list
-        this.itemListChanged.emit(this.itemList);
-    }
-
     public onPackagingChanged(item: ShoppingListItem, packaging: ItemPackagingDTO | null): void {
         item.packagingId = packaging?.id ?? null;
-        item.containerId = packaging?.containerId ?? null;
         if (this.itemList.includes(item)) this.itemListChanged.emit(this.itemList);
     }
 
     public onItemSelected(selected?: { id: number }): void {
         this.selectedItem.packagingId = undefined;
-        this.selectedItem.containerId = null;
         if (!selected) {
             return;
         }

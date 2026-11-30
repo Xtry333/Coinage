@@ -49,8 +49,8 @@ import { ReceiptQueuedEvent } from '../receipt-processing/events/receipt-queued.
 import { AuthGuard, RequestingUser } from '../services/auth.guard';
 import { ItemPackagingService } from '../services/item-packaging.service';
 import { getReceiptTags, getTransferTags } from '../services/tag-mapper';
-import { assertNonnegativeTransferAmount, transferExpenseAmount } from '../services/transfers/transfer-amount';
 import { TransfersService } from '../services/transfers.service';
+import { assertNonnegativeTransferAmount, transferExpenseAmount } from '../services/transfers/transfer-amount';
 
 const UPLOAD_DIR = join(process.cwd(), 'uploads', 'receipts');
 
@@ -245,7 +245,6 @@ export class ReceiptsController {
             quantity: number;
             categoryId: number;
             packagingId: number | null;
-            containerId: number | null;
         }> = [];
         for (const item of includedItems) {
             let itemId = item.itemId;
@@ -265,14 +264,13 @@ export class ReceiptsController {
             const dbItem = await this.itemDao.getById(itemId);
             categoryId = dbItem.categoryId ?? (await this.categoryDao.getAll())[0]?.id ?? 1;
 
-            const packaging = await this.packagingService.resolve(itemId, item.packagingId, null);
+            const packaging = await this.packagingService.resolve(itemId, item.packagingId);
             resolvedItems.push({
                 itemId,
                 price: item.price,
                 quantity: item.quantity,
                 categoryId,
                 packagingId: packaging?.id ?? null,
-                containerId: packaging?.containerId ?? null,
             });
         }
 
@@ -318,7 +316,6 @@ export class ReceiptsController {
                 ti.totalSetPrice = roundMoney(item.price * item.quantity);
                 ti.totalSetDiscount = 0;
                 ti.packagingId = item.packagingId;
-                ti.containerId = item.containerId;
                 return ti;
             });
 

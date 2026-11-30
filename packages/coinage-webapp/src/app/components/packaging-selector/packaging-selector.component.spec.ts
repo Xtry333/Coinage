@@ -3,14 +3,13 @@ import { NgSelectModule } from '@ng-select/ng-select';
 
 import { ItemPackagingDTO } from '@app/interfaces';
 
-import { PackagingSelectorComponent } from './packaging-selector.component';
 import { CoinageDataService } from '../../services/coinage.data-service';
+import { PackagingSelectorComponent } from './packaging-selector.component';
 
 const variant: ItemPackagingDTO = {
     id: 3,
     itemId: 10,
-    containerId: 7,
-    containerName: 'Can',
+    name: 'Can',
     volume: 330,
     volumeUnit: 'ml',
     weight: null,
@@ -33,7 +32,7 @@ describe('PackagingSelectorComponent', () => {
         emit = jest.spyOn(component.packagingChange, 'emit');
     });
 
-    it('offers all sizes for this product even when they share one container', async () => {
+    it('offers all sizes for this product with their own package names', async () => {
         await component.load();
         expect(getItemPackaging).toHaveBeenCalledWith(10);
         expect(component.variants.map((p) => p.displayName)).toEqual(['Can · 330 ml · 1 per pack (preferred)', 'Can · 500 ml · 1 per pack']);
@@ -62,14 +61,13 @@ describe('PackagingSelectorComponent', () => {
         expect(emit).not.toHaveBeenCalled();
     });
 
-    it('does not guess between two legacy sizes sharing the same container', async () => {
-        component.legacyContainerId = 7;
+    it('does not guess between two sizes without preferred auto-selection', async () => {
         await component.load();
         expect(emit).not.toHaveBeenCalled();
     });
 
-    it('does not replace a legacy size just because only its newer replacement is active', async () => {
-        component.legacyContainerId = 7;
+    it('does not replace a historical size just because only its newer replacement is active', async () => {
+        component.packagingId = 3;
         getItemPackaging.mockResolvedValue([
             { ...variant, isArchived: true },
             { ...variant, id: 4, volume: 500 },

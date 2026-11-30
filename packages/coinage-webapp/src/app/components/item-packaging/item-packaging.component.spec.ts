@@ -2,7 +2,6 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { of } from 'rxjs';
 
 import { ItemPackagingDTO, PackagingMeasurement, PackagingMeasurementKind } from '@app/interfaces';
 
@@ -13,8 +12,7 @@ import { ItemPackagingComponent } from './item-packaging.component';
 const variant: ItemPackagingDTO = {
     id: 3,
     itemId: 10,
-    containerId: 7,
-    containerName: 'Can',
+    name: 'Can',
     volume: 330,
     volumeUnit: 'ml',
     weight: null,
@@ -30,10 +28,8 @@ describe('ItemPackagingComponent', () => {
     let fixture: ComponentFixture<ItemPackagingComponent>;
     let data: {
         getItemPackaging: jest.Mock;
-        getContainerList: jest.Mock;
         saveItemPackaging: jest.Mock;
         setItemPackagingState: jest.Mock;
-        createContainerFormat: jest.Mock;
     };
     let notifications: { push: jest.Mock; error: jest.Mock };
 
@@ -51,10 +47,8 @@ describe('ItemPackagingComponent', () => {
     beforeEach(async () => {
         data = {
             getItemPackaging: jest.fn().mockResolvedValue([variant]),
-            getContainerList: jest.fn().mockReturnValue(of([{ id: 7, name: 'Can' }])),
             saveItemPackaging: jest.fn().mockResolvedValue({ ...variant, id: 4, volume: 500 }),
             setItemPackagingState: jest.fn().mockResolvedValue({ insertedId: 3 }),
-            createContainerFormat: jest.fn().mockResolvedValue({ id: 8, name: 'Bottle' }),
         };
         notifications = { push: jest.fn(), error: jest.fn() };
         await TestBed.configureTestingModule({
@@ -78,6 +72,27 @@ describe('ItemPackagingComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Preferred');
     });
 
+    it('loads packaging without depending on the legacy container endpoint', async () => {
+        await component.load();
+        expect(data.getItemPackaging).toHaveBeenCalledWith(10);
+        expect(component.variants).toEqual([variant]);
+        expect(component.loading).toBe(false);
+        expect(component.error).toBe('');
+    });
+
+    it.each([false, true])('never exposes legacy container controls (editing an existing package: %s)', async (editing) => {
+        const listing = fixture.nativeElement.textContent;
+        expect(listing).not.toContain('Edit shared container');
+        expect(listing).not.toContain('Manage shared / legacy containers');
+        component.start(editing ? variant : undefined, editing);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('Legacy container reference');
+        expect(fixture.nativeElement.textContent).not.toContain('Create container format');
+        expect(fixture.nativeElement.querySelector('ng-select[name="container"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-shared-container-editor')).toBeNull();
+    });
+
     it('shows per-item contents for a multipack without confusing pack count with purchased quantity', () => {
         expect(component.perItemLabel({ ...variant, volume: 1980, itemCount: 6 })).toBe('330 ml');
         expect(component.perItemLabel(variant)).toBe('');
@@ -93,7 +108,6 @@ describe('ItemPackagingComponent', () => {
         expect(data.saveItemPackaging).toHaveBeenCalledWith(
             10,
             expect.objectContaining({
-                containerId: 7,
                 measurements: expect.arrayContaining([{ kind: 'volume', value: 500, unit: 'ml' }]),
             }),
             3,
@@ -104,26 +118,31 @@ describe('ItemPackagingComponent', () => {
         expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: 'Existing purchases retain their original sizes.' }));
     });
 
-    it('defaults to archiving and replacing a current package, with an opt-in correction requiring consent', async () => {
+    it('uses one yellow correction option to acknowledge historical impact without a second checkbox', async () => {
         component.start(variant, true);
         expect(component.correctExistingPackaging).toBe(false);
-        component.correctExistingPackaging = true;
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(fixture.nativeElement.textContent).toContain('Past purchases and any packages containing it');
+        fixture.detectChanges();
+        const option: HTMLInputElement = fixture.nativeElement.querySelector('input[name="correctExistingPackaging"]');
+        expect(option.checked).toBe(false);
+        expect(option.closest('label')?.textContent?.trim()).toBe('Correct existing package. This will affect historical purchases.');
+        expect(option.closest('label')?.classList.contains('bg-amber-50')).toBe(true);
+        expect(fixture.nativeElement.querySelector('input[name="correctionAcknowledged"]')).toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('I understand this changes past purchases');
+        option.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.correctExistingPackaging).toBe(true);
         const save = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
             (button) => button.textContent?.trim() === 'Save correction',
         );
-        expect(save?.disabled).toBe(true);
-        await component.save();
-        expect(data.saveItemPackaging).not.toHaveBeenCalled();
-        component.correctionAcknowledged = true;
+        expect(save?.disabled).toBe(false);
         if (component.draft) {
             component.draft.name = 'Corrected can';
             measurement('volume').value = 350;
         }
-        fixture.detectChanges();
-        expect(save?.disabled).toBe(false);
         await component.save();
         expect(data.saveItemPackaging).toHaveBeenCalledWith(
             10,
@@ -140,7 +159,7 @@ describe('ItemPackagingComponent', () => {
         );
     });
 
-    it('offers corrections for archived packages without making them preferred or silently accepting historical impact', async () => {
+    it('shows the same yellow notice for archived corrections without a second confirmation or reactivation', async () => {
         const archived = { ...variant, isPreferred: false, isArchived: true };
         component.variants = [archived];
         component.showArchived = true;
@@ -152,13 +171,16 @@ describe('ItemPackagingComponent', () => {
         edit?.click();
         fixture.detectChanges();
         await fixture.whenStable();
+        fixture.detectChanges();
         expect(component.correctExistingPackaging).toBe(true);
-        expect(component.correctionAcknowledged).toBe(false);
         expect(fixture.nativeElement.textContent).toContain('remain archived');
+        const option: HTMLInputElement = fixture.nativeElement.querySelector('input[name="correctExistingPackaging"]');
+        expect(option.checked).toBe(true);
+        expect(option.disabled).toBe(true);
+        expect(option.closest('label')?.textContent?.trim()).toBe('Correct existing package. This will affect historical purchases.');
+        expect(option.closest('label')?.classList.contains('bg-amber-50')).toBe(true);
+        expect(fixture.nativeElement.querySelector('input[name="correctionAcknowledged"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('input[name="preferred"]')).toBeNull();
-        await component.save();
-        expect(data.saveItemPackaging).not.toHaveBeenCalled();
-        component.correctionAcknowledged = true;
         await component.save();
         expect(data.saveItemPackaging).toHaveBeenCalledWith(
             10,
@@ -167,22 +189,43 @@ describe('ItemPackagingComponent', () => {
         );
     });
 
-    it('resets correction mode and consent when starting another edit or changing products', () => {
+    it('does not send correction consent after the correction option is unchecked', async () => {
         component.start(variant, true);
         component.correctExistingPackaging = true;
-        component.correctionAcknowledged = true;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const option: HTMLInputElement = fixture.nativeElement.querySelector('input[name="correctExistingPackaging"]');
+        option.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.correctExistingPackaging).toBe(false);
+        await component.save();
+        const request = data.saveItemPackaging.mock.calls[0][1];
+        expect(request).not.toHaveProperty('correctExistingPackaging');
+        expect(request).not.toHaveProperty('acknowledgeHistoricalImpact');
+        expect(data.saveItemPackaging.mock.calls[0][2]).toBe(variant.id);
+    });
+
+    it('does not allow correction mode without an existing package to correct', async () => {
+        component.start();
+        currentDraft().name = 'New package';
+        component.correctExistingPackaging = true;
+        await component.save();
+        expect(data.saveItemPackaging).not.toHaveBeenCalled();
+    });
+
+    it('resets correction mode when starting another edit or changing products', () => {
+        component.start(variant, true);
+        component.correctExistingPackaging = true;
         component.start(variant, true);
         expect(component.correctExistingPackaging).toBe(false);
-        expect(component.correctionAcknowledged).toBe(false);
         component.correctExistingPackaging = true;
-        component.correctionAcknowledged = true;
         component.itemId = 20;
         component.ngOnChanges();
         expect(component.correctExistingPackaging).toBe(false);
-        expect(component.correctionAcknowledged).toBe(false);
     });
 
-    it('duplicates without replacing the original or copying its preferred flag/barcode', async () => {
+    it('duplicates without copying preference or barcode, or replacing the original', async () => {
         component.start({ ...variant, barcode: '1234' });
         expect(component.draft).toMatchObject({
             measurements: [
@@ -194,6 +237,7 @@ describe('ItemPackagingComponent', () => {
         });
         await component.save();
         expect(data.saveItemPackaging.mock.calls[0][2]).toBeUndefined();
+        expect(data.saveItemPackaging.mock.calls[0][1]).not.toHaveProperty('containerId');
     });
 
     it('renders only the selected measurements in an independent editor', async () => {
@@ -269,13 +313,6 @@ describe('ItemPackagingComponent', () => {
         ]);
     });
 
-    it('reuses container formats and only creates a new format when necessary', async () => {
-        expect((await component.addContainer(' can ')).id).toBe(7);
-        expect(data.createContainerFormat).not.toHaveBeenCalled();
-        expect((await component.addContainer('Bottle')).id).toBe(8);
-        expect(data.createContainerFormat).toHaveBeenCalledWith('Bottle');
-    });
-
     it('shows read-only packaging without edit actions', () => {
         component.readonly = true;
         fixture.detectChanges();
@@ -285,25 +322,8 @@ describe('ItemPackagingComponent', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Manage shared / legacy containers');
     });
 
-    it('offers old and unused shared definitions separately from history-safe product edits', () => {
-        component.containers.push({ id: 99, name: 'Old unused bottle', weight: null, weightUnit: null, volume: 500, volumeUnit: 'ml', itemCount: null });
-        component.editSharedContainer(7);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.textContent).toContain('99 · Old unused bottle');
-        expect(fixture.nativeElement.querySelector('app-shared-container-editor')).not.toBeNull();
-        expect(component.draft).toBeUndefined();
-        expect(component.editingContainer?.id).toBe(7);
-    });
-
-    it('refreshes product variants and shared names after a shared container edit', async () => {
-        data.getItemPackaging.mockResolvedValue([{ ...variant, containerName: 'Tin', volume: 350 }]);
-        await component.onSharedContainerSaved();
-        expect(component.variants[0]).toMatchObject({ containerName: 'Tin', volume: 350 });
-        expect(component.editingContainerId).toBeNull();
-    });
-
     it('previews and saves a named 24-can box with no manually stored total', async () => {
-        const can = { ...variant, name: 'Can', containerId: null, volume: 0.25, volumeUnit: 'l' };
+        const can = { ...variant, name: 'Can', volume: 0.25, volumeUnit: 'l' };
         component.variants = [can];
         component.start();
         if (!component.draft) throw new Error('Missing draft');
@@ -348,7 +368,7 @@ describe('ItemPackagingComponent', () => {
         expect(component.valid).toBe(false);
         if (component.draft) component.draft.name = 'Can';
         expect(component.valid).toBe(true);
-        expect(component.draft?.containerId).toBeNull();
+        expect(component.draft).not.toHaveProperty('containerId');
     });
 
     it('adds and removes optional coverage and pieces without displaying mandatory grocery fields', async () => {

@@ -1,6 +1,6 @@
 @if (itemsLoaded) {
     <div class="add-items-to-transfer ml-5">
-        <div class="grid grid-cols-1 gap-3 pb-3 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 pb-3 md:grid-cols-2">
             <div>
                 <label class="mb-2 block text-sm font-medium text-gray-700" for="selectedItemInput">Item</label>
                 <ng-select
@@ -19,26 +19,6 @@
                     bindValue="id"
                     bindLabel="name"
                     aria-label="Search for item"
-                ></ng-select>
-            </div>
-            <div>
-                <label class="mb-2 block text-sm font-medium text-gray-700" for="selectedItemContainerInput">Container</label>
-                <ng-select
-                    #containerSelect
-                    [(ngModel)]="selectedItemDetails.id"
-                    [clearable]="true"
-                    [editableSearchTerm]="true"
-                    [items]="allContainers"
-                    [required]="false"
-                    [searchable]="true"
-                    [notFoundText]="'No containers found'"
-                    (change)="onContainerSelected($event)"
-                    name="containerId"
-                    labelForId="selectedItemContainerInput"
-                    placeholder="Search"
-                    bindValue="id"
-                    bindLabel="name"
-                    aria-label="Search for container"
                 ></ng-select>
             </div>
             <div>

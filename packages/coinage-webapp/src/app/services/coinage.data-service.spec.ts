@@ -20,10 +20,19 @@ describe('CoinageDataService', () => {
         expect(service).toBeTruthy();
     });
 
+    it('loads the packaging-only catalog endpoint', () => {
+        const received = jest.fn();
+        service.getItemsWithPackaging().subscribe(received);
+        const request = TestBed.inject(HttpTestingController).expectOne('/api/items/all/with-packaging');
+        expect(request.request.method).toBe('GET');
+        const rows = [{ id: 10, name: 'Milk', tags: [], packagingId: 3, packagingName: 'Bottle', packagingMeasurements: [] }];
+        request.flush(rows);
+        expect(received).toHaveBeenCalledWith(rows);
+    });
+
     it.each([false, true])('saves package edits with historical correction options only when requested: %p', async (correcting) => {
         const input = {
             name: 'Can',
-            containerId: null,
             weight: null,
             weightUnit: null,
             volume: 350,
@@ -36,20 +45,8 @@ describe('CoinageDataService', () => {
         const request = TestBed.inject(HttpTestingController).expectOne('/api/items/10/packaging/3');
         expect(request.request.method).toBe('PUT');
         expect(request.request.body).toEqual(input);
-        const response = { ...input, id: correcting ? 3 : 4, itemId: 10, isArchived: false, isPreferred: false, containerName: null };
+        const response = { ...input, id: correcting ? 3 : 4, itemId: 10, isArchived: false, isPreferred: false };
         request.flush(response);
         expect(await pending).toEqual(response);
-    });
-
-    it('updates only a shared format name, never stale measurement fields', async () => {
-        const stale = { id: 7, name: 'Can', weight: null, weightUnit: null, volume: 350, volumeUnit: 'ml', itemCount: 1 };
-        const pending = service.updateSharedContainer(stale);
-        const request = TestBed.inject(HttpTestingController).expectOne('/api/containers/7');
-        expect(request.request.method).toBe('PUT');
-        expect(request.request.body).toEqual({
-            name: 'Can',
-        });
-        request.flush({ insertedId: 7 });
-        expect(await pending).toEqual({ insertedId: 7 });
     });
 });

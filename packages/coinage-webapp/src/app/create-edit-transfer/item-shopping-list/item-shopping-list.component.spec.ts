@@ -3,9 +3,9 @@ import { NgSelectModule } from '@ng-select/ng-select';
 
 import { CreateEditItemDTO, ItemWithLastUsedPriceDTO, ShoppingListItem } from '@app/interfaces';
 
-import { ItemShoppingListComponent } from './item-shopping-list.component';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
+import { ItemShoppingListComponent } from './item-shopping-list.component';
 
 describe('ItemShoppingListComponent', () => {
     let component: ItemShoppingListComponent;
@@ -98,7 +98,7 @@ describe('ItemShoppingListComponent', () => {
 
         const addedItem = await component.onAddNewItem('New milk');
 
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(null, null, 'New milk', 5, null, null));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(null, null, 'New milk', 5));
         expect(component.searchableItems).toEqual([addedItem]);
         expect(addedItem).toMatchObject({ id: 13, name: 'New milk' });
         expect(notifications.push).toHaveBeenCalledWith({ title: 'Item Created', message: 'New milk' });

@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
-import { lastValueFrom } from 'rxjs';
 
 import {
     calculatePackagingContents,
-    ContainerDTO,
     getPackagingMeasurements,
     ItemPackagingDTO,
     ItemPackagingInput,
@@ -34,7 +32,6 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     @Output() public saved = new EventEmitter<ItemPackagingDTO>();
 
     public variants: ItemPackagingDTO[] = [];
-    public containers: ContainerDTO[] = [];
     public loading = true;
     public saving = false;
     public error = '';
@@ -42,9 +39,6 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     public draft?: ItemPackagingInput;
     public replacedId?: number;
     public correctExistingPackaging = false;
-    public correctionAcknowledged = false;
-    public showContainerManager = false;
-    public editingContainerId: number | null = null;
     public measurementToAdd: PackagingMeasurementKind | '' = '';
     public readonly unitLabel = measurementUnitLabel;
     public readonly formId = `packaging-form-${nextFormId++}`;
@@ -63,10 +57,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.draft = undefined;
         this.replacedId = undefined;
         this.correctExistingPackaging = false;
-        this.correctionAcknowledged = false;
         this.measurementToAdd = '';
-        this.showContainerManager = false;
-        this.editingContainerId = null;
         this.variants = [];
         void this.load();
         if (this.startAdding) this.start();
@@ -82,10 +73,9 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.loading = true;
         this.error = '';
         try {
-            const [variants, containers] = await Promise.all([this.data.getItemPackaging(this.itemId), lastValueFrom(this.data.getContainerList())]);
+            const variants = await this.data.getItemPackaging(this.itemId);
             if (generation !== this.generation) return;
             this.variants = variants;
-            this.containers = containers;
         } catch {
             if (generation === this.generation) this.error = 'Could not load packaging. Please retry.';
         } finally {
@@ -95,17 +85,13 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
 
     public start(variant?: ItemPackagingDTO, replace = false): void {
         if (this.saving) return;
-        this.showContainerManager = false;
-        this.editingContainerId = null;
         this.replacedId = replace ? variant?.id : undefined;
         this.correctExistingPackaging = replace && variant?.isArchived === true;
-        this.correctionAcknowledged = false;
         this.measurementToAdd = '';
         this.draft = {
-            name: variant?.name || variant?.containerName || '',
+            name: variant?.name || '',
             containedPackagingId: variant?.containedPackagingId ?? null,
             containedCount: variant?.containedCount ?? null,
-            containerId: variant?.containerId ?? null,
             measurements: variant && !variant.containedPackagingId ? getPackagingMeasurements(variant) : [],
             weight: null,
             weightUnit: null,
@@ -187,31 +173,11 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     public get draftSummary(): string {
         if (!this.draft || !this.calculatedContents) return '';
         const contained = this.variants.find((p) => p.id === this.draft?.containedPackagingId);
-        return packagingLabel({ ...this.draft, ...this.calculatedContents, containedPackagingName: contained?.name || contained?.containerName });
+        return packagingLabel({ ...this.draft, ...this.calculatedContents, containedPackagingName: contained?.name });
     }
 
     public get draftPerItem(): string {
         return this.draft && this.calculatedContents ? packagingPerItemLabel({ ...this.draft, ...this.calculatedContents }) : '';
-    }
-
-    public get editingContainer(): ContainerDTO | undefined {
-        return this.containers.find((container) => container.id === this.editingContainerId);
-    }
-
-    public containerLabel(container: ContainerDTO): string {
-        return `${container.id} · ${container.name || 'Unnamed format'}`;
-    }
-
-    public editSharedContainer(id: number): void {
-        if (this.saving) return;
-        this.draft = undefined;
-        this.showContainerManager = true;
-        this.editingContainerId = id;
-    }
-
-    public async onSharedContainerSaved(): Promise<void> {
-        this.editingContainerId = null;
-        await this.load();
     }
 
     public get valid(): boolean {
@@ -234,24 +200,9 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         return true;
     }
 
-    public async addContainer(name: string): Promise<ContainerDTO> {
-        const trimmed = name.trim();
-        if (!trimmed || trimmed.length > 64) throw new Error('Container name must be 1–64 characters.');
-        const existing = this.containers.find((c) => c.name?.toLowerCase() === trimmed.toLowerCase());
-        if (existing) return existing;
-        try {
-            const container = await this.data.createContainerFormat(trimmed);
-            this.containers = [...this.containers, container];
-            return container;
-        } catch (error) {
-            this.notifications.error('Could not create container format.');
-            throw error;
-        }
-    }
-
     public async save(): Promise<void> {
         if (this.saving || this.loading || this.error || !this.valid || !this.draft) return;
-        if (this.correctExistingPackaging && (!this.replacedId || !this.correctionAcknowledged)) return;
+        if (this.correctExistingPackaging && !this.replacedId) return;
         const context = this.context;
         const correcting = this.correctExistingPackaging;
         this.saving = true;
@@ -265,7 +216,6 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
             this.draft = undefined;
             this.replacedId = undefined;
             this.correctExistingPackaging = false;
-            this.correctionAcknowledged = false;
             await this.load();
             if (context !== this.context) return;
             this.notifications.push({

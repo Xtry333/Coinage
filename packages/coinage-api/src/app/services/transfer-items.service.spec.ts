@@ -1,10 +1,10 @@
 import { createSpyFromClass, Spy } from 'jest-auto-spies';
 
-import { ItemPackagingService } from './item-packaging.service';
-import { TransferItemsService } from './transfer-items.service';
 import { TransferItemDao } from '../daos/transferItem.dao';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
+import { ItemPackagingService } from './item-packaging.service';
+import { TransferItemsService } from './transfer-items.service';
 
 function makeMockTransferItem(overrides: Partial<TransferItem> = {}): TransferItem {
     const item = new TransferItem();
@@ -14,7 +14,6 @@ function makeMockTransferItem(overrides: Partial<TransferItem> = {}): TransferIt
     item.quantity = 2;
     item.totalSetPrice = 10.0;
     item.totalSetDiscount = 0;
-    item.containerId = null;
     return Object.assign(item, overrides);
 }
 
@@ -32,21 +31,19 @@ describe('TransferItemsService', () => {
 
     describe('save', () => {
         it('uses the selected product variant when saving lines', async () => {
-            const input = makeMockTransferItem({ packagingId: 42, containerId: 99 });
-            packaging.resolve.mockResolvedValue(Object.assign(new ItemPackaging(), { id: 42, itemId: 10, containerId: 7 }));
-            transferItemDao.findUnique.mockResolvedValue(null);
+            const input = makeMockTransferItem({ packagingId: 42 });
+            packaging.resolve.mockResolvedValue(Object.assign(new ItemPackaging(), { id: 42, itemId: 10 }));
             transferItemDao.save.mockImplementation(async (entity) => entity as TransferItem);
             const result = await service.save(input);
-            expect(result).toMatchObject({ packagingId: 42, containerId: 7 });
-            expect(transferItemDao.findUnique).not.toHaveBeenCalled();
+            expect(result).toMatchObject({ packagingId: 42 });
+            expect(result).not.toHaveProperty('containerId');
         });
 
-        it('clears legacy containers when packaging is explicitly removed', async () => {
-            const input = makeMockTransferItem({ packagingId: null, containerId: 99 });
-            transferItemDao.findUnique.mockResolvedValue(null);
+        it('records a loose purchase when packaging is explicitly removed', async () => {
+            const input = makeMockTransferItem({ packagingId: null });
             transferItemDao.save.mockImplementation(async (entity) => entity as TransferItem);
             const result = await service.save(input);
-            expect(result).toMatchObject({ packagingId: null, containerId: null });
+            expect(result).toMatchObject({ packagingId: null });
         });
 
         it('never saves a line when its packaging cannot be assigned', async () => {
@@ -63,39 +60,35 @@ describe('TransferItemsService', () => {
             await service.save(input);
 
             expect(transferItemDao.getById).toHaveBeenCalledWith(42);
-            expect(transferItemDao.findUnique).not.toHaveBeenCalled();
+            expect(packaging.resolve).toHaveBeenCalledWith(10, undefined, entity);
         });
 
         it('creates a separate line even when the same item, packaging and price already exist', async () => {
             const input = makeMockTransferItem();
             const found = makeMockTransferItem({ id: 7 });
-            transferItemDao.findUnique.mockResolvedValue(found);
             transferItemDao.save.mockImplementation(async (entity) => entity as TransferItem);
 
             const saved = await service.save(input);
 
             expect(saved.id).toBeUndefined();
             expect(saved).not.toBe(found);
-            expect(transferItemDao.findUnique).not.toHaveBeenCalled();
             expect(transferItemDao.getById).not.toHaveBeenCalled();
         });
 
-        it('includes the selected container when saving a transfer item', async () => {
-            const input = makeMockTransferItem({ containerId: 5 });
-            transferItemDao.findUnique.mockResolvedValue(null);
+        it('includes the selected package when saving a transfer item', async () => {
+            const input = makeMockTransferItem({ packagingId: 5 });
+            packaging.resolve.mockResolvedValue(Object.assign(new ItemPackaging(), { id: 5 }));
             transferItemDao.save.mockImplementation(async (entity) => entity as TransferItem);
 
             const result = await service.save(input);
 
-            expect(transferItemDao.findUnique).not.toHaveBeenCalled();
             expect(result.id).toBeUndefined();
-            expect(result.containerId).toBe(5);
+            expect(result.packagingId).toBe(5);
         });
 
         it('creates a new TransferItem without an existing line ID', async () => {
             const input = makeMockTransferItem();
             const saved = makeMockTransferItem({ id: 99 });
-            transferItemDao.findUnique.mockResolvedValue(null);
             transferItemDao.save.mockResolvedValue(saved);
 
             const result = await service.save(input);
@@ -112,7 +105,6 @@ describe('TransferItemsService', () => {
                 quantity: 3,
                 totalSetPrice: 29.97,
                 totalSetDiscount: 1.0,
-                containerId: 5,
                 id: 50,
             });
             const existing = makeMockTransferItem({ id: 50 });
@@ -128,7 +120,7 @@ describe('TransferItemsService', () => {
             expect(savedEntity.quantity).toBe(3);
             expect(savedEntity.totalSetPrice).toBe(29.97);
             expect(savedEntity.totalSetDiscount).toBe(1.0);
-            expect(savedEntity.containerId).toBe(5);
+            expect(savedEntity).not.toHaveProperty('containerId');
         });
 
         it('returns the saved entity from the DAO', async () => {

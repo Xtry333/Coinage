@@ -46,10 +46,10 @@ describe('TransferTableComponent', () => {
     it('shows coverage and energy package rates instead of assuming every package is measured in kg/l', () => {
         const line = {
             unitPrice: 72,
-            containerName: 'Tile box',
+            packagingName: 'Tile box',
             packagingMeasurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }],
         } as TransferWithItemDetailsDTO;
-        expect(component.formatContainer(line)).toBe('Tile box · 1.44 m²');
+        expect(component.formatPackaging(line)).toBe('Tile box · 1.44 m²');
         expect(component.getStandardPrice(line)).toBe('50.000 zł/m²');
         expect(
             component.getStandardPrice({

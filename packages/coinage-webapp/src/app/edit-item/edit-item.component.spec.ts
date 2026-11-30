@@ -5,7 +5,6 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 
-import { Unit } from '@app/common-units';
 import { BaseResponseDTO, CreateEditItemDTO, ItemDetailsDTO } from '@app/interfaces';
 
 import { NavigatorService } from '../app-routing/navigator.service';
@@ -37,8 +36,7 @@ describe('EditItemComponent', () => {
             categoryName: 'Groceries',
             tags: [{ id: 2, name: 'Food', color: null }],
             isArchived: false,
-            container: { size: 500, unit: Unit.ML },
-            itemContainers: [{ id: 3, name: 'Bottle', volume: 500, volumeUnit: Unit.ML }],
+            usedPackaging: [{ id: 3, name: 'Bottle', measurements: [{ kind: 'volume', value: 500, unit: 'ml' }] }],
             transfersWithItems: [],
             createdDate: new Date('2026-11-01'),
             editedDate: new Date('2026-11-01'),
@@ -87,7 +85,7 @@ describe('EditItemComponent', () => {
     it('loads the existing item into an independent editable form', async () => {
         await load();
         expect(data.getItemDetails).toHaveBeenCalledWith(12);
-        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, null, null, [2], false, 'PRODUCT'));
+        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], false, 'PRODUCT'));
         expect(component.categories).toEqual([{ id: 5, name: 'Groceries' }]);
         expect(fixture.nativeElement.querySelector('#itemName').value).toBe('Milk');
         expect(fixture.nativeElement.querySelector('#itemBrand').value).toBe('Brand');
@@ -118,7 +116,8 @@ describe('EditItemComponent', () => {
         fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await fixture.whenStable();
 
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, null, null, [4, 2], false, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, [4, 2], false, 'PRODUCT'));
+        expect(data.postCreateItem.mock.calls[0][0]).not.toHaveProperty('usedPackaging');
         expect(data.postCreateItem.mock.calls[0][0]).not.toHaveProperty('itemContainers');
         expect(notifications.push).toHaveBeenCalledWith({ title: 'Item Saved', message: 'Oat milk', linkTo: '/item/details/12' });
         expect(navigator.goTo).toHaveBeenCalledWith('/item/details/12');
@@ -128,12 +127,11 @@ describe('EditItemComponent', () => {
     it('allows clearing optional fields and all tags', async () => {
         item.brand = null;
         item.categoryId = null;
-        item.container = null;
         await load();
         inputs().brand = ' ';
         inputs().tagIds = [];
         await component.onClickSaveItem();
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, null, 'Milk', null, null, null, [], false, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, null, 'Milk', null, [], false, 'PRODUCT'));
     });
 
     it('allows changing the archived status and saves it with the item', async () => {
@@ -147,7 +145,7 @@ describe('EditItemComponent', () => {
         await component.onClickSaveItem();
 
         expect(inputs().isArchived).toBe(true);
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, null, null, [2], true, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], true, 'PRODUCT'));
     });
 
     it('loads the archived status into the edit control', async () => {

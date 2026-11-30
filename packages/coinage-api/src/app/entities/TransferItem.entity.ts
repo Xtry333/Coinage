@@ -1,6 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 
-import { Container } from './Container.entity';
 import { Item } from './Item.entity';
 import { ItemPackaging } from './ItemPackaging.entity';
 import { Transfer } from './Transfer.entity';
@@ -37,13 +36,6 @@ export class TransferItem {
     @ManyToOne(() => Item, { eager: true, nullable: false, onUpdate: 'CASCADE', onDelete: 'RESTRICT' })
     @JoinColumn({ name: 'item_id' })
     public item!: Item;
-
-    @Column({ nullable: true })
-    public containerId!: number | null;
-
-    @ManyToOne(() => Container, { eager: true, nullable: true, onUpdate: 'CASCADE', onDelete: 'RESTRICT' })
-    @JoinColumn({ name: 'container_id' })
-    public container!: Promise<Container>;
 
     @Column({ type: 'int', nullable: true })
     public packagingId?: number | null;

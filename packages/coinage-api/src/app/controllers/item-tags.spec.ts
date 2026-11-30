@@ -5,7 +5,6 @@ import { CreateEditItemDTO } from '@app/interfaces';
 import { ItemDao } from '../daos/item.dao';
 import { TagDao } from '../daos/tag.dao';
 import { TransferItemDao } from '../daos/transferItem.dao';
-import { Container } from '../entities/Container.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { Tag } from '../entities/Tag.entity';
@@ -34,7 +33,7 @@ describe('item tag save and listing contracts', () => {
 
     it('preserves existing tags when an older item client omits tagIds', async () => {
         item.isArchived = true;
-        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, null, null));
+        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5));
         expect(item.tags).toEqual([tag]);
         expect(item.isArchived).toBe(true);
         expect(tags.getByIds).not.toHaveBeenCalled();
@@ -43,7 +42,7 @@ describe('item tag save and listing contracts', () => {
 
     it.each([false, true])('saves an explicit archive status of %s', async (isArchived) => {
         item.isArchived = !isArchived;
-        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, null, null, undefined, isArchived));
+        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, undefined, isArchived));
 
         expect(item.isArchived).toBe(isArchived);
         expect(items.save).toHaveBeenCalledWith(item);
@@ -51,7 +50,7 @@ describe('item tag save and listing contracts', () => {
 
     it('supports explicit assignment removal on item saves', async () => {
         tags.getByIds.mockResolvedValue([]);
-        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, null, null, []));
+        await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, []));
         expect(item.tags).toEqual([]);
         expect(tags.getByIds).toHaveBeenCalledWith([]);
     });
@@ -60,7 +59,7 @@ describe('item tag save and listing contracts', () => {
         item.brand = 'Old brand';
         item.categoryId = 5;
         tags.getByIds.mockResolvedValue([]);
-        const result = await controller.saveItem(new CreateEditItemDTO(2, null, 'Oat milk', null, null, null, []));
+        const result = await controller.saveItem(new CreateEditItemDTO(2, null, 'Oat milk', null, []));
 
         expect(items.getById).toHaveBeenCalledWith(2);
         expect(items.save).toHaveBeenCalledWith(item);
@@ -68,18 +67,6 @@ describe('item tag save and listing contracts', () => {
         expect(item).not.toHaveProperty('containerSize');
         expect(result).toEqual({ insertedId: 2 });
         expect(transferItems.save).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        [500, 'ml'],
-        [null, 'ml'],
-        [500, null],
-    ])('rejects retired item size fields %p/%p before writing', async (size, unit) => {
-        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, size as number, unit as string))).rejects.toThrow(
-            'Item-level sizes are retired',
-        );
-        expect(items.getById).not.toHaveBeenCalled();
-        expect(items.save).not.toHaveBeenCalled();
     });
 
     it('includes archive status in item details', async () => {
@@ -92,29 +79,27 @@ describe('item tag save and listing contracts', () => {
     });
 
     it('defaults new catalog items to PRODUCT', async () => {
-        await controller.saveItem(new CreateEditItemDTO(null, null, 'Kaucja', 5, null, null));
+        await controller.saveItem(new CreateEditItemDTO(null, null, 'Kaucja', 5));
         expect(items.save).toHaveBeenCalledWith(expect.objectContaining({ kindCode: 'PRODUCT' }));
     });
 
     it('saves a known item kind and includes it in details', async () => {
         items.kindExists.mockResolvedValue(true);
         transferItems.findByItemId.mockResolvedValue([]);
-        await controller.saveItem(new CreateEditItemDTO(2, null, 'Kaucja', 5, null, null, undefined, undefined, 'DEPOSIT'));
+        await controller.saveItem(new CreateEditItemDTO(2, null, 'Kaucja', 5, undefined, undefined, 'DEPOSIT'));
         expect(items.kindExists).toHaveBeenCalledWith('DEPOSIT');
         expect((await controller.getItemById(2)).kindCode).toBe('DEPOSIT');
     });
 
     it('rejects an unknown kind before writing an item', async () => {
         items.kindExists.mockResolvedValue(false);
-        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, null, null, undefined, undefined, 'UNKNOWN'))).rejects.toThrow(
-            'Unknown item kind',
-        );
+        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, undefined, undefined, 'UNKNOWN'))).rejects.toThrow('Unknown item kind');
         expect(items.save).not.toHaveBeenCalled();
     });
 
     it('rejects unknown tag IDs before writing an item', async () => {
         tags.getByIds.mockRejectedValue(new Error('Unknown tag'));
-        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, null, null, [99]))).rejects.toThrow('Unknown tag');
+        await expect(controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, [99]))).rejects.toThrow('Unknown tag');
         expect(items.save).not.toHaveBeenCalled();
         expect(item.tags).toEqual([tag]);
     });
@@ -130,44 +115,42 @@ describe('item tag save and listing contracts', () => {
         const line = Object.assign(new TransferItem(), {
             id: 4,
             item,
-            containerId: null,
             transfer: Promise.resolve(transfer),
             unitPrice: 3,
         });
-        transferItems.findAllWithItemAndContainer.mockResolvedValue([line, line]);
+        transferItems.findAllWithItemAndPackaging.mockResolvedValue([line, line]);
         items.getAll.mockResolvedValue([item, unused]);
 
-        const result = await controller.getAllItemsWithContainers();
+        const result = await controller.getAllItemsWithPackaging();
         expect(result.map((row) => row.id)).toEqual([2, 3]);
         expect(result.every((row) => row.tags.length === 1 && row.tags[0].id === 1)).toBe(true);
         expect(result[1].lastUsedDate).toBeNull();
     });
 
-    it('lists distinct packaging sizes and uses their historical contents, not the shared container size', async () => {
-        const container = Object.assign(new Container(), { id: 7, name: 'Can', volume: 900, volumeUnit: 'ml' });
+    it('lists distinct packaging sizes with their historical measurements', async () => {
         const transfer = Object.assign(new Transfer(), { createdDate: new Date('2026-11-01'), currency: { symbol: 'PLN' } });
         const lines = [330, 500].map((volume, index) =>
             Object.assign(new TransferItem(), {
                 id: index + 1,
                 item,
-                containerId: 7,
-                container: Promise.resolve(container),
                 transfer: Promise.resolve(transfer),
                 unitPrice: 3,
                 packagingId: index + 10,
                 packaging: Object.assign(new ItemPackaging(), {
                     id: index + 10,
                     itemId: 2,
-                    containerId: 7,
                     measurements: [{ kind: 'volume', value: volume, unit: 'ml' }],
                 }),
             }),
         );
-        transferItems.findAllWithItemAndContainer.mockResolvedValue(lines);
+        transferItems.findAllWithItemAndPackaging.mockResolvedValue(lines);
         items.getAll.mockResolvedValue([item]);
-        const result = await controller.getAllItemsWithContainers();
+        const result = await controller.getAllItemsWithPackaging();
         expect(result).toHaveLength(2);
-        expect(result.map((row) => row.containerVolume)).toEqual([330, 500]);
+        expect(result.map((row) => row.packagingMeasurements)).toEqual([
+            [{ kind: 'volume', value: 330, unit: 'ml' }],
+            [{ kind: 'volume', value: 500, unit: 'ml' }],
+        ]);
         expect(result.map((row) => row.packagingId)).toEqual([10, 11]);
     });
 
@@ -181,13 +164,12 @@ describe('item tag save and listing contracts', () => {
             category: Promise.resolve(null),
         });
         const transfer = Object.assign(new Transfer(), { createdDate: new Date('2026-11-01'), currency: { symbol: 'PLN' } });
-        transferItems.findAllWithItemAndContainer.mockResolvedValue(
+        transferItems.findAllWithItemAndPackaging.mockResolvedValue(
             [10, 11].map((packagingId) =>
                 Object.assign(new TransferItem(), {
                     id: packagingId,
                     item,
                     packagingId,
-                    containerId: null,
                     transfer: Promise.resolve(transfer),
                     unitPrice: 3,
                 }),
@@ -195,7 +177,7 @@ describe('item tag save and listing contracts', () => {
         );
         items.getAll.mockResolvedValue([item, unused]);
 
-        const result = await controller.getAllItemsWithContainers();
+        const result = await controller.getAllItemsWithPackaging();
         expect(result.map((row) => row.id)).toEqual([2, 2, 3]);
         expect(result.map((row) => row.isArchived)).toEqual([isArchived, isArchived, isArchived]);
     });
@@ -205,8 +187,6 @@ describe('item tag save and listing contracts', () => {
         const line = Object.assign(new TransferItem(), {
             id: 99,
             item,
-            containerId: null,
-            container: Promise.resolve(null),
             transfer: Promise.resolve(transfer),
             unitPrice: 48,
             packagingId: 25,
@@ -227,36 +207,35 @@ describe('item tag save and listing contracts', () => {
                 }),
             }),
         });
-        transferItems.findAllWithItemAndContainer.mockResolvedValue([line]);
+        transferItems.findAllWithItemAndPackaging.mockResolvedValue([line]);
         items.getAll.mockResolvedValue([item]);
-        expect(await controller.getAllItemsWithContainers()).toEqual([
+        expect(await controller.getAllItemsWithPackaging()).toEqual([
             expect.objectContaining({
                 packagingId: 25,
-                containerName: 'Box',
-                containerVolume: 6,
-                containerVolumeUnit: 'l',
+                packagingName: 'Box',
+                packagingMeasurements: [
+                    { kind: 'volume', value: 6, unit: 'l' },
+                    { kind: 'count', value: 24, unit: 'pcs' },
+                ],
                 lastUnitPrice: 48,
             }),
         ]);
     });
 
     it.each([false, true])('does not infer unknown product contents from stale sizes (has package: %s)', async (hasPackage) => {
-        Object.assign(item, { containerSize: 500, containerSizeUnit: 'ml' });
-        const container = Object.assign(new Container(), { id: 7, name: 'Bottle', volume: 900, volumeUnit: 'ml' });
         const line = Object.assign(new TransferItem(), {
             id: 99,
             item,
-            containerId: 7,
-            container: Promise.resolve(container),
             transfer: Promise.resolve(Object.assign(new Transfer(), { createdDate: new Date('2026-11-01'), currency: { symbol: 'PLN' } })),
             packagingId: hasPackage ? 25 : null,
             packaging: hasPackage ? Object.assign(new ItemPackaging(), { id: 25, name: 'Unmeasured', measurements: [], volume: 800, volumeUnit: 'ml' }) : null,
         });
-        transferItems.findAllWithItemAndContainer.mockResolvedValue([line]);
+        transferItems.findAllWithItemAndPackaging.mockResolvedValue([line]);
         transferItems.findByItemId.mockResolvedValue([]);
         items.getAll.mockResolvedValue([item]);
-        const [row] = await controller.getAllItemsWithContainers();
-        expect(row).toMatchObject({ containerSize: null, containerSizeUnit: null, packagingMeasurements: [], containerVolume: null });
-        expect((await controller.getItemById(2)).container).toBeNull();
+        const [row] = await controller.getAllItemsWithPackaging();
+        expect(row).toMatchObject({ packagingMeasurements: [] });
+        expect(row).not.toHaveProperty('containerId');
+        expect(await controller.getItemById(2)).not.toHaveProperty('container');
     });
 });

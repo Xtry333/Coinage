@@ -5,11 +5,9 @@ import { ItemPackagingInput } from '@app/interfaces';
 
 import { TransferItemDao } from '../../app/daos/transferItem.dao';
 import entities from '../../app/entities/_index';
-import { Container } from '../../app/entities/Container.entity';
 import { TransferItem } from '../../app/entities/TransferItem.entity';
 import { getPostgresConnectionOptions } from '../../app/postgres-connection-options';
 import { ItemPackagingService, toPackagingDTO } from '../../app/services/item-packaging.service';
-import { SharedContainersService } from '../../app/services/shared-containers.service';
 import { TransferItemsService } from '../../app/services/transfer-items.service';
 import { NormalizeMeasurementUnits1795175999000 } from './1795175999000-NormalizeMeasurementUnits';
 import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging';
@@ -99,7 +97,6 @@ integration('item packaging migration on PostgreSQL', () => {
 
     const canInput: ItemPackagingInput = {
         name: 'Can',
-        containerId: null,
         weight: null,
         weightUnit: null,
         volume: 0.25,
@@ -109,7 +106,6 @@ integration('item packaging migration on PostgreSQL', () => {
     };
     const outerInput: ItemPackagingInput = {
         name: 'Box',
-        containerId: null,
         weight: null,
         weightUnit: null,
         volume: null,
@@ -153,7 +149,7 @@ integration('item packaging migration on PostgreSQL', () => {
     it('keeps historical contents independent of the shared container and supports several sizes per format', async () => {
         await runner.query(`UPDATE container SET name = 'Renamed shared can' WHERE id = 7`);
         expect(await runner.query(`SELECT DISTINCT volume FROM item_packaging WHERE container_id = 7`)).toEqual([{ volume: 330 }]);
-        await new ItemPackagingService(isolatedSource()).save(1, { name: 'Larger can', containerId: 7, volume: 500, volumeUnit: 'ml' });
+        await new ItemPackagingService(isolatedSource()).save(1, { name: 'Larger can', volume: 500, volumeUnit: 'ml' });
         const options = await runner.query(`SELECT measurements FROM items_with_containers WHERE item_id = 1 ORDER BY packaging_id`);
         expect(options).toEqual([
             {
@@ -187,7 +183,7 @@ integration('item packaging migration on PostgreSQL', () => {
         } as unknown as DataSource;
         const service = new ItemPackagingService(isolated);
         const created = await service.save(1, {
-            containerId: 7,
+            name: 'Can',
             weight: null,
             weightUnit: null,
             volume: 750,
@@ -217,7 +213,7 @@ integration('item packaging migration on PostgreSQL', () => {
         const original = variants.find((p) => p.volume === 330);
         const replacement = variants.find((p) => p.isPreferred);
         if (!original || !replacement) throw new Error('Missing packaging fixtures');
-        const line = { itemId: 1, transferId: 1, containerId: 7, quantity: 1, unitPrice: 3, totalSetPrice: 3, totalSetDiscount: 0 };
+        const line = { itemId: 1, transferId: 1, quantity: 1, unitPrice: 3, totalSetPrice: 3, totalSetDiscount: 0 };
         const first = await transfers.save(Object.assign(new TransferItem(), line, { packagingId: original.id }));
         const second = await transfers.save(Object.assign(new TransferItem(), line, { packagingId: replacement.id }));
         expect(first.id).not.toBe(second.id);
@@ -230,13 +226,13 @@ integration('item packaging migration on PostgreSQL', () => {
             getRepository: runner.manager.getRepository.bind(runner.manager),
             transaction: runner.manager.transaction.bind(runner.manager),
         } as unknown as DataSource;
-        const repository = runner.manager.getRepository(Container);
-        const original = await repository.save(Object.assign(new Container(), { name: 'Legacy bottle' }));
+        const [original] = await runner.query("INSERT INTO container (name) VALUES ('Legacy bottle') RETURNING id");
         const packaging = new ItemPackagingService(isolated);
-        const savedSize = await packaging.save(1, { name: 'Own bottle', measurements: [{ kind: 'volume', value: 330, unit: 'ml' }], containerId: original.id });
-        await new SharedContainersService(isolated).update(original.id, { name: 'Shared bottle' });
+        const savedSize = await packaging.save(1, { name: 'Own bottle', measurements: [{ kind: 'volume', value: 330, unit: 'ml' }] });
+        await runner.query('UPDATE product_packaging SET container_id = $1 WHERE id = $2', [original.id, savedSize.id]);
+        await runner.query("UPDATE container SET name = 'Shared bottle' WHERE id = $1", [original.id]);
         const refreshed = (await packaging.list(1)).find((p) => p.id === savedSize.id);
-        expect(refreshed).toMatchObject({ name: 'Own bottle', volume: 330, containerName: 'Shared bottle' });
+        expect(refreshed).toMatchObject({ name: 'Own bottle', volume: 330 });
         expect(await runner.query('SELECT * FROM container WHERE id = $1', [original.id])).toEqual([{ id: original.id, name: 'Shared bottle' }]);
     });
 
@@ -259,23 +255,20 @@ integration('item packaging migration on PostgreSQL', () => {
         expect((await dao.getById(first.id)).packaging?.volume).toBe(0.5);
         edited.packagingId = null;
         await transfers.save(edited);
-        expect(await dao.getById(first.id)).toMatchObject({ packagingId: null, containerId: null, packaging: null });
+        expect(await dao.getById(first.id)).toMatchObject({ packagingId: null, packaging: null });
     });
 
-    it('rejects retired shared sizing and leaves linked products and archived purchases unchanged', async () => {
+    it('corrects only the selected product package, leaving other products and archived purchases unchanged', async () => {
         const isolated = {
             getRepository: runner.manager.getRepository.bind(runner.manager),
             transaction: runner.manager.transaction.bind(runner.manager),
         } as unknown as DataSource;
-        const repository = runner.manager.getRepository(Container);
-        const original = await repository.save(Object.assign(new Container(), { name: 'Old can' }));
-        const otherContainer = await repository.save(Object.assign(new Container(), { name: 'Other can' }));
         const packaging = new ItemPackagingService(isolated);
-        const input = { ...canInput, containerId: original.id, barcode: 'keep-this-barcode' };
+        const input = { ...canInput, barcode: 'keep-this-barcode' };
         const first = await packaging.save(1, input);
         const second = await packaging.save(2, input);
         const differentSize = await packaging.save(1, { ...input, volume: 0.5 });
-        const unrelated = await packaging.save(1, { ...input, containerId: otherContainer.id });
+        const unrelated = await packaging.save(1, { ...input, name: 'Other can' });
         const dao = new TransferItemDao(runner.manager.getRepository(TransferItem));
         const transfers = new TransferItemsService(dao, packaging);
         const purchase = await transfers.save(
@@ -283,7 +276,6 @@ integration('item packaging migration on PostgreSQL', () => {
                 transferId: 1,
                 itemId: 2,
                 packagingId: second.id,
-                containerId: original.id,
                 quantity: 2,
                 unitPrice: 4,
                 totalSetPrice: 8,
@@ -291,16 +283,9 @@ integration('item packaging migration on PostgreSQL', () => {
             }),
         );
         await packaging.setState(2, second.id, 'archive');
-        const service = new SharedContainersService(isolated);
-        await expect(service.update(original.id, { volume: 0.35, correctMatchingPackaging: true, acknowledgeHistoricalImpact: true })).rejects.toThrow(
-            'product packaging measurements',
-        );
-        await expect(service.update(original.id, { correctMatchingPackaging: true, acknowledgeHistoricalImpact: true })).rejects.toThrow(
-            'corrections are retired',
-        );
-        expect((await repository.findOneBy({ id: original.id }))?.name).toBe('Old can');
+        await packaging.save(1, { ...input, volume: 0.35, correctExistingPackaging: true, acknowledgeHistoricalImpact: true }, first.id);
         const productOne = await packaging.list(1);
-        expect(productOne.find((p) => p.id === first.id)).toMatchObject({ volume: 0.25, barcode: 'keep-this-barcode', isArchived: false });
+        expect(productOne.find((p) => p.id === first.id)).toMatchObject({ volume: 0.35, barcode: 'keep-this-barcode', isArchived: false });
         expect(productOne.find((p) => p.id === differentSize.id)?.volume).toBe(0.5);
         expect(productOne.find((p) => p.id === unrelated.id)?.volume).toBe(0.25);
         const historical = await dao.getById(purchase.id);
@@ -308,12 +293,12 @@ integration('item packaging migration on PostgreSQL', () => {
         expect(historical).toMatchObject({ quantity: 2, unitPrice: 4, totalSetPrice: 8 });
     });
 
-    it('rejects container-only assignments while preserving existing historical package selections', async () => {
+    it('preserves omitted historical package selections while keeping new unspecified purchases loose', async () => {
         const service = new ItemPackagingService(isolatedSource());
-        await expect(service.resolve(1, undefined, 7)).rejects.toThrow('Select a product packaging variant');
+        expect(await service.resolve(1, undefined)).toBeNull();
         const [purchase] = await runner.manager.getRepository(TransferItem).find({ where: { itemId: 1 }, take: 1 });
-        expect((await service.resolve(1, undefined, purchase.containerId, purchase))?.id).toBe(purchase.packagingId);
-        expect(await service.resolve(1, null, 7)).toBeNull();
+        expect((await service.resolve(1, undefined, purchase))?.id).toBe(purchase.packagingId);
+        expect(await service.resolve(1, null)).toBeNull();
     });
 
     it('derives boxes and pallets from named packages without requiring legacy containers', async () => {
@@ -321,7 +306,7 @@ integration('item packaging migration on PostgreSQL', () => {
         const can = await packaging.save(1, canInput);
         const box = await packaging.save(1, { ...outerInput, containedPackagingId: can.id, containedCount: 24 });
         const pallet = await packaging.save(1, { ...outerInput, name: 'Pallet', containedPackagingId: box.id, containedCount: 10 });
-        expect(box).toMatchObject({ name: 'Box', containerId: null, volume: 6, volumeUnit: 'l', itemCount: 24, nestingDepth: 2 });
+        expect(box).toMatchObject({ name: 'Box', volume: 6, volumeUnit: 'l', itemCount: 24, nestingDepth: 2 });
         expect(pallet).toMatchObject({ name: 'Pallet', volume: 60, itemCount: 240, nestingDepth: 3 });
         const listed = await packaging.list(1);
         expect(listed.find((p) => p.id === box.id)).toMatchObject({ volume: 6, itemCount: 24, containedPackagingName: 'Can' });
@@ -350,7 +335,6 @@ integration('item packaging migration on PostgreSQL', () => {
                 transferId: 1,
                 itemId: 1,
                 packagingId: box.id,
-                containerId: null,
                 quantity: 1,
                 unitPrice: 48,
                 totalSetPrice: 48,
@@ -377,7 +361,7 @@ integration('item packaging migration on PostgreSQL', () => {
             const pallet = await packaging.save(2, { ...outerInput, name: 'Pallet', containedPackagingId: box.id, containedCount: 10 });
             const dao = new TransferItemDao(runner.manager.getRepository(TransferItem));
             const transfers = new TransferItemsService(dao, packaging);
-            const line = { transferId: 2, itemId: 2, containerId: null, quantity: 2, unitPrice: 48, totalSetPrice: 96, totalSetDiscount: 0 };
+            const line = { transferId: 2, itemId: 2, quantity: 2, unitPrice: 48, totalSetPrice: 96, totalSetDiscount: 0 };
             const direct = await transfers.save(Object.assign(new TransferItem(), line, { packagingId: can.id }));
             const outer = await transfers.save(Object.assign(new TransferItem(), line, { packagingId: box.id }));
             if (archived) await packaging.setState(2, can.id, 'archive');
@@ -464,13 +448,12 @@ integration('item packaging migration on PostgreSQL', () => {
 
     it('keeps nested package totals unchanged when a shared format is renamed', async () => {
         const source = isolatedSource();
-        const legacy = await runner.manager.getRepository(Container).save(Object.assign(new Container(), { name: 'Legacy can' }));
+        const [legacy] = await runner.query("INSERT INTO container (name) VALUES ('Legacy can') RETURNING id");
         const packaging = new ItemPackagingService(source);
-        const can = await packaging.save(1, { ...canInput, name: 'Own can name', containerId: legacy.id });
+        const can = await packaging.save(1, { ...canInput, name: 'Own can name' });
+        await runner.query('UPDATE product_packaging SET container_id = $1 WHERE id = $2', [legacy.id, can.id]);
         const box = await packaging.save(1, { ...outerInput, name: 'Own box name', containedPackagingId: can.id, containedCount: 24 });
-        await new SharedContainersService(source).update(legacy.id, {
-            name: 'Legacy renamed',
-        });
+        await runner.query("UPDATE container SET name = 'Legacy renamed' WHERE id = $1", [legacy.id]);
         const updated = await packaging.list(1);
         expect(updated.find((p) => p.id === can.id)).toMatchObject({ name: 'Own can name', volume: 0.25 });
         const outer = updated.find((p) => p.id === box.id);

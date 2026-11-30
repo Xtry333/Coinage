@@ -15,7 +15,7 @@ describe('UserDao', () => {
                     useValue: { findOne: jest.fn(), findOneByOrFail: jest.fn() },
                 },
                 {
-                    provide: 'ItemsWithContainersRepository',
+                    provide: 'ItemsWithPackagingRepository',
                     useValue: { find: jest.fn() },
                 },
                 {

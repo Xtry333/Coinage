@@ -49,16 +49,6 @@
                                     <button class="text-gray-600 disabled:opacity-50" [disabled]="saving" (click)="setState(variant, 'archive')" type="button">
                                         Archive
                                     </button>
-                                    @if (variant.containerId; as containerId) {
-                                        <button
-                                            class="text-amber-800 disabled:opacity-50"
-                                            [disabled]="saving"
-                                            (click)="editSharedContainer(containerId)"
-                                            type="button"
-                                        >
-                                            Edit shared container
-                                        </button>
-                                    }
                                 }
                             </div>
                         }
@@ -99,23 +89,11 @@
                     <div class="space-y-2 sm:col-span-2">
                         @if (editingArchived) {
                             <p class="text-sm text-gray-600">This package will remain archived after correction.</p>
-                        } @else {
-                            <label class="flex items-center gap-2 text-sm text-gray-700">
-                                <input
-                                    [(ngModel)]="correctExistingPackaging"
-                                    (ngModelChange)="correctionAcknowledged = false"
-                                    name="correctExistingPackaging"
-                                    type="checkbox"
-                                />
-                                Correct existing package instead of archiving and replacing it
-                            </label>
                         }
-                        @if (correctExistingPackaging) {
-                            <label class="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-                                <input [(ngModel)]="correctionAcknowledged" name="correctionAcknowledged" type="checkbox" />
-                                I understand this changes past purchases and any packages containing this package.
-                            </label>
-                        }
+                        <label class="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+                            <input [(ngModel)]="correctExistingPackaging" [disabled]="editingArchived" name="correctExistingPackaging" type="checkbox" />
+                            Correct existing package. This will affect historical purchases.
+                        </label>
                     </div>
                 }
                 <div class="space-y-1 sm:col-span-2">
@@ -164,23 +142,6 @@
                         <p>{{ draftSummary || 'Choose a contained package and a positive integer count.' }}</p>
                     </div>
                 }
-                <details class="space-y-1 sm:col-span-2">
-                    <summary class="cursor-pointer text-sm text-gray-600">Legacy container reference (optional)</summary>
-                    <label class="block text-sm font-medium text-gray-700" [for]="formId + '-container'">Legacy shared container</label>
-                    <ng-select
-                        [(ngModel)]="draft.containerId"
-                        [items]="containers"
-                        [addTag]="addContainer.bind(this)"
-                        [disabled]="saving || loading"
-                        [labelForId]="formId + '-container'"
-                        name="container"
-                        bindValue="id"
-                        bindLabel="name"
-                        placeholder="Optional · select or create a format"
-                        addTagText="Create container format"
-                    ></ng-select>
-                    <p class="text-xs text-gray-500">Kept for compatibility. The packaging name above is independent of this shared container.</p>
-                </details>
                 @if (!draft.containedPackagingId) {
                     <div class="space-y-3 sm:col-span-2">
                         <p class="text-sm font-medium text-gray-700">Measurements (optional)</p>
@@ -284,7 +245,7 @@
             <div class="flex gap-3">
                 <button
                     class="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-                    [disabled]="saving || loading || !!error || packagingForm.invalid || !valid || (correctExistingPackaging && !correctionAcknowledged)"
+                    [disabled]="saving || loading || !!error || packagingForm.invalid || !valid"
                     (click)="save()"
                     type="button"
                 >
@@ -299,44 +260,6 @@
                     Cancel packaging edit
                 </button>
             </div>
-        </div>
-    }
-    @if (!readonly && !draft && !loading && !error) {
-        <div class="space-y-3 border-t border-gray-200 pt-4">
-            <button
-                class="text-sm text-amber-800 underline disabled:opacity-50"
-                [disabled]="saving"
-                (click)="showContainerManager = !showContainerManager"
-                type="button"
-            >
-                {{ showContainerManager ? 'Hide shared containers' : 'Manage shared / legacy containers' }}
-            </button>
-            @if (showContainerManager) {
-                <p class="text-sm text-gray-600">
-                    All shared containers are listed here, including old and unused definitions. Editing them can affect historical items across products.
-                </p>
-                <label class="block text-sm font-medium text-gray-700" [for]="formId + '-shared'">Choose a shared container to edit</label>
-                <select
-                    class="w-full rounded-md border border-gray-300 px-3 py-2"
-                    [(ngModel)]="editingContainerId"
-                    [id]="formId + '-shared'"
-                    [ngModelOptions]="{ standalone: true }"
-                    [disabled]="saving"
-                >
-                    <option [ngValue]="null">Choose a container</option>
-                    @for (container of containers; track container.id) {
-                        <option [ngValue]="container.id">{{ containerLabel(container) }}</option>
-                    }
-                </select>
-                @if (editingContainer; as container) {
-                    <app-shared-container-editor
-                        [container]="container"
-                        (busyChange)="saving = $event"
-                        (saved)="onSharedContainerSaved()"
-                        (cancelled)="editingContainerId = null"
-                    ></app-shared-container-editor>
-                }
-            }
         </div>
     }
 </div>

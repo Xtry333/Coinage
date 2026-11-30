@@ -1,11 +1,9 @@
 import { AfterLoad, Check, Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, OneToOne, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
-import { Container } from './Container.entity';
 import { Item } from './Item.entity';
 import { PackagingMeasurementEntity } from './PackagingMeasurement.entity';
 import { ItemPackagingContents } from './views/ItemPackagingContents.view';
 
-// The former item_packaging table is retained in the database as a deprecated snapshot.
 @Entity('product_packaging')
 @Unique('uq_product_packaging_identity', ['id', 'itemId'])
 @Index('idx_product_packaging_item', ['itemId'])
@@ -24,11 +22,6 @@ export class ItemPackaging {
     @ManyToOne(() => Item, { onDelete: 'RESTRICT' })
     @JoinColumn({ name: 'item_id' })
     public item!: Item;
-
-    @Column({ type: 'int', nullable: true }) public containerId!: number | null;
-    @ManyToOne(() => Container, { eager: true, nullable: true, onDelete: 'RESTRICT' })
-    @JoinColumn({ name: 'container_id' })
-    public container!: Container | null;
 
     @Column({ type: 'int', nullable: true }) public containedPackagingId!: number | null;
     @Column({ type: 'int', nullable: true }) public containedCount!: number | null;

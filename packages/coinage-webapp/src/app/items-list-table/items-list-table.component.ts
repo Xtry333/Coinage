@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/
 import { faBoxes, faEdit, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { Subject, takeUntil } from 'rxjs';
 
-import { CategoryDTO, formatPackagingMeasurement, ItemWithContainerDTO, measurementUnitLabel, packagingStandardRates } from '@app/interfaces';
+import { CategoryDTO, formatPackagingMeasurement, ItemWithPackagingDTO, measurementUnitLabel, packagingStandardRates } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { CoinageDataService } from '../services/coinage.data-service';
@@ -12,7 +12,7 @@ export enum ItemTableColumn {
     ItemName = 'ItemName',
     Category = 'Category',
     Tags = 'Tags',
-    Container = 'Container',
+    Packaging = 'Packaging',
     LastPrice = 'LastPrice',
     LastUsed = 'LastUsed',
 }
@@ -22,7 +22,7 @@ export interface ItemTableFilterFields {
     categoryIds?: number[];
     tagIds?: number[];
     excludedTagIds?: number[];
-    containerIds?: number[];
+    packagingIds?: number[];
     lastPriceFrom?: number;
     lastPriceTo?: number;
     lastUsedFrom?: string;
@@ -31,7 +31,7 @@ export interface ItemTableFilterFields {
 
 export type ItemsOptionsForCheckboxFilters = {
     categories: FilterOption[];
-    containers: FilterOption[];
+    packaging: FilterOption[];
     tags: FilterOption[];
 };
 
@@ -49,8 +49,8 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     public editIcon = faEdit;
     public trashIcon = faTrash;
 
-    public items: ItemWithContainerDTO[] = [];
-    public filteredItems: ItemWithContainerDTO[] = [];
+    public items: ItemWithPackagingDTO[] = [];
+    public filteredItems: ItemWithPackagingDTO[] = [];
     public currentPage = 1;
     public lastPageNumber = 1;
     private itemsPerPage = 50;
@@ -62,7 +62,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     public filter: ItemTableFilterFields = {};
     public optionsForCheckboxFilters: ItemsOptionsForCheckboxFilters = {
         categories: [],
-        containers: [],
+        packaging: [],
         tags: [],
     };
 
@@ -89,12 +89,12 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
 
     private loadItems(): void {
         this.dataService
-            .getItemsWithContainers()
+            .getItemsWithPackaging()
             .pipe(takeUntil(this.destroy$))
             .subscribe({
                 next: (items) => {
                     this.items = items;
-                    this.setupContainerFilterOptions();
+                    this.setupPackagingFilterOptions();
                     this.applyFilters();
                     this.updatePagination();
                 },
@@ -123,27 +123,26 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
             });
     }
 
-    private setupContainerFilterOptions(): void {
-        // Packaging names/sizes are independent even when a legacy container is shared.
-        const uniqueContainers = new Map<number, string>();
+    private setupPackagingFilterOptions(): void {
+        const uniquePackaging = new Map<number, string>();
         this.items.forEach((item) => {
             const id = this.packagingFilterId(item);
             if (id) {
-                uniqueContainers.set(id, this.formatContainer(item));
+                uniquePackaging.set(id, this.formatPackaging(item));
             }
         });
 
-        this.optionsForCheckboxFilters.containers = Array.from(uniqueContainers.entries()).map(([id, name]) =>
-            TableFilterComponent.mapToFilterOptions(id, name, this.filter.containerIds),
+        this.optionsForCheckboxFilters.packaging = Array.from(uniquePackaging.entries()).map(([id, name]) =>
+            TableFilterComponent.mapToFilterOptions(id, name, this.filter.packagingIds),
         );
 
         if (this.items.some((item) => this.packagingFilterId(item) === 0)) {
-            this.optionsForCheckboxFilters.containers.unshift(TableFilterComponent.mapToFilterOptions(0, 'No packaging', this.filter.containerIds));
+            this.optionsForCheckboxFilters.packaging.unshift(TableFilterComponent.mapToFilterOptions(0, 'No packaging', this.filter.packagingIds));
         }
     }
 
-    private packagingFilterId(item: ItemWithContainerDTO): number {
-        return item.packagingId ?? (item.containerId ? -item.containerId : 0);
+    private packagingFilterId(item: ItemWithPackagingDTO): number {
+        return item.packagingId ?? 0;
     }
 
     public onPerformFilter(filterEvent: OnFilterEvent): void {
@@ -158,8 +157,8 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
                 this.filter.tagIds = filterEvent.filterType === FilterType.MultiCheckbox ? [...new Set(filterEvent.selectedIds)] : undefined;
                 this.filter.excludedTagIds = filterEvent.filterType === FilterType.MultiCheckbox ? [...new Set(filterEvent.excludedIds ?? [])] : undefined;
                 break;
-            case ItemTableColumn.Container:
-                this.filter.containerIds = filterEvent.filterType === FilterType.MultiCheckbox ? filterEvent.selectedIds : undefined;
+            case ItemTableColumn.Packaging:
+                this.filter.packagingIds = filterEvent.filterType === FilterType.MultiCheckbox ? filterEvent.selectedIds : undefined;
                 break;
             case ItemTableColumn.LastPrice:
                 if (filterEvent.filterType === FilterType.NumericRange) {
@@ -219,11 +218,11 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
             filtered = filtered.filter((item) => !(item.tags ?? []).some((tag) => excluded.has(tag.id)));
         }
 
-        // Container filter
-        if (this.filter.containerIds?.length) {
+        // Packaging filter
+        if (this.filter.packagingIds?.length) {
             filtered = filtered.filter((item) => {
-                const itemContainerId = this.packagingFilterId(item);
-                return this.filter.containerIds!.includes(itemContainerId);
+                const packagingId = this.packagingFilterId(item);
+                return this.filter.packagingIds!.includes(packagingId);
             });
         }
 
@@ -262,7 +261,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
             !!this.filter.categoryIds?.length ||
             !!this.filter.tagIds?.length ||
             !!this.filter.excludedTagIds?.length ||
-            !!this.filter.containerIds?.length ||
+            !!this.filter.packagingIds?.length ||
             this.filter.lastPriceFrom !== undefined ||
             this.filter.lastPriceTo !== undefined ||
             !!this.filter.lastUsedFrom ||
@@ -278,7 +277,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         this.currentPage = page;
     }
 
-    public get itemsForTable(): ItemWithContainerDTO[] {
+    public get itemsForTable(): ItemWithPackagingDTO[] {
         const startIndex = (this.currentPage - 1) * this.itemsPerPage;
         const endIndex = startIndex + this.itemsPerPage;
         return this.filteredItems.slice(startIndex, endIndex);
@@ -296,23 +295,23 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         return this.itemsForTable.length > 0;
     }
 
-    public itemIdTracker(index: number, item: ItemWithContainerDTO): string {
+    public itemIdTracker(index: number, item: ItemWithPackagingDTO): string {
         // Catalog IDs and transfer-line IDs are different namespaces.
-        return `${item.id}:${item.packagingId != null ? `p-${item.packagingId}` : item.containerId != null ? `c-${item.containerId}` : 'unspecified'}`;
+        return `${item.id}:${item.packagingId != null ? `p-${item.packagingId}` : 'unspecified'}`;
     }
 
-    public formatContainer(item: ItemWithContainerDTO): string {
-        if (item.containerName || item.packagingId) {
-            return [item.containerName || 'Package', ...(item.packagingMeasurements ?? []).map(formatPackagingMeasurement)].join(' · ');
+    public formatPackaging(item: ItemWithPackagingDTO): string {
+        if (item.packagingName || item.packagingId) {
+            return [item.packagingName || 'Package', ...(item.packagingMeasurements ?? []).map(formatPackagingMeasurement)].join(' · ');
         }
-        return 'No container';
+        return 'No packaging';
     }
 
-    public getCategoryName(item: ItemWithContainerDTO): string {
+    public getCategoryName(item: ItemWithPackagingDTO): string {
         return item.categoryName || this.EMPTY_CATEGORY;
     }
 
-    public calculateStandardPrices(item: ItemWithContainerDTO): string {
+    public calculateStandardPrices(item: ItemWithPackagingDTO): string {
         if (item.lastUnitPrice == null) return '—';
         return (
             packagingStandardRates(item.lastUnitPrice, item.packagingMeasurements ?? [])
@@ -337,11 +336,11 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         }
     }
 
-    public getCurrencyCode(item: ItemWithContainerDTO): string {
+    public getCurrencyCode(item: ItemWithPackagingDTO): string {
         return item.lastUnitPriceCurrency || 'PLN';
     }
 
-    public getDisplayName(item: ItemWithContainerDTO): string {
+    public getDisplayName(item: ItemWithPackagingDTO): string {
         if (item.brand?.trim()) {
             return `${item.brand} ${item.name}`;
         }

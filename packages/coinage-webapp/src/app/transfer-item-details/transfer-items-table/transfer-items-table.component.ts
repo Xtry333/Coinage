@@ -57,13 +57,13 @@ export class TransferItemsTableComponent {
     public transferWithItemIdTracker(index: number, item: TransferWithItemDetailsDTO): string {
         if (item.transferItemId) return item.transferItemId.toString();
         const parts = [item.transferId?.toString() ?? '', item.unitPrice?.toString() ?? '', index.toString()];
-        if (item.containerName) parts.push(item.containerName ?? '');
+        if (item.packagingName) parts.push(item.packagingName);
         return parts.join('|');
     }
 
-    public formatContainer(details: TransferWithItemDetailsDTO): string {
+    public formatPackaging(details: TransferWithItemDetailsDTO): string {
         return (
-            [details.containerName, ...(details.packagingMeasurements ?? []).map(formatPackagingMeasurement)].filter(Boolean).join(' · ') ||
+            [details.packagingName, ...(details.packagingMeasurements ?? []).map(formatPackagingMeasurement)].filter(Boolean).join(' · ') ||
             TransferItemsTableComponent.EMPTY_DESCRIPTION
         );
     }

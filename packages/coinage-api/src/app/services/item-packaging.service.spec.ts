@@ -2,7 +2,6 @@ import { DataSource } from 'typeorm';
 
 import { calculatePackagingContents, ItemPackagingInput, ItemPackagingSaveInput, packagingLabel } from '@app/interfaces';
 
-import { Container } from '../entities/Container.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
@@ -11,7 +10,7 @@ import { ItemPackagingContents } from '../entities/views/ItemPackagingContents.v
 import { ItemPackagingService, toPackagingDTO, validatePackaging } from './item-packaging.service';
 
 const input: ItemPackagingInput = {
-    containerId: 7,
+    name: 'Can',
     weight: null,
     weightUnit: null,
     volume: 330,
@@ -33,7 +32,6 @@ describe('packaging validation', () => {
         { itemCount: 1.5 },
         { itemCount: 0 },
         { itemCount: 2147483648 },
-        { containerId: -1 },
         { barcode: 'x'.repeat(65) },
         { isPreferred: 'yes' },
     ])('rejects invalid values: %p', (patch) => {
@@ -43,12 +41,12 @@ describe('packaging validation', () => {
     it('allows weight, volume, count-only, and format-only packaging', () => {
         expect(() => validatePackaging(input)).not.toThrow();
         expect(() => validatePackaging({ ...input, itemCount: 2147483647 })).not.toThrow();
-        expect(() => validatePackaging({ ...input, containerId: null, volume: null, volumeUnit: null, weight: 1, weightUnit: 'kg' })).not.toThrow();
+        expect(() => validatePackaging({ ...input, volume: null, volumeUnit: null, weight: 1, weightUnit: 'kg' })).not.toThrow();
         expect(() => validatePackaging({ ...input, volume: null, volumeUnit: null, itemCount: null })).not.toThrow();
     });
 
     it('rejects empty packaging and missing request bodies', () => {
-        expect(() => validatePackaging({ ...input, containerId: null, volume: null, volumeUnit: null, itemCount: null })).toThrow();
+        expect(() => validatePackaging({ ...input, name: undefined, volume: null, volumeUnit: null, itemCount: null })).toThrow();
         expect(() => validatePackaging(null as unknown as ItemPackagingInput)).toThrow();
     });
 
@@ -103,7 +101,7 @@ describe('packaging response compatibility projections', () => {
 });
 
 describe('derived packaging contents', () => {
-    const can: ItemPackagingInput = { ...input, name: 'Can', containerId: null, volume: 0.25, volumeUnit: 'l' };
+    const can: ItemPackagingInput = { ...input, name: 'Can', volume: 0.25, volumeUnit: 'l' };
     const box: ItemPackagingInput = { ...can, name: 'Box', volume: null, volumeUnit: null, itemCount: null, containedPackagingId: 1, containedCount: 24 };
     const pallet: ItemPackagingInput = { ...box, name: 'Pallet', containedPackagingId: 2, containedCount: 10 };
     const variants = new Map([
@@ -138,7 +136,6 @@ describe('derived packaging contents', () => {
 describe('ItemPackagingService', () => {
     let service: ItemPackagingService;
     let variants: ItemPackaging[];
-    let container: Container;
     let repository: {
         find: jest.Mock;
         findOneBy: jest.Mock;
@@ -147,13 +144,11 @@ describe('ItemPackagingService', () => {
         update: jest.Mock;
     };
     let items: { findOne: jest.Mock; exists: jest.Mock; update: jest.Mock };
-    let containers: { findOneBy: jest.Mock };
     let measurements: { delete: jest.Mock; create: jest.Mock; save: jest.Mock };
     let transaction: jest.Mock;
 
     beforeEach(() => {
         variants = [];
-        container = Object.assign(new Container(), { id: 7, name: 'Can' });
         repository = {
             find: jest.fn(async ({ where }) => variants.filter((p) => Object.entries(where).every(([key, value]) => p[key as keyof ItemPackaging] === value))),
             findOneBy: jest.fn(
@@ -180,15 +175,13 @@ describe('ItemPackagingService', () => {
             exists: jest.fn().mockResolvedValue(true),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
         };
-        containers = { findOneBy: jest.fn().mockResolvedValue(container) };
         measurements = {
             delete: jest.fn().mockResolvedValue({}),
             create: jest.fn((data) => Object.assign(new PackagingMeasurementEntity(), data)),
             save: jest.fn(async (data) => data),
         };
         const manager = {
-            getRepository: (entity: unknown) =>
-                entity === Item ? items : entity === Container ? containers : entity === PackagingMeasurementEntity ? measurements : repository,
+            getRepository: (entity: unknown) => (entity === Item ? items : entity === PackagingMeasurementEntity ? measurements : repository),
         };
         transaction = jest.fn(async (callback) => callback(manager));
         service = new ItemPackagingService({ ...manager, transaction } as unknown as DataSource);
@@ -198,12 +191,12 @@ describe('ItemPackagingService', () => {
         const first = await service.save(10, input);
         const second = await service.save(10, { ...input, volume: 500 });
         const otherProduct = await service.save(20, { ...input, weight: 400, weightUnit: 'g', volume: null, volumeUnit: null });
-        expect(first.containerId).toBe(second.containerId);
-        expect(first.containerId).toBe(otherProduct.containerId);
+        expect(first.name).toBe(second.name);
+        expect(first.name).toBe(otherProduct.name);
         expect(first.id).not.toBe(second.id);
         expect(first.volume).toBe(330);
         expect(otherProduct.weight).toBe(400);
-        expect(container).toEqual({ id: 7, name: 'Can' });
+        expect(first).not.toHaveProperty('containerId');
         expect(items.findOne).toHaveBeenCalledWith({ where: { id: 10 }, lock: { mode: 'pessimistic_write' }, loadEagerRelations: false });
     });
 
@@ -230,7 +223,7 @@ describe('ItemPackagingService', () => {
     });
 
     it('allows named packages with no measurements and treats an explicit empty list as authoritative', async () => {
-        const saved = await service.save(10, { ...input, name: 'Luzem', containerId: null, measurements: [] });
+        const saved = await service.save(10, { ...input, name: 'Luzem', measurements: [] });
         expect(saved.measurements).toEqual([]);
         expect(saved).toMatchObject({ weight: null, volume: null, itemCount: null });
         expect(measurements.save).not.toHaveBeenCalled();
@@ -277,7 +270,7 @@ describe('ItemPackagingService', () => {
         }
     });
 
-    it('corrects a current package in place only with explicit consent, without changing other products or shared containers', async () => {
+    it('corrects a current package in place only with explicit consent, without changing other products', async () => {
         const original = await service.save(10, { ...input, isPreferred: true });
         const other = await service.save(20, input);
         const corrected = await service.save(
@@ -288,7 +281,6 @@ describe('ItemPackagingService', () => {
         expect(corrected).toMatchObject({ id: original.id, name: 'Corrected can', volume: 350, isPreferred: true, isArchived: false });
         expect(variants).toHaveLength(2);
         expect(variants.find((p) => p.id === other.id)).toMatchObject({ name: 'Can', volume: 330 });
-        expect(container).toEqual({ id: 7, name: 'Can' });
     });
 
     it('corrects archived packages without reactivating them or taking preference from the current package', async () => {
@@ -343,20 +335,21 @@ describe('ItemPackagingService', () => {
         const variant = await service.save(20, input);
         await expect(service.save(10, input, variant.id)).rejects.toThrow('not found');
         await expect(service.setState(10, variant.id, 'prefer')).rejects.toThrow('not found');
-        await expect(service.resolve(10, variant.id, 7)).rejects.toThrow('does not belong');
+        await expect(service.resolve(10, variant.id)).rejects.toThrow('does not belong');
     });
 
-    it('allows historical archived selections and preserves them for older clients', async () => {
+    it('allows historical archived selections and preserves omitted selections on existing lines', async () => {
         const variant = await service.save(10, input);
         await service.setState(10, variant.id, 'archive');
-        expect((await service.resolve(10, variant.id, null))?.id).toBe(variant.id);
-        const previous = Object.assign(new TransferItem(), { itemId: 10, containerId: 7, packagingId: variant.id });
-        expect((await service.resolve(10, undefined, 7, previous))?.id).toBe(variant.id);
-        expect(await service.resolve(10, null, 7, previous)).toBeNull();
+        expect((await service.resolve(10, variant.id))?.id).toBe(variant.id);
+        const previous = Object.assign(new TransferItem(), { itemId: 10, packagingId: variant.id });
+        expect((await service.resolve(10, undefined, previous))?.id).toBe(variant.id);
+        expect(await service.resolve(10, null, previous)).toBeNull();
+        expect(await service.resolve(20, undefined, previous)).toBeNull();
     });
 
-    it('requires a product variant instead of inferring a size from a shared container', async () => {
-        await expect(service.resolve(10, undefined, 7)).rejects.toThrow('Select a product packaging variant');
+    it('leaves new unspecified purchases loose without inferring a size', async () => {
+        expect(await service.resolve(10, undefined)).toBeNull();
         expect(transaction).not.toHaveBeenCalled();
         expect(repository.save).not.toHaveBeenCalled();
     });
@@ -364,26 +357,22 @@ describe('ItemPackagingService', () => {
     it('validates before entering a transaction and checks catalog references', async () => {
         await expect(service.save(10, { ...input, volume: -5 })).rejects.toThrow();
         expect(transaction).not.toHaveBeenCalled();
-        containers.findOneBy.mockResolvedValue(null);
-        await expect(service.save(10, input)).rejects.toThrow('Container not found');
         items.findOne.mockResolvedValue(null);
         await expect(service.save(999, input)).rejects.toThrow('Item not found');
     });
 
-    it('stores packaging names independently from legacy container names', async () => {
+    it('stores trimmed product-specific packaging names without a legacy reference', async () => {
         const can = await service.save(10, { ...input, name: '  Slim can  ' });
-        container.name = 'Legacy renamed';
         const result = await service.list(10);
         expect(result.find((p) => p.id === can.id)?.name).toBe('Slim can');
-        expect(result.find((p) => p.id === can.id)?.containerName).toBe('Legacy renamed');
+        expect(result.find((p) => p.id === can.id)).not.toHaveProperty('containerName');
     });
 
     it('creates named boxes containing a specific can version and derives totals', async () => {
-        const can = await service.save(10, { ...input, name: 'Can', containerId: null, volume: 0.25, volumeUnit: 'l' });
+        const can = await service.save(10, { ...input, name: 'Can', volume: 0.25, volumeUnit: 'l' });
         const box = await service.save(10, {
             ...input,
             name: 'Box',
-            containerId: null,
             volume: null,
             volumeUnit: null,
             itemCount: null,

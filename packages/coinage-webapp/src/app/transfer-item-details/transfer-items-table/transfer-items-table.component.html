@@ -41,7 +41,7 @@
                                 {{ details.transferContractorName | ifNull: EMPTY_CONTRACTOR }}
                             </td>
                             <td class="px-4 py-3 text-sm text-gray-900">
-                                {{ formatContainer(details) }}
+                                {{ formatPackaging(details) }}
                             </td>
                             <td class="px-4 py-3 text-right font-mono text-sm text-gray-900">{{ details.unitPrice | plnCurrency }}</td>
                             <td class="px-4 py-3 text-right text-sm text-gray-900">{{ getStandardPrice(details) }}</td>

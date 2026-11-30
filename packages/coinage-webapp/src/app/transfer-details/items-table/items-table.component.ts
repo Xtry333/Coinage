@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/core';
 
-import { ContainerDTO, TransferItemDTO, packagingLabel } from '@app/interfaces';
+import { TransferItemDTO, packagingLabel } from '@app/interfaces';
 
 import { CoinageRoutes } from '../../app-routing/app-routes';
 
@@ -16,7 +16,6 @@ export class UiTransferItemDTO extends TransferItemDTO {
         this.amount = transferItem.amount;
         this.totalPrice = transferItem.totalPrice;
         this.setDiscount = transferItem.setDiscount;
-        this.containerId = transferItem.containerId;
         this.packagingId = transferItem.packagingId;
         this.packaging = transferItem.packaging;
         this.transferItemId = transferItem.transferItemId;
@@ -44,7 +43,6 @@ export class ItemsTableComponent implements OnChanges {
     public readonly CoinageRoutes = CoinageRoutes;
 
     @Input() public items: TransferItemDTO[] = [];
-    @Input() public containers: ContainerDTO[] = [];
 
     public tableItems: UiTransferItemDTO[] = [];
     public totalSum = 0;
@@ -57,7 +55,7 @@ export class ItemsTableComponent implements OnChanges {
     }
 
     public idTracker(index: number, item: TransferItemDTO): string {
-        return item.transferItemId?.toString() ?? `${item.id}:${item.packagingId ?? item.containerId ?? 'loose'}:${index}`;
+        return item.transferItemId?.toString() ?? `${item.id}:${item.packagingId ?? 'loose'}:${index}`;
     }
 
     public getItemLink(item: TransferItemDTO) {
@@ -68,22 +66,7 @@ export class ItemsTableComponent implements OnChanges {
         return this.tableItems.length === 0;
     }
 
-    public getContainerDetails(containerId: number | null | undefined): string {
-        if (!containerId) return '';
-
-        const container = this.containers.find((c) => c.id === containerId);
-        if (!container) return '';
-
-        const parts: string[] = [];
-
-        if (container.name) {
-            parts.push(container.name);
-        }
-
-        return parts.length > 0 ? ` [${parts.join(', ')}]` : '';
-    }
-
     public getPackagingDetails(item: TransferItemDTO): string {
-        return item.packaging ? packagingLabel(item.packaging) : this.getContainerDetails(item.containerId);
+        return item.packaging ? packagingLabel(item.packaging) : '';
     }
 }

@@ -12,7 +12,6 @@ import {
     validatePackagingMeasurements,
 } from '@app/interfaces';
 
-import { Container } from '../entities/Container.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
@@ -25,9 +24,7 @@ export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
     return {
         id: packaging.id,
         itemId: packaging.itemId,
-        containerId: packaging.containerId,
-        containerName: packaging.container?.name ?? null,
-        name: packaging.name ?? packaging.container?.name ?? null,
+        name: packaging.name,
         containedPackagingId: packaging.containedPackagingId ?? null,
         containedCount: packaging.containedCount ?? null,
         containedPackagingName: packaging.contents?.containedName ?? null,
@@ -43,9 +40,6 @@ export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
 
 export function validatePackaging(data: ItemPackagingInput): void {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new BadRequestException('Invalid packaging.');
-    if (data.containerId != null && (!Number.isSafeInteger(data.containerId) || data.containerId <= 0)) {
-        throw new BadRequestException('Invalid container.');
-    }
     if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 64)) {
         throw new BadRequestException('Packaging name must be 1–64 characters.');
     }
@@ -79,8 +73,8 @@ export function validatePackaging(data: ItemPackagingInput): void {
         throw new BadRequestException('Barcode must be at most 64 characters.');
     }
     if (data.isPreferred !== undefined && typeof data.isPreferred !== 'boolean') throw new BadRequestException('Invalid preferred flag.');
-    if (data.containerId == null && getPackagingMeasurements(data).length === 0 && data.containedPackagingId == null && !data.name) {
-        throw new BadRequestException('Specify a packaging name, legacy container, or measurements.');
+    if (getPackagingMeasurements(data).length === 0 && data.containedPackagingId == null && !data.name) {
+        throw new BadRequestException('Specify a packaging name or measurements.');
     }
 }
 
@@ -169,8 +163,6 @@ export class ItemPackagingService {
                     throw new BadRequestException(error instanceof Error ? error.message : 'Invalid contained packaging.');
                 }
             }
-            const container = data.containerId != null ? await manager.getRepository(Container).findOneBy({ id: data.containerId }) : null;
-            if (data.containerId != null && !container) throw new NotFoundException('Container not found.');
             const preferred = previous?.isArchived ? false : (data.isPreferred ?? previous?.isPreferred ?? false);
             // Preserve historical versions unless a correction has been explicitly acknowledged.
             if (previous && !data.correctExistingPackaging) await repository.update(previous.id, { isArchived: true, isPreferred: false });
@@ -183,11 +175,9 @@ export class ItemPackagingService {
                 repository.create({
                     ...(data.correctExistingPackaging && previous ? { id: previous.id } : {}),
                     itemId,
-                    name: data.name?.trim() || previous?.name || container?.name?.trim() || 'Package',
+                    name: data.name?.trim() || previous?.name || 'Package',
                     containedPackagingId: data.containedPackagingId ?? null,
                     containedCount: data.containedCount ?? null,
-                    containerId: container?.id ?? null,
-                    container,
                     barcode: data.barcode?.trim() || null,
                     isPreferred: preferred,
                     isArchived: data.correctExistingPackaging ? (previous?.isArchived ?? false) : false,
@@ -216,8 +206,8 @@ export class ItemPackagingService {
         });
     }
 
-    // Preserve existing historical selections, but never infer a new product size from a shared format.
-    public async resolve(itemId: number, id: number | null | undefined, containerId: number | null, previous?: TransferItem): Promise<ItemPackaging | null> {
+    // Omission preserves an existing line's package; explicit null records a loose purchase.
+    public async resolve(itemId: number, id: number | null | undefined, previous?: TransferItem): Promise<ItemPackaging | null> {
         if (id === null) return null;
         if (id !== undefined) {
             if (!Number.isSafeInteger(id) || id <= 0) throw new BadRequestException('Invalid packaging variant.');
@@ -225,10 +215,9 @@ export class ItemPackagingService {
             if (!packaging) throw new BadRequestException('Packaging variant does not belong to this item.');
             return packaging;
         }
-        if (previous?.packagingId && previous.itemId === itemId && previous.containerId === containerId) {
-            return this.resolve(itemId, previous.packagingId, containerId);
+        if (previous?.packagingId && previous.itemId === itemId) {
+            return this.resolve(itemId, previous.packagingId);
         }
-        if (containerId == null) return null;
-        throw new BadRequestException('Select a product packaging variant. Shared container formats no longer identify product sizes.');
+        return null;
     }
 }

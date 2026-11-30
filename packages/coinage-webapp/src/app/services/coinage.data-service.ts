@@ -11,7 +11,6 @@ import {
     BulkEditTransferDTO,
     CategoryDTO,
     ConfirmReceiptDTO,
-    ContainerDTO,
     ContractorDTO,
     CreateEditCategoryDTO,
     CreateEditContractorDTO,
@@ -27,8 +26,8 @@ import {
     ItemKindDTO,
     ItemPackagingDTO,
     ItemPackagingSaveInput,
-    ItemWithContainerDTO,
     ItemWithLastUsedPriceDTO,
+    ItemWithPackagingDTO,
     NewMonthlyUserStatsDTO,
     ReceiptDTO,
     ReceiptDetailsDTO,
@@ -154,10 +153,6 @@ export class CoinageDataService {
         return this.http.get<ContractorDTO[]>(`${CoinageDataService.API_URL}contractor/list`);
     }
 
-    public getContainerList(): Observable<ContainerDTO[]> {
-        return this.http.get<ContainerDTO[]>(`${CoinageDataService.API_URL}containers`);
-    }
-
     public getTags(): Observable<TagDTO[]> {
         return this.http.get<TagDTO[]>(`${CoinageDataService.API_URL}tags`);
     }
@@ -172,10 +167,6 @@ export class CoinageDataService {
 
     public setTransferTags(transferId: number, tagIds: number[]): Promise<BaseResponseDTO> {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}tags/transfers/${transferId}`, { tagIds: [...new Set(tagIds)] }));
-    }
-
-    public getContainersUsedWithItem(itemId: number): Promise<ContainerDTO[]> {
-        return lastValueFrom(this.http.get<ContainerDTO[]>(`${CoinageDataService.API_URL}containers/used-with-item/${itemId}`));
     }
 
     public getAllAvailableAccounts(): Observable<AccountDTO[]> {
@@ -232,17 +223,6 @@ export class CoinageDataService {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}items/${itemId}/packaging/${id}/${action}`, {}));
     }
 
-    public async createContainerFormat(name: string): Promise<ContainerDTO> {
-        const trimmed = name.trim();
-        const response = await lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}containers`, { name: trimmed }));
-        if (!response.insertedId || response.error) throw new Error('Container not created');
-        return { id: response.insertedId, name: trimmed, weight: null, weightUnit: null, volume: null, volumeUnit: null, itemCount: null };
-    }
-
-    public updateSharedContainer(container: Pick<ContainerDTO, 'id' | 'name'>): Promise<BaseResponseDTO> {
-        return lastValueFrom(this.http.put<BaseResponseDTO>(`${CoinageDataService.API_URL}containers/${container.id}`, { name: container.name }));
-    }
-
     public deleteTransfer(transferId: number): Observable<boolean> {
         return this.http.delete<boolean>(`${CoinageDataService.API_URL}transfer/${transferId}`);
     }
@@ -263,8 +243,8 @@ export class CoinageDataService {
         return this.http.get<ItemWithLastUsedPriceDTO[]>(`${CoinageDataService.API_URL}items/all`);
     }
 
-    public getItemsWithContainers(): Observable<ItemWithContainerDTO[]> {
-        return this.http.get<ItemWithContainerDTO[]>(`${CoinageDataService.API_URL}items/all/with-containers`);
+    public getItemsWithPackaging(): Observable<ItemWithPackagingDTO[]> {
+        return this.http.get<ItemWithPackagingDTO[]>(`${CoinageDataService.API_URL}items/all/with-packaging`);
     }
 
     public getItemDetails(id: number): Promise<ItemDetailsDTO> {

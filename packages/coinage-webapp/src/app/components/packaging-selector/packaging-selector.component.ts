@@ -14,7 +14,6 @@ import { CoinageDataService } from '../../services/coinage.data-service';
 export class PackagingSelectorComponent implements OnChanges, OnDestroy {
     @Input() public itemId?: number;
     @Input() public packagingId?: number | null;
-    @Input() public legacyContainerId?: number | null;
     @Input() public autoSelectPreferred = false;
     @Output() public packagingChange = new EventEmitter<ItemPackagingDTO | null>();
     public variants: (ItemPackagingDTO & { displayName: string })[] = [];
@@ -48,8 +47,7 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
                 .filter((p) => !p.isArchived || p.id === this.packagingId)
                 .map((p) => ({ ...p, displayName: `${packagingLabel(p)}${p.isArchived ? ' (archived)' : p.isPreferred ? ' (preferred)' : ''}` }));
             if (this.packagingId === undefined) {
-                // A shared format alone cannot identify a product's historical size.
-                const selected = !this.legacyContainerId && this.autoSelectPreferred ? this.variants.find((p) => p.isPreferred) : undefined;
+                const selected = this.autoSelectPreferred ? this.variants.find((p) => p.isPreferred) : undefined;
                 if (selected) this.select(selected.id);
             }
         } catch {

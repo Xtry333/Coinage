@@ -4,8 +4,6 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
-import { Unit } from '@app/common-units';
-
 import { NavigatorService } from '../app-routing/navigator.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
@@ -29,7 +27,7 @@ describe('TransferItemDetailsComponent', () => {
                             itemName: 'Milk',
                             isArchived: false,
                             tags: [{ id: 2, name: 'Food', color: null }],
-                            itemContainers: [],
+                            usedPackaging: [],
                             transfersWithItems: [],
                             createdDate: new Date('2026-11-01T12:00:00.000Z'),
                             editedDate: new Date('2026-11-02T12:00:00.000Z'),
@@ -70,10 +68,9 @@ describe('TransferItemDetailsComponent', () => {
     });
 
     it('shows declared measurements without falling back to item/shared compatibility sizes', () => {
-        component.item.container = { size: 500, unit: Unit.ML };
-        component.item.itemContainers = [
-            { id: 1, name: 'Unknown package', measurements: [], volume: 900, volumeUnit: Unit.ML },
-            { id: 2, name: 'Measured bottle', measurements: [{ kind: 'volume', value: 2, unit: 'l' }], volume: 800, volumeUnit: Unit.ML },
+        component.item.usedPackaging = [
+            { id: 1, name: 'Unknown package', measurements: [] },
+            { id: 2, name: 'Measured bottle', measurements: [{ kind: 'volume', value: 2, unit: 'l' }] },
         ];
         fixture.detectChanges();
         const text = fixture.nativeElement.textContent;

@@ -2,11 +2,11 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of } from 'rxjs';
 
-import { NormalizedReceiptItemDTO } from '@app/interfaces';
+import { ItemPackagingDTO, NormalizedReceiptItemDTO } from '@app/interfaces';
 
-import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
+import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
 
 describe('signed receipt review', () => {
     function setup() {
@@ -22,10 +22,10 @@ describe('signed receipt review', () => {
             categoryId: 2,
             price: 0.5,
             quantity: 4,
-            suggestedContainer: null,
-            historicalContainers: [],
-            containerConfidence: 'none',
-            needsContainerConfirmation: false,
+            suggestedPackaging: null,
+            availablePackaging: [],
+            packagingConfidence: 'none',
+            needsPackagingConfirmation: false,
         };
         component.receiptId = 4;
         component.aiData = {
@@ -71,6 +71,51 @@ describe('signed receipt review', () => {
         expect(component.selectedOriginAccountId).toBe(1);
         expect(component.totalAmount).toBe(-1);
         expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('cannot have negative totals') }));
+    });
+
+    it.each([false, true])('preselects a suggested package only when confirmation is not required: %s', (needsPackagingConfirmation) => {
+        const { component } = setup();
+        const item = component.aiData.normalized.items[0];
+        item.suggestedPackaging = { packagingId: 42, name: 'Bottle', measurements: [{ kind: 'volume', value: 500, unit: 'ml' }], lastUnitPrice: 3 };
+        item.needsPackagingConfirmation = needsPackagingConfirmation;
+        component.ngOnInit();
+        expect(component.items[0].packagingId).toBe(needsPackagingConfirmation ? undefined : 42);
+    });
+
+    it('does not silently save an unresolved migrated packaging suggestion as a loose purchase', async () => {
+        const { component, confirmReceipt, notifications } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        component.items[0].needsPackagingConfirmation = true;
+        await component.onConfirm();
+        expect(confirmReceipt).not.toHaveBeenCalled();
+        expect(notifications.push).toHaveBeenCalledWith(
+            expect.objectContaining({ message: expect.stringContaining('Select packaging or explicitly choose no packaging') }),
+        );
+        expect(component.isSubmitting).toBe(false);
+    });
+
+    it.each([null, { id: 42 } as ItemPackagingDTO])('accepts an explicit packaging decision: %p', async (packaging) => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        item.needsPackagingConfirmation = true;
+        component.onPackagingChanged(item, packaging);
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalledWith(
+            4,
+            expect.objectContaining({ items: expect.arrayContaining([expect.objectContaining({ included: true, packagingId: packaging?.id ?? null })]) }),
+        );
+    });
+
+    it('does not require a packaging decision for excluded lines', async () => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        component.items[1].needsPackagingConfirmation = true;
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalled();
     });
 
     it('displays the API rejection when a category total is negative despite a positive receipt total', async () => {

@@ -24,8 +24,8 @@ describe('item picker tag projection', () => {
         expect(item.tags).toEqual(tags);
         expect(item.lastUsedDate).toBeNull();
         expect(item.name).toBe('Milk');
-        expect(item.containerSize).toBeNull();
-        expect(item.containerSizeUnit).toBeNull();
+        expect(item).not.toHaveProperty('containerSize');
+        expect(item).not.toHaveProperty('containerSizeUnit');
         expect(query.mock.calls[0][0]).toContain("'[]'::jsonb");
         expect(query.mock.calls[0][0]).toContain('FROM item_tag it JOIN tag t');
         expect(query.mock.calls[0][0]).toContain('WHERE NOT i.is_archived');

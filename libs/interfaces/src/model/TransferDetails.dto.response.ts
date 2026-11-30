@@ -14,7 +14,6 @@ export class TransferItemDTO {
     public unitPrice!: number;
     public totalPrice!: number;
     public setDiscount!: number;
-    public containerId?: number | null;
     public packagingId?: number | null;
     public packaging?: ItemPackagingDTO | null;
     public transferItemId!: number;

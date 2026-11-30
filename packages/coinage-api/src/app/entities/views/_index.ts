@@ -1,4 +1,4 @@
 import { ItemPackagingContents } from './ItemPackagingContents.view';
-import { ItemsWithContainers } from './ItemsWithContainers.view';
+import { ItemsWithPackaging } from './ItemsWithPackaging.view';
 
-export default [ItemPackagingContents, ItemsWithContainers];
+export default [ItemPackagingContents, ItemsWithPackaging];

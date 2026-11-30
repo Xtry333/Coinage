@@ -1,10 +1,17 @@
-import { formatPackagingMeasurement, getPackagingMeasurements, legacyPackagingContents, PackagingMeasurement } from './PackagingMeasurement';
+import {
+    formatPackagingMeasurement,
+    getPackagingMeasurements,
+    legacyPackagingContents,
+    PackagingMeasurement,
+    packagingQuantityLabel,
+} from './PackagingMeasurement';
 
 export interface ItemPackagingInput {
     name?: string | null;
+    /** A variable purchase quantity unit (for example kg); excludes fixed contents measurements. */
+    quantityUnit?: string | null;
     containedPackagingId?: number | null;
     containedCount?: number | null;
-    containerId?: number | null;
     measurements?: PackagingMeasurement[];
     /** @deprecated Use measurements. */
     weight?: number | null;
@@ -28,7 +35,6 @@ export interface ItemPackagingSaveInput extends ItemPackagingInput {
 export interface ItemPackagingDTO extends ItemPackagingInput {
     id: number;
     itemId: number;
-    containerName: string | null;
     isPreferred: boolean;
     isArchived: boolean;
     containedPackagingName?: string | null;
@@ -71,10 +77,11 @@ export function calculatePackagingContents(
     return { ...legacyPackagingContents(measurements), itemCount, measurements };
 }
 
-export function packagingLabel(packaging: ItemPackagingInput & { containerName?: string | null; containedPackagingName?: string | null }): string {
+export function packagingLabel(packaging: ItemPackagingInput & { containedPackagingName?: string | null }): string {
     return (
         [
-            packaging.name || packaging.containerName,
+            packaging.name,
+            packaging.quantityUnit ? packagingQuantityLabel(packaging.quantityUnit) : null,
             packaging.containedPackagingId != null
                 ? `${packaging.containedCount} × ${packaging.containedPackagingName || `package #${packaging.containedPackagingId}`}`
                 : null,

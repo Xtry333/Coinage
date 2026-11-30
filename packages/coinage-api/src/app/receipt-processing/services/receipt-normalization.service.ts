@@ -2,16 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import { getPackagingMeasurements, legacyPackagingContents, normalizeMeasurementUnit, PackagingMeasurement } from '@app/interfaces';
+import { getPackagingMeasurements, NormalizedPackagingDTO, normalizeMeasurementUnit, PackagingMeasurement } from '@app/interfaces';
 
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
 import { ItemDao } from '../../daos/item.dao';
-import { ItemsWithContainersDao } from '../../daos/itemsWithContainers.dao';
+import { ItemsWithPackagingDao } from '../../daos/itemsWithPackaging.dao';
 import { Category, TransferTypeEnum } from '../../entities/Category.entity';
 import { Contractor } from '../../entities/Contractor.entity';
 import { Item } from '../../entities/Item.entity';
-import { ItemsWithContainers } from '../../entities/views/ItemsWithContainers.view';
+import { ItemsWithPackaging } from '../../entities/views/ItemsWithPackaging.view';
 import { OllamaExtractedData, OllamaService } from './ollama.service';
 
 /** Top N fuzzy candidates to send to AI on first attempt. */
@@ -25,7 +25,7 @@ const AI_CONFIDENCE_THRESHOLD = 0.65;
 /** Minimum fuzzy score to include a candidate at all. */
 const MINIMUM_FUZZY_SCORE = 0.5;
 /**
- * If the last recorded unit price for a container is within this fraction of
+ * If the last recorded unit price for a package is within this fraction of
  * the current receipt price, it is considered a price match.
  * e.g. 0.20 means ±20% tolerance.
  */
@@ -33,24 +33,10 @@ const PRICE_MATCH_TOLERANCE = 0.2;
 
 // ─── Public interfaces ────────────────────────────────────────────────────────
 
-export interface SuggestedContainer {
-    measurements?: PackagingMeasurement[];
-    id: number | null;
-    packagingId?: number;
-    name: string | null;
-    volume: number | null;
-    volumeUnit: string | null;
-    weight: number | null;
-    weightUnit: string | null;
-    itemCount: number | null;
-    /** Last recorded unit price for this item+container pair (for display/comparison). */
-    lastUnitPrice: number | null;
-}
-
-export type ContainerConfidence =
-    | 'auto-single' // Only one container ever used with this item
+export type PackagingConfidence =
+    | 'auto-single' // Only one available package for this item
     | 'price-match' // Selected because its last price is closest to current receipt price
-    | 'dimension-match' // Parsed volume/weight from OCR name matched an existing container
+    | 'dimension-match' // Parsed contents from OCR name matched a product package
     | 'none'; // Could not determine — user must pick
 
 export interface NormalizedItem {
@@ -62,16 +48,16 @@ export interface NormalizedItem {
     categoryId: number | null;
     price: number;
     quantity: number;
-    /** Best guessed container, or null if we could not determine one. */
-    suggestedContainer: SuggestedContainer | null;
+    /** Best guessed package, or null if we could not determine one. */
+    suggestedPackaging: NormalizedPackagingDTO | null;
     /**
-     * All containers historically used with this item.
+     * All active packaging versions for this item.
      * Frontend should display these as a dropdown for user confirmation.
      */
-    historicalContainers: SuggestedContainer[];
-    containerConfidence: ContainerConfidence;
-    /** Frontend should always show the container picker when this is true. */
-    needsContainerConfirmation: boolean;
+    availablePackaging: NormalizedPackagingDTO[];
+    packagingConfidence: PackagingConfidence;
+    /** Frontend should always show the packaging picker when this is true. */
+    needsPackagingConfirmation: boolean;
 }
 
 export interface NormalizedReceiptData {
@@ -120,7 +106,7 @@ export class ReceiptNormalizationService {
         private readonly categoryDao: CategoryDao,
         private readonly contractorDao: ContractorDao,
         private readonly itemDao: ItemDao,
-        private readonly itemsWithContainersDao: ItemsWithContainersDao,
+        private readonly itemsWithPackagingDao: ItemsWithPackagingDao,
         private readonly ollamaService: OllamaService,
         @InjectDataSource() private readonly dataSource: DataSource,
     ) {}
@@ -184,7 +170,7 @@ export class ReceiptNormalizationService {
         allItems: Item[],
         categories: Category[],
     ): Promise<NormalizedItem> {
-        const base: Omit<NormalizedItem, 'suggestedContainer' | 'historicalContainers' | 'containerConfidence' | 'needsContainerConfirmation'> = {
+        const base: Omit<NormalizedItem, 'suggestedPackaging' | 'availablePackaging' | 'packagingConfidence' | 'needsPackagingConfirmation'> = {
             itemId: null,
             isNew: true,
             name: extracted.name,
@@ -222,44 +208,43 @@ export class ReceiptNormalizationService {
             : {};
 
         // Select only the matched product's packaging variants.
-        const containerResult = await this.resolveContainer(extracted.name, extracted.price, resolvedItem);
+        const packagingResult = await this.resolvePackaging(extracted.name, extracted.price, resolvedItem);
 
         return {
             ...base,
             ...itemFields,
-            ...containerResult,
+            ...packagingResult,
         };
     }
 
-    // ─── Container resolution ─────────────────────────────────────────────────
+    // ─── Packaging resolution ─────────────────────────────────────────────────
 
-    private async resolveContainer(
+    private async resolvePackaging(
         extractedName: string,
         extractedPrice: number,
         resolvedItem: Item | null,
-    ): Promise<Pick<NormalizedItem, 'suggestedContainer' | 'historicalContainers' | 'containerConfidence' | 'needsContainerConfirmation'>> {
+    ): Promise<Pick<NormalizedItem, 'suggestedPackaging' | 'availablePackaging' | 'packagingConfidence' | 'needsPackagingConfirmation'>> {
         if (resolvedItem !== null) {
-            // Known item — look up historically used containers
-            const historicalPairs = await this.itemsWithContainersDao.getContainersUsedWithItem(resolvedItem.id);
+            const historicalPairs = await this.itemsWithPackagingDao.getPackagingForItem(resolvedItem.id);
 
             if (historicalPairs.length === 0) {
                 // No product packaging exists; a shared format cannot supply contents.
                 return this.noPackagingSuggestion();
             }
 
-            const parsed = parseContainerDimensions(extractedName);
+            const parsed = parsePackagingDimensions(extractedName);
             const matchingPairs = parsed ? historicalPairs.filter((pair) => matchesDimensions(this.pairToSuggested(pair, null), parsed)) : historicalPairs;
             if (matchingPairs.length === 1) {
                 const suggested = this.pairToSuggested(matchingPairs[0], null);
                 return {
-                    suggestedContainer: suggested,
-                    historicalContainers: historicalPairs.map((pair) => this.pairToSuggested(pair, null)),
-                    containerConfidence: parsed ? 'dimension-match' : 'auto-single',
-                    needsContainerConfirmation: parsed != null,
+                    suggestedPackaging: suggested,
+                    availablePackaging: historicalPairs.map((pair) => this.pairToSuggested(pair, null)),
+                    packagingConfidence: parsed ? 'dimension-match' : 'auto-single',
+                    needsPackagingConfirmation: parsed != null,
                 };
             }
 
-            // Multiple containers — try to narrow down
+            // Multiple packages — try to narrow down
             const historical = await this.enrichWithLastPrices(resolvedItem.id, historicalPairs);
 
             // Explicit receipt contents take precedence over price and single-variant guesses.
@@ -269,23 +254,23 @@ export class ReceiptNormalizationService {
             );
             if (priceMatch) {
                 this.logger.debug(
-                    `Item "${resolvedItem.name}" container resolved by price proximity → "${priceMatch.suggested.name}" (lastPrice=${priceMatch.suggested.lastUnitPrice})`,
+                    `Item "${resolvedItem.name}" packaging resolved by price proximity → "${priceMatch.suggested.name}" (lastPrice=${priceMatch.suggested.lastUnitPrice})`,
                 );
                 return {
-                    suggestedContainer: priceMatch.suggested,
-                    historicalContainers: historical.map((h) => h.suggested),
-                    containerConfidence: 'price-match',
-                    needsContainerConfirmation: true, // still show picker — price match is a guess
+                    suggestedPackaging: priceMatch.suggested,
+                    availablePackaging: historical.map((h) => h.suggested),
+                    packagingConfidence: 'price-match',
+                    needsPackagingConfirmation: true, // still show picker — price match is a guess
                 };
             }
 
             // Could not narrow down — return all options for user
-            this.logger.debug(`Item "${resolvedItem.name}" has ${historicalPairs.length} containers, could not narrow down — user must confirm`);
+            this.logger.debug(`Item "${resolvedItem.name}" has ${historicalPairs.length} packages, could not narrow down — user must confirm`);
             return {
-                suggestedContainer: null,
-                historicalContainers: historical.map((h) => h.suggested),
-                containerConfidence: 'none',
-                needsContainerConfirmation: true,
+                suggestedPackaging: null,
+                availablePackaging: historical.map((h) => h.suggested),
+                packagingConfidence: 'none',
+                needsPackagingConfirmation: true,
             };
         }
 
@@ -293,11 +278,8 @@ export class ReceiptNormalizationService {
         return this.noPackagingSuggestion();
     }
 
-    private noPackagingSuggestion(): Pick<
-        NormalizedItem,
-        'suggestedContainer' | 'historicalContainers' | 'containerConfidence' | 'needsContainerConfirmation'
-    > {
-        return { suggestedContainer: null, historicalContainers: [], containerConfidence: 'none', needsContainerConfirmation: false };
+    private noPackagingSuggestion(): Pick<NormalizedItem, 'suggestedPackaging' | 'availablePackaging' | 'packagingConfidence' | 'needsPackagingConfirmation'> {
+        return { suggestedPackaging: null, availablePackaging: [], packagingConfidence: 'none', needsPackagingConfirmation: false };
     }
 
     // ─── Price enrichment ─────────────────────────────────────────────────────
@@ -307,8 +289,8 @@ export class ReceiptNormalizationService {
      */
     private async enrichWithLastPrices(
         itemId: number,
-        pairs: ItemsWithContainers[],
-    ): Promise<Array<{ suggested: SuggestedContainer; lastUnitPrice: number | null }>> {
+        pairs: ItemsWithPackaging[],
+    ): Promise<Array<{ suggested: NormalizedPackagingDTO; lastUnitPrice: number | null }>> {
         const priceRows: PackagingWithPrice[] = await this.dataSource.query(
             `SELECT ti.packaging_id AS "packagingId", ti.unit_price AS "lastUnitPrice"
              FROM transfer_item ti
@@ -334,13 +316,13 @@ export class ReceiptNormalizationService {
 
     private findByPriceProximity(
         receiptPrice: number,
-        enriched: Array<{ suggested: SuggestedContainer; lastUnitPrice: number | null }>,
-    ): { suggested: SuggestedContainer } | null {
+        enriched: Array<{ suggested: NormalizedPackagingDTO; lastUnitPrice: number | null }>,
+    ): { suggested: NormalizedPackagingDTO } | null {
         const priceMagnitude = Math.abs(receiptPrice);
         if (!Number.isFinite(priceMagnitude) || priceMagnitude === 0) return null;
 
         const withPrice = enriched.filter(
-            (e): e is { suggested: SuggestedContainer; lastUnitPrice: number } => e.lastUnitPrice !== null && Math.abs(e.lastUnitPrice) > 0,
+            (e): e is { suggested: NormalizedPackagingDTO; lastUnitPrice: number } => e.lastUnitPrice !== null && Math.abs(e.lastUnitPrice) > 0,
         );
         if (withPrice.length === 0) return null;
 
@@ -360,13 +342,11 @@ export class ReceiptNormalizationService {
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
-    private pairToSuggested(pair: ItemsWithContainers, lastUnitPrice: number | null): SuggestedContainer {
+    private pairToSuggested(pair: ItemsWithPackaging, lastUnitPrice: number | null): NormalizedPackagingDTO {
         const measurements = getPackagingMeasurements({ measurements: pair.measurements ?? [] });
         return {
-            id: pair.containerId,
             packagingId: pair.packagingId,
-            name: pair.containerName,
-            ...legacyPackagingContents(measurements),
+            name: pair.packagingName,
             measurements,
             lastUnitPrice,
         };
@@ -418,7 +398,7 @@ export class ReceiptNormalizationService {
     }
 }
 
-// ─── Container dimension parsing ──────────────────────────────────────────────
+// ─── Packaging dimension parsing ──────────────────────────────────────────────
 
 /**
  * Extract volume, weight, or item count from a product name string.
@@ -426,7 +406,7 @@ export class ReceiptNormalizationService {
  * Handles common Polish/European receipt formats.
  * Examples: "Mleko UHT 1L", "Ser żółty 250g", "Piwo 6x330ml", "Sok 0,5l"
  */
-export function parseContainerDimensions(name: string): ParsedDimensions | null {
+export function parsePackagingDimensions(name: string): ParsedDimensions | null {
     const n = name.toLowerCase();
     const result: ParsedDimensions = {};
     let found = false;

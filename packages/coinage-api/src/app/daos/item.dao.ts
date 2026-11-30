@@ -63,8 +63,6 @@ export class ItemDao extends BaseDao {
                 new ItemWithLastUsedPriceDTO(
                     item.id,
                     this.formatItemName(item),
-                    null,
-                    null,
                     item.last_used_date,
                     item.last_unit_price ?? 0,
                     item.category_id,
