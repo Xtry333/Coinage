@@ -1,6 +1,6 @@
 <div class="space-y-4">
     <p class="text-sm text-gray-600">
-        Give each package its own name. A box can contain multiple units of another package from this product, such as 24 × Can.
+        Give each package its own name and add only the measurements that matter. A box can also contain another package, such as 24 × Can.
     </p>
     @if (loading) {
         <p class="text-sm text-gray-500">Loading packaging…</p>
@@ -162,9 +162,6 @@
                     <div class="space-y-1 rounded-md bg-blue-50 p-3 text-sm text-blue-900">
                         <span class="font-medium">Calculated contents</span>
                         <p>{{ draftSummary || 'Choose a contained package and a positive integer count.' }}</p>
-                        @if (calculatedContents; as contents) {
-                            <p>{{ contents.itemCount }} individual items in total</p>
-                        }
                     </div>
                 }
                 <details class="space-y-1 sm:col-span-2">
@@ -185,63 +182,74 @@
                     <p class="text-xs text-gray-500">Kept for compatibility. The packaging name above is independent of this shared container.</p>
                 </details>
                 @if (!draft.containedPackagingId) {
-                    <div class="space-y-1">
-                        <label class="block text-sm font-medium text-gray-700" [for]="formId + '-weight'">Total net weight</label>
-                        <input
-                            class="w-full rounded-md border border-gray-300 px-3 py-2"
-                            [(ngModel)]="draft.weight"
-                            [id]="formId + '-weight'"
-                            name="weight"
-                            type="number"
-                            min="0.000001"
-                            step="any"
-                        />
-                        <select
-                            class="w-full rounded-md border border-gray-300 px-3 py-2"
-                            [(ngModel)]="draft.weightUnit"
-                            name="weightUnit"
-                            aria-label="Weight unit"
-                        >
-                            <option [ngValue]="null">No weight unit</option>
-                            <option value="g">g</option>
-                            <option value="kg">kg</option>
-                        </select>
-                    </div>
-                    <div class="space-y-1">
-                        <label class="block text-sm font-medium text-gray-700" [for]="formId + '-volume'">Total net volume</label>
-                        <input
-                            class="w-full rounded-md border border-gray-300 px-3 py-2"
-                            [(ngModel)]="draft.volume"
-                            [id]="formId + '-volume'"
-                            name="volume"
-                            type="number"
-                            min="0.000001"
-                            step="any"
-                        />
-                        <select
-                            class="w-full rounded-md border border-gray-300 px-3 py-2"
-                            [(ngModel)]="draft.volumeUnit"
-                            name="volumeUnit"
-                            aria-label="Volume unit"
-                        >
-                            <option [ngValue]="null">No volume unit</option>
-                            <option value="ml">ml</option>
-                            <option value="cl">cl</option>
-                            <option value="l">l</option>
-                        </select>
-                    </div>
-                    <div class="space-y-1">
-                        <label class="block text-sm font-medium text-gray-700" [for]="formId + '-count'">Items per package</label>
-                        <input
-                            class="w-full rounded-md border border-gray-300 px-3 py-2"
-                            [(ngModel)]="draft.itemCount"
-                            [id]="formId + '-count'"
-                            name="itemCount"
-                            type="number"
-                            min="1"
-                            max="2147483647"
-                            step="1"
-                        />
+                    <div class="space-y-3 sm:col-span-2">
+                        <p class="text-sm font-medium text-gray-700">Measurements (optional)</p>
+                        <p class="text-xs text-gray-500">Net contents of one package. Leave empty when no fixed measurements apply.</p>
+                        @for (measurement of draft.measurements ?? []; track measurement.kind) {
+                            <div class="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                                <div class="space-y-1">
+                                    <label class="block text-sm text-gray-700" [for]="formId + '-measurement-' + measurement.kind">
+                                        {{ measurementDefinition(measurement.kind).label }}
+                                    </label>
+                                    <input
+                                        class="w-full rounded-md border border-gray-300 px-3 py-2"
+                                        [(ngModel)]="measurement.value"
+                                        [id]="formId + '-measurement-' + measurement.kind"
+                                        [name]="'measurement-' + measurement.kind"
+                                        [attr.name]="'measurement-' + measurement.kind"
+                                        [step]="measurement.kind === 'count' ? '1' : 'any'"
+                                        [attr.max]="measurement.kind === 'count' ? 2147483647 : null"
+                                        type="number"
+                                        min="0"
+                                        required
+                                    />
+                                </div>
+                                <select
+                                    class="w-full rounded-md border border-gray-300 px-3 py-2"
+                                    [(ngModel)]="measurement.unit"
+                                    [name]="'measurement-unit-' + measurement.kind"
+                                    [attr.name]="'measurement-unit-' + measurement.kind"
+                                    [attr.aria-label]="measurementDefinition(measurement.kind).label + ' unit'"
+                                >
+                                    @for (unit of measurementDefinition(measurement.kind).units; track unit) {
+                                        <option [value]="unit">{{ unitLabel(unit) }}</option>
+                                    }
+                                </select>
+                                <button
+                                    class="px-2 py-2 text-sm text-red-700"
+                                    [attr.aria-label]="'Remove ' + measurementDefinition(measurement.kind).label"
+                                    (click)="removeMeasurement(measurement.kind)"
+                                    type="button"
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                        } @empty {
+                            <p class="text-sm text-gray-500">No fixed measurements.</p>
+                        }
+                        @if (availableMeasurements.length) {
+                            <div class="flex flex-wrap gap-2">
+                                <select
+                                    class="rounded-md border border-gray-300 px-3 py-2 text-sm"
+                                    [(ngModel)]="measurementToAdd"
+                                    name="measurementToAdd"
+                                    aria-label="Measurement to add"
+                                >
+                                    <option value="">Choose a measurement</option>
+                                    @for (definition of availableMeasurements; track definition.kind) {
+                                        <option [value]="definition.kind">{{ definition.label }}</option>
+                                    }
+                                </select>
+                                <button
+                                    class="rounded-md border border-blue-300 px-3 py-2 text-sm text-blue-700 disabled:opacity-50"
+                                    [disabled]="!measurementToAdd"
+                                    (click)="addMeasurement()"
+                                    type="button"
+                                >
+                                    Add measurement
+                                </button>
+                            </div>
+                        }
                     </div>
                 }
                 <div class="space-y-1">
@@ -262,14 +270,16 @@
                 }
             </fieldset>
             <p class="text-xs text-gray-500">
-                For boxes and multipacks, select the contained package and its count; totals are calculated automatically. Flat legacy packages keep their
-                total-size fields. Packaging changes are saved separately from item and transfer changes.
+                For boxes and multipacks, select the contained package and its count; all measurement totals are calculated automatically. Packaging changes are
+                saved separately from item and transfer changes.
             </p>
             @if (draftPerItem; as each) {
                 <p class="text-xs text-gray-500">Per item: {{ each }}</p>
             }
             @if (!valid) {
-                <p class="text-sm text-gray-600">Enter a packaging name and valid sizes, or choose a contained package with a positive integer count.</p>
+                <p class="text-sm text-gray-600">
+                    Enter a packaging name and positive measurements with compatible units, or choose a contained package and count.
+                </p>
             }
             <div class="flex gap-3">
                 <button

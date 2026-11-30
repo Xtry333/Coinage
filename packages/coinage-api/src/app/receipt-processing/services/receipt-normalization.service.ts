@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import { OllamaExtractedData, OllamaService } from './ollama.service';
+import { PackagingMeasurement } from '@app/interfaces';
+
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
 import { ItemDao } from '../../daos/item.dao';
@@ -12,6 +13,7 @@ import { Container } from '../../entities/Container.entity';
 import { Contractor } from '../../entities/Contractor.entity';
 import { Item } from '../../entities/Item.entity';
 import { ItemsWithContainers } from '../../entities/views/ItemsWithContainers.view';
+import { OllamaExtractedData, OllamaService } from './ollama.service';
 
 /** Top N fuzzy candidates to send to AI on first attempt. */
 const FIRST_PASS_CANDIDATES = 10;
@@ -33,6 +35,7 @@ const PRICE_MATCH_TOLERANCE = 0.2;
 // ─── Public interfaces ────────────────────────────────────────────────────────
 
 export interface SuggestedContainer {
+    measurements?: PackagingMeasurement[];
     id: number | null;
     packagingId?: number;
     name: string | null;
@@ -99,6 +102,8 @@ interface ParsedDimensions {
     weight?: number;
     weightUnit?: string;
     itemCount?: number;
+    coverage?: number;
+    energy?: number;
 }
 
 interface ContainerWithPrice {
@@ -404,6 +409,7 @@ export class ReceiptNormalizationService {
             weight: pair.containerWeight,
             weightUnit: pair.containerWeightUnit,
             itemCount: pair.containerItemCount,
+            measurements: pair.measurements,
             lastUnitPrice,
         };
     }
@@ -468,10 +474,10 @@ export function parseContainerDimensions(name: string): ParsedDimensions | null 
     let found = false;
 
     // Volume: "1L", "500ml", "0,5l", "1.5l", "33cl"
-    const volumeMatch = n.match(/(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l)\b/);
+    const volumeMatch = n.match(/(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l|m3|m³)(?=$|[^a-z0-9²³])/);
     if (volumeMatch) {
         result.volume = Number(volumeMatch[1] ?? 1) * parseFloat(volumeMatch[2].replace(',', '.'));
-        result.volumeUnit = volumeMatch[3];
+        result.volumeUnit = volumeMatch[3].replace('³', '3');
         found = true;
     }
 
@@ -489,6 +495,16 @@ export function parseContainerDimensions(name: string): ParsedDimensions | null 
         result.itemCount = parseInt(countMatch[1]);
         found = true;
     }
+    const coverageMatch = n.match(/(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*m(?:2|²)(?=$|[^a-z0-9])/);
+    if (coverageMatch) {
+        result.coverage = Number(coverageMatch[1] ?? 1) * Number(coverageMatch[2].replace(',', '.'));
+        found = true;
+    }
+    const energyMatch = n.match(/(\d+(?:[.,]\d+)?)\s*(kwh|wh)\b/);
+    if (energyMatch) {
+        result.energy = Number(energyMatch[1].replace(',', '.')) / (energyMatch[2] === 'wh' ? 1000 : 1);
+        found = true;
+    }
 
     return found ? result : null;
 }
@@ -498,7 +514,14 @@ export function parseContainerDimensions(name: string): ParsedDimensions | null 
  * measurement/count must match, so a multipack cannot be mistaken for one can.
  */
 export function matchesDimensions(
-    container: { volume?: number | null; volumeUnit?: string | null; weight?: number | null; weightUnit?: string | null; itemCount?: number | null },
+    container: {
+        measurements?: PackagingMeasurement[];
+        volume?: number | null;
+        volumeUnit?: string | null;
+        weight?: number | null;
+        weightUnit?: string | null;
+        itemCount?: number | null;
+    },
     parsed: ParsedDimensions,
 ): boolean {
     const matchesSize = (
@@ -518,11 +541,19 @@ export function matchesDimensions(
     };
     const checks: boolean[] = [];
     if (parsed.volume !== undefined)
-        checks.push(matchesSize(container.volume, container.volumeUnit, parsed.volume, parsed.volumeUnit, { ml: 1, cl: 10, dl: 100, l: 1000 }));
+        checks.push(matchesSize(container.volume, container.volumeUnit, parsed.volume, parsed.volumeUnit, { ml: 1, cl: 10, dl: 100, l: 1000, m3: 1000000 }));
     if (parsed.weight !== undefined)
         checks.push(matchesSize(container.weight, container.weightUnit, parsed.weight, parsed.weightUnit, { mg: 0.001, g: 1, kg: 1000 }));
     if (parsed.itemCount !== undefined)
         checks.push(Number.isSafeInteger(parsed.itemCount) && parsed.itemCount > 0 && (container.itemCount ?? 1) === parsed.itemCount);
+    if (parsed.coverage !== undefined) {
+        const coverage = container.measurements?.find((measurement) => measurement.kind === 'coverage');
+        checks.push(matchesSize(coverage?.value, coverage?.unit, parsed.coverage, 'm2', { m2: 1 }));
+    }
+    if (parsed.energy !== undefined) {
+        const energy = container.measurements?.find((measurement) => measurement.kind === 'energy');
+        checks.push(matchesSize(energy?.value, energy?.unit, parsed.energy, 'kwh', { wh: 0.001, kwh: 1 }));
+    }
     return checks.length > 0 && checks.every(Boolean);
 }
 

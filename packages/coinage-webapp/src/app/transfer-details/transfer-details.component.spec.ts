@@ -4,8 +4,11 @@ import { ActivatedRoute } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
-import { TransferDetailsComponent } from './transfer-details.component';
+import { TransferTypeEnum } from '@app/interfaces';
+
+import { MathAbsPipe } from '../pipes/math-abs.pipe';
 import { CoinageDataService } from '../services/coinage.data-service';
+import { TransferDetailsComponent } from './transfer-details.component';
 
 describe('TransferDetailsComponent', () => {
     let component: TransferDetailsComponent;
@@ -14,7 +17,7 @@ describe('TransferDetailsComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [RouterTestingModule, HttpClientTestingModule],
-            declarations: [TransferDetailsComponent],
+            declarations: [TransferDetailsComponent, MathAbsPipe],
             providers: [
                 {
                     provide: ActivatedRoute,
@@ -30,12 +33,12 @@ describe('TransferDetailsComponent', () => {
         }).compileComponents();
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.spyOn(CoinageDataService.prototype, 'getTransferDetails').mockImplementation((id: number) =>
             Promise.resolve({
                 id,
                 amount: 123.1,
-                type: 0,
+                type: TransferTypeEnum.OUTCOME,
                 date: new Date('2021-05-16'),
                 accountingDate: new Date('2021-05-16'),
                 categoryPath: [],
@@ -44,8 +47,9 @@ describe('TransferDetailsComponent', () => {
                 description: '',
                 categoryId: 1,
                 contractorId: 1,
-                account: {},
-                targetAccount: {},
+                originAccount: { name: 'Origin' },
+                targetAccount: { name: 'Target' },
+                tags: [],
                 createdDate: new Date('2021-05-16'),
                 editedDate: new Date('2021-05-16'),
                 items: [],
@@ -57,8 +61,11 @@ describe('TransferDetailsComponent', () => {
                 isEthereal: false,
             } as any),
         );
+        jest.spyOn(CoinageDataService.prototype, 'getContainerList').mockReturnValue(of([]));
         fixture = TestBed.createComponent(TransferDetailsComponent);
         component = fixture.componentInstance;
+        fixture.detectChanges();
+        await fixture.whenStable();
         fixture.detectChanges();
     });
 
@@ -67,4 +74,15 @@ describe('TransferDetailsComponent', () => {
     });
 
     it('should show page', () => {});
+
+    it('shows created and edited dates below the transfer tables', () => {
+        const metadata: HTMLParagraphElement | null = fixture.nativeElement.querySelector('p.mt-4');
+
+        expect(metadata?.textContent).toContain('Created:');
+        expect(metadata?.textContent).toContain('Last edited:');
+        expect(Array.from(metadata?.querySelectorAll('time') ?? []).map((time) => time.getAttribute('datetime'))).toEqual([
+            new Date('2021-05-16').toJSON(),
+            new Date('2021-05-16').toJSON(),
+        ]);
+    });
 });

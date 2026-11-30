@@ -4,11 +4,16 @@ import { lastValueFrom } from 'rxjs';
 import {
     calculatePackagingContents,
     ContainerDTO,
+    getPackagingMeasurements,
     ItemPackagingDTO,
     ItemPackagingInput,
+    measurementUnitLabel,
+    PACKAGING_MEASUREMENTS,
     PackagingContents,
     packagingLabel,
+    PackagingMeasurementKind,
     packagingPerItemLabel,
+    validatePackagingMeasurements,
 } from '@app/interfaces';
 
 import { CoinageDataService } from '../../services/coinage.data-service';
@@ -40,6 +45,8 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     public correctionAcknowledged = false;
     public showContainerManager = false;
     public editingContainerId: number | null = null;
+    public measurementToAdd: PackagingMeasurementKind | '' = '';
+    public readonly unitLabel = measurementUnitLabel;
     public readonly formId = `packaging-form-${nextFormId++}`;
     public readonly label = packagingLabel;
     public readonly perItemLabel = packagingPerItemLabel;
@@ -57,6 +64,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.replacedId = undefined;
         this.correctExistingPackaging = false;
         this.correctionAcknowledged = false;
+        this.measurementToAdd = '';
         this.showContainerManager = false;
         this.editingContainerId = null;
         this.variants = [];
@@ -92,16 +100,18 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.replacedId = replace ? variant?.id : undefined;
         this.correctExistingPackaging = replace && variant?.isArchived === true;
         this.correctionAcknowledged = false;
+        this.measurementToAdd = '';
         this.draft = {
             name: variant?.name || variant?.containerName || '',
             containedPackagingId: variant?.containedPackagingId ?? null,
             containedCount: variant?.containedCount ?? null,
             containerId: variant?.containerId ?? null,
-            weight: variant?.containedPackagingId ? null : (variant?.weight ?? null),
-            weightUnit: variant?.containedPackagingId ? null : (variant?.weightUnit ?? null),
-            volume: variant?.containedPackagingId ? null : (variant?.volume ?? null),
-            volumeUnit: variant?.containedPackagingId ? null : (variant?.volumeUnit ?? null),
-            itemCount: variant?.containedPackagingId ? null : (variant?.itemCount ?? null),
+            measurements: variant && !variant.containedPackagingId ? getPackagingMeasurements(variant) : [],
+            weight: null,
+            weightUnit: null,
+            volume: null,
+            volumeUnit: null,
+            itemCount: null,
             barcode: replace ? (variant?.barcode ?? null) : null,
             isPreferred: replace ? (variant?.isPreferred ?? false) : false,
         };
@@ -134,12 +144,35 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         Object.assign(this.draft, {
             containedPackagingId: id ?? null,
             containedCount: id == null ? null : 1,
+            measurements: [],
             weight: null,
             weightUnit: null,
             volume: null,
             volumeUnit: null,
             itemCount: null,
         });
+    }
+
+    public get availableMeasurements() {
+        return PACKAGING_MEASUREMENTS.filter((definition) => !this.draft?.measurements?.some((measurement) => measurement.kind === definition.kind));
+    }
+
+    public addMeasurement(): void {
+        if (!this.draft || this.draft.containedPackagingId != null) return;
+        const definition = this.availableMeasurements.find((entry) => entry.kind === this.measurementToAdd);
+        if (!definition) return;
+        this.draft.measurements = [...(this.draft.measurements ?? []), { kind: definition.kind, value: 0, unit: definition.units[0] }];
+        this.measurementToAdd = '';
+    }
+
+    public removeMeasurement(kind: PackagingMeasurementKind): void {
+        if (this.draft) this.draft.measurements = this.draft.measurements?.filter((measurement) => measurement.kind !== kind) ?? [];
+    }
+
+    public measurementDefinition(kind: PackagingMeasurementKind) {
+        const definition = PACKAGING_MEASUREMENTS.find((entry) => entry.kind === kind);
+        if (!definition) throw new Error('Unsupported measurement kind.');
+        return definition;
     }
 
     public get calculatedContents(): PackagingContents | undefined {
@@ -185,22 +218,20 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         const p = this.draft;
         if (!p) return false;
         if (!p.name?.trim() || p.name.trim().length > 64 || (p.barcode?.length ?? 0) > 64) return false;
+        try {
+            validatePackagingMeasurements(p.measurements ?? []);
+        } catch {
+            return false;
+        }
         if (p.containedPackagingId != null) {
             return (
                 this.containedOptions.some((child) => child.id === p.containedPackagingId) &&
                 this.calculatedContents != null &&
-                [p.weight, p.weightUnit, p.volume, p.volumeUnit, p.itemCount].every((value) => value == null)
+                (p.measurements?.length ?? 0) === 0
             );
         }
         if (p.containedCount != null) return false;
-        const validSize = (value: number | null, unit: string | null, units: string[]) =>
-            (value == null && unit == null) || (typeof value === 'number' && Number.isFinite(value) && value > 0 && unit != null && units.includes(unit));
-        return (
-            validSize(p.weight, p.weightUnit, ['g', 'kg']) &&
-            validSize(p.volume, p.volumeUnit, ['ml', 'cl', 'l']) &&
-            (p.itemCount == null || (Number.isSafeInteger(p.itemCount) && p.itemCount > 0 && p.itemCount <= 2147483647)) &&
-            (p.barcode?.length ?? 0) <= 64
-        );
+        return true;
     }
 
     public async addContainer(name: string): Promise<ContainerDTO> {

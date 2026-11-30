@@ -1,19 +1,37 @@
 # Product packaging variants
 
-`item_packaging` owns each package's name, optional barcode, and preferred/archive status. A package is either a leaf with stored net contents, or an outer package containing a specific version of another package of the same product. The existing `Container` entity and optional FK are retained for legacy compatibility; they do not supply new packaging names.
+`product_packaging` owns each package's name, optional barcode, and preferred/archive status. A package is either a leaf with zero or more typed rows in `packaging_measurement`, or an outer package containing a specific version of another package of the same product. The old `item_packaging` table is retained as a deprecated migration snapshot and is no longer read or written by the application. The existing `Container` entity and optional FK are retained for legacy compatibility; they do not supply new packaging names.
 
 ## Usage
 
 - Open an item's **Edit** page and use **Packaging variants** to add, duplicate, replace, correct, prefer, or archive a size.
+- Use **Add measurement** to select only relevant fields. A named package with no measurements is valid; mass, volume and pieces are not mandatory.
 - New purchases can default to the preferred variant. Selecting no packaging records a loose/unspecified item.
 - Transfer and receipt editors offer only that product's variants, with **Add another size** available inline.
 - Packaging changes are saved separately from the surrounding item/transfer form. Cancelling that form does not undo packaging changes.
-- Leaf measurements are **net contents of that package**, not physical container weight. Outer packages have no manually stored totals: weight, volume, and individual-item count are derived recursively from the contained package.
+- Leaf measurements are **net contents of one package**, not physical container weight or dimensions. Outer packages have no manually stored totals: all declared measurements are derived recursively from the contained package.
 - Replacing a size creates a new variant and archives the old one. Historical purchases keep the original measurements. Archived variants remain visible on purchases already using them.
 - Purchase lines are identified by their line ID. Repeated lines for the same product, package, and price retain their own quantities and discounts.
 - Receipt matching compares total net contents in compatible units (`24 × 250 ml` matches a 6 l box of 24). Explicit sizes/counts take priority over price guesses; mismatched sizes require a selection.
 - Price comparisons use the selected package's contents. Loose purchases and packages without measurements do not inherit deprecated item-level sizes.
 - Stored leaf counts and contained-package counts must be integers from 1 to 2147483647. Derived total item counts may be larger, up to JavaScript's safe integer limit.
+
+### Optional measurement kinds
+
+| Kind       | Units                 | Example                        |
+| ---------- | --------------------- | ------------------------------ |
+| `mass`     | `g`, `kg`             | Cat litter: 6 kg               |
+| `volume`   | `ml`, `cl`, `l`, `m3` | The same litter bag: 10 l      |
+| `count`    | `pcs`                 | Tile box: 8 pieces             |
+| `coverage` | `m2`                  | The same tile box: 1.44 m²     |
+| `length`   | `mm`, `cm`, `m`       | Cable roll: 50 m               |
+| `energy`   | `wh`, `kwh`           | Declared energy per fixed unit |
+
+There can be at most one measurement of each kind per package. Values must be finite and positive, with integer pieces. Unit aliases `m²`, `m³`, `kWh`, `ks`, and `szt` are normalized on input. Empty measurements mean unknown/not applicable, never zero.
+
+These are fixed package measurements, **not actual consumption on a bill or a purchase's quantity/pricing unit**. Purchase-level units and variable-weight measurements remain separate future work; do not create a new package for every electricity bill or weighing.
+
+Ten boxes of tiles derive 14.4 m² and 80 pieces. Ten packages without an explicit pieces measurement do not acquire one: the deprecated `itemCount` response projection retains the old structural count for compatibility, but new measurement labels and per-piece rates use only declared pieces. Size-less named variants such as `Luzem` remain valid; this change does not introduce a separate packaging-form classification.
 
 ### Box of 24 cans
 
@@ -55,7 +73,15 @@ Back up the database, then run `yarn migration:run` before starting the updated 
 
 `1795176001000-AddPackagingComposition.ts` adds independent packaging names, contained-package/count fields, same-product referential integrity, cycle/depth guards, and the recursive `item_packaging_contents` view. Existing container names are copied into package names once, with an ID-based fallback for unnamed packages. All existing measurements and flat multipack counts are preserved: the migration does not guess which historical packages contain other packages.
 
+`1795900000000-AddOptionalPackagingMeasurements.ts` creates `product_packaging` and `packaging_measurement` and copies **all** existing package versions, including archived ones. IDs, names, barcodes, preference, container references, and containment links are preserved. Stored leaf weight, volume, and count become typed measurement rows; missing values stay missing. Unit casing is normalized in the new rows without changing the legacy snapshot.
+
+Historical purchase `packaging_id` values remain unchanged; their same-product FK now targets `product_packaging`. Purchase quantities, prices, and discounts are not modified. The new `product_packaging_contents` view derives all measurements, while `items_with_containers` exposes active variants with compatibility projections. The old table and its old contents view remain available for inspection but do not reflect subsequent edits. The new sequence is advanced beyond the copied IDs.
+
+Back up the database and stop older API instances before migrating, then deploy the updated API and webapp together. The migration is transactional and deliberately fails rather than silently discarding malformed old measurements. Run `yarn migration:run` in development; production runs pending migrations on startup. A downgrade requires restoring a backup, since the old table cannot represent new coverage, length, or energy measurements.
+
 Older clients sending only `containerId` remain supported: the API resolves or creates an exact product-specific snapshot. Price-per-liter/kilogram calculations and receipt matching use variant measurements, not mutable shared-container sizes.
+
+The packaging API accepts `measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }]` and returns the same shape with normalized units. An explicitly supplied array (including `[]`) is authoritative over deprecated `weight`, `volume`, and `itemCount` fields. Old inputs without `measurements` are converted on save; compatibility size fields remain in responses.
 
 This migration is intentionally forward-only: the old shared-container model cannot represent the new product catalog losslessly. Rollback requires restoring a backup.
 
@@ -66,7 +92,7 @@ Run the API and webapp test/typecheck targets through Nx. The PostgreSQL integra
 ```powershell
 $env:COINAGE_PACKAGING_DB_TEST = '1'
 $env:NODE_OPTIONS = '--require dotenv/config'
-yarn nx test coinage-api --runInBand --testPathPatterns="item-packaging.integration|NormalizeMeasurementUnits" --skipNxCache
+yarn nx test coinage-api --runInBand --testPathPatterns="item-packaging.integration|optional-packaging-measurements.integration|NormalizeMeasurementUnits" --skipNxCache
 ```
 
 The integration suite uses a disposable schema inside a transaction and always rolls it back; application tables are not modified.

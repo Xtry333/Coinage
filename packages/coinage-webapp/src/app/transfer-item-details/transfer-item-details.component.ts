@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import * as Rx from 'rxjs';
 
 import { Unit } from '@app/common-units';
-import { AdvancedItemContainer, ItemDetailsDTO } from '@app/interfaces';
+import { AdvancedItemContainer, formatPackagingMeasurement, ItemDetailsDTO } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
@@ -22,6 +22,7 @@ export class TransferItemDetailsComponent implements OnInit, OnDestroy {
 
     public item!: ItemDetailsDTO;
     public CoinageRoutes = CoinageRoutes;
+    public readonly measurementLabel = formatPackagingMeasurement;
 
     public routeSubscription!: Rx.Subscription;
 

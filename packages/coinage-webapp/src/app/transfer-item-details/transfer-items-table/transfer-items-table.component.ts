@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { faReceipt, IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
 import { toKg, toLiters, Unit } from '@app/common-units';
-import { ItemDetailsDTO, TransferWithItemDetailsDTO } from '@app/interfaces';
+import { formatPackagingMeasurement, ItemDetailsDTO, measurementUnitLabel, packagingStandardRates, TransferWithItemDetailsDTO } from '@app/interfaces';
 
 import { CoinageRoutes } from '../../app-routing/app-routes';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
@@ -63,6 +63,12 @@ export class TransferItemsTableComponent {
     }
 
     public formatContainer(details: TransferWithItemDetailsDTO): string {
+        if (details.packagingMeasurements !== undefined) {
+            return (
+                [details.containerName, ...details.packagingMeasurements.map(formatPackagingMeasurement)].filter(Boolean).join(' · ') ||
+                TransferItemsTableComponent.EMPTY_DESCRIPTION
+            );
+        }
         const name = details.containerName ?? null;
         const weight = details.containerWeight ?? null;
         const weightUnit = details.containerWeightUnit ?? null;
@@ -100,6 +106,13 @@ export class TransferItemsTableComponent {
     }
 
     public getStandardPrice(details: TransferWithItemDetailsDTO): string {
+        if (details.packagingMeasurements !== undefined) {
+            return (
+                packagingStandardRates(details.unitPrice, details.packagingMeasurements)
+                    .map((rate) => `${rate.value.toFixed(3)} zł/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`)
+                    .join(' · ') || '—'
+            );
+        }
         // Compute standardized prices per L and per KG where possible using shared Unit enum.
         let volumeSize = details.containerVolume ?? null;
         let volumeUnit: Unit | null = details.containerVolumeUnit ?? null;

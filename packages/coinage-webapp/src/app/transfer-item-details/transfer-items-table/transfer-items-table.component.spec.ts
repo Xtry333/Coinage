@@ -38,4 +38,20 @@ describe('TransferTableComponent', () => {
         ).toBe('8.000 zł/L');
         expect(component.getStandardPrice({ unitPrice: 12 } as TransferWithItemDetailsDTO)).toBe('24.000 zł/L');
     });
+
+    it('shows coverage and energy package rates instead of assuming every package is measured in kg/l', () => {
+        const line = {
+            unitPrice: 72,
+            containerName: 'Tile box',
+            packagingMeasurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }],
+        } as TransferWithItemDetailsDTO;
+        expect(component.formatContainer(line)).toBe('Tile box · 1.44 m²');
+        expect(component.getStandardPrice(line)).toBe('50.000 zł/m²');
+        expect(
+            component.getStandardPrice({
+                unitPrice: 12,
+                packagingMeasurements: [{ kind: 'energy', value: 2, unit: 'kwh' }],
+            } as TransferWithItemDetailsDTO),
+        ).toBe('6.000 zł/kWh');
+    });
 });

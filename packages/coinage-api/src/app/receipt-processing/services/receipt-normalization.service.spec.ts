@@ -3,13 +3,13 @@ import { DataSource } from 'typeorm';
 
 import { makeCategory, makeContainer, makeContractor, makeItem, makeItemContainerPair } from '@coinage-app/test/mock-generators/receipt-normalization.mock';
 
-import { OllamaService } from './ollama.service';
-import { matchesDimensions, parseContainerDimensions, ReceiptNormalizationService } from './receipt-normalization.service';
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
 import { ItemDao } from '../../daos/item.dao';
 import { ItemsWithContainersDao } from '../../daos/itemsWithContainers.dao';
 import { TransferTypeEnum } from '../../entities/Category.entity';
+import { OllamaService } from './ollama.service';
+import { matchesDimensions, parseContainerDimensions, ReceiptNormalizationService } from './receipt-normalization.service';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -31,9 +31,22 @@ describe('parseContainerDimensions', () => {
             ['Piwo jasne 330ml', { volume: 330, volumeUnit: 'ml' }],
             ['Napój 1.5l', { volume: 1.5, volumeUnit: 'l' }],
             ['Syrop 250cl', { volume: 250, volumeUnit: 'cl' }],
+            ['Woda 2 m³', { volume: 2, volumeUnit: 'm3' }],
+            ['Woda 2 m3.', { volume: 2, volumeUnit: 'm3' }],
+            ['Mleko 1L.', { volume: 1, volumeUnit: 'l' }],
         ])('"%s" → volume %o', (input, expected) => {
             expect(parseContainerDimensions(input)).toMatchObject(expected);
         });
+    });
+
+    it.each([
+        ['Płytki 1,44 m² 8 szt', { coverage: 1.44, itemCount: 8 }],
+        ['Płytki 1.44m2', { coverage: 1.44 }],
+        ['Pakiet 10x1.44m2', { coverage: 14.399999999999999, itemCount: 10 }],
+        ['Energia 2 kWh', { energy: 2 }],
+        ['Energia 2000 Wh', { energy: 2 }],
+    ])('extracts additional measurements from "%s"', (name, expected) => {
+        expect(parseContainerDimensions(name)).toMatchObject(expected);
     });
 
     describe('weight extraction', () => {
@@ -130,6 +143,14 @@ describe('matchesDimensions', () => {
             matchesDimensions({ volume: 1, volumeUnit: 'l', weight: 500, weightUnit: 'g' }, { volume: 1, volumeUnit: 'l', weight: 1, weightUnit: 'kg' }),
         ).toBe(false);
         expect(matchesDimensions({ volume: 0.005, volumeUnit: 'l' }, { volume: 0.01, volumeUnit: 'l' })).toBe(false);
+    });
+
+    it('requires optional coverage and energy measurements to match rather than guessing by price', () => {
+        expect(matchesDimensions({ measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }] }, { coverage: 1.44 })).toBe(true);
+        expect(matchesDimensions({ measurements: [{ kind: 'coverage', value: 2, unit: 'm2' }] }, { coverage: 1.44 })).toBe(false);
+        expect(matchesDimensions({ measurements: [] }, { coverage: 1.44 })).toBe(false);
+        expect(matchesDimensions({ measurements: [{ kind: 'energy', value: 2000, unit: 'wh' }] }, { energy: 2 })).toBe(true);
+        expect(matchesDimensions({ volume: 1, volumeUnit: 'm3' }, { volume: 1000, volumeUnit: 'l' })).toBe(true);
     });
 });
 

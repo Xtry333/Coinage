@@ -3,17 +3,19 @@ import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 
 import { ItemPackagingInput } from '@app/interfaces';
 
-import { NormalizeMeasurementUnits1795175999000 } from './1795175999000-NormalizeMeasurementUnits';
-import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging';
-import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagingComposition';
 import { TransferItemDao } from '../../app/daos/transferItem.dao';
 import entities from '../../app/entities/_index';
 import { Container } from '../../app/entities/Container.entity';
+import { ItemPackaging } from '../../app/entities/ItemPackaging.entity';
 import { TransferItem } from '../../app/entities/TransferItem.entity';
 import { getPostgresConnectionOptions } from '../../app/postgres-connection-options';
 import { ItemPackagingService, toPackagingDTO } from '../../app/services/item-packaging.service';
 import { SharedContainersService } from '../../app/services/shared-containers.service';
 import { TransferItemsService } from '../../app/services/transfer-items.service';
+import { NormalizeMeasurementUnits1795175999000 } from './1795175999000-NormalizeMeasurementUnits';
+import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging';
+import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagingComposition';
+import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-AddOptionalPackagingMeasurements';
 
 // Opt in with COINAGE_PACKAGING_DB_TEST=1. All DDL and fixture data are isolated in
 // a disposable schema inside a transaction which is always rolled back.
@@ -78,6 +80,7 @@ integration('item packaging migration on PostgreSQL', () => {
         await new AddItemPackaging1795176000000().up(runner);
         originalPackagingRows = await runner.query(`SELECT * FROM item_packaging ORDER BY id`);
         await new AddPackagingComposition1795176001000().up(runner);
+        await new AddOptionalPackagingMeasurements1795900000000().up(runner);
     });
 
     afterAll(async () => {
@@ -149,7 +152,7 @@ integration('item packaging migration on PostgreSQL', () => {
     it('keeps historical contents independent of the shared container and supports several sizes per format', async () => {
         await runner.query(`UPDATE container SET volume = 900 WHERE id = 7`);
         expect(await runner.query(`SELECT DISTINCT volume FROM item_packaging WHERE container_id = 7`)).toEqual([{ volume: 330 }]);
-        await runner.query(`INSERT INTO item_packaging (item_id, container_id, volume, volume_unit) VALUES (1, 7, 500, 'ml')`);
+        await new ItemPackagingService(isolatedSource()).save(1, { name: 'Larger can', containerId: 7, volume: 500, volumeUnit: 'ml' });
         const options = await runner.query(`SELECT container_volume FROM items_with_containers WHERE item_id = 1 ORDER BY container_volume`);
         expect(options).toEqual([{ container_volume: 330 }, { container_volume: 500 }]);
         const historical = await runner.query(`
@@ -164,7 +167,7 @@ integration('item packaging migration on PostgreSQL', () => {
         await expect(runner.query(`INSERT INTO transfer_item (item_id, packaging_id) VALUES (2, $1)`, [variant.id])).rejects.toThrow();
         await runner.query(`ROLLBACK TO SAVEPOINT invalid_product`);
         await runner.query(`SAVEPOINT duplicate_preference`);
-        await expect(runner.query(`INSERT INTO item_packaging (item_id, is_preferred) VALUES (1, TRUE)`)).rejects.toThrow();
+        await expect(runner.query(`INSERT INTO product_packaging (item_id, is_preferred) VALUES (1, TRUE)`)).rejects.toThrow();
         await runner.query(`ROLLBACK TO SAVEPOINT duplicate_preference`);
     });
 
@@ -184,7 +187,7 @@ integration('item packaging migration on PostgreSQL', () => {
             barcode: '1234',
             isPreferred: true,
         });
-        const replacement = await service.save(1, { ...created, volume: 1000 }, created.id);
+        const replacement = await service.save(1, { ...created, measurements: undefined, volume: 1000 }, created.id);
         expect(replacement.id).not.toBe(created.id);
         expect(replacement.isPreferred).toBe(true);
         const variants = await service.list(1);
@@ -336,9 +339,9 @@ integration('item packaging migration on PostgreSQL', () => {
             transaction: (callback: (manager: EntityManager) => Promise<unknown>) =>
                 runner.manager.transaction((manager) =>
                     callback({
-                        getRepository: manager.getRepository.bind(manager),
-                        createQueryBuilder: () => {
-                            throw new Error('Correction failed');
+                        getRepository: (entity: unknown) => {
+                            if (entity === ItemPackaging) throw new Error('Correction failed');
+                            return manager.getRepository(entity as typeof Container);
                         },
                     } as unknown as EntityManager),
                 ),
@@ -363,9 +366,7 @@ integration('item packaging migration on PostgreSQL', () => {
         const listed = await packaging.list(1);
         expect(listed.find((p) => p.id === box.id)).toMatchObject({ volume: 6, itemCount: 24, containedPackagingName: 'Can' });
         expect(listed.find((p) => p.id === pallet.id)).toMatchObject({ volume: 60, itemCount: 240 });
-        expect(await runner.query(`SELECT weight, volume, item_count FROM item_packaging WHERE id = $1`, [box.id])).toEqual([
-            { weight: null, volume: null, item_count: null },
-        ]);
+        expect(await runner.query(`SELECT * FROM packaging_measurement WHERE packaging_id = $1`, [box.id])).toEqual([]);
         expect(
             await runner.query(`SELECT container_name, container_id, container_volume FROM items_with_containers WHERE packaging_id = $1`, [box.id]),
         ).toEqual([{ container_name: 'Box', container_id: null, container_volume: 6 }]);
@@ -438,34 +439,34 @@ integration('item packaging migration on PostgreSQL', () => {
         const packaging = new ItemPackagingService(isolatedSource());
         const a = await packaging.save(1, { ...canInput, name: 'A' });
         const b = await packaging.save(1, { ...canInput, name: 'B' });
+        await runner.query(`DELETE FROM packaging_measurement WHERE packaging_id = $1`, [a.id]);
         await runner.query(
             `
-            UPDATE item_packaging SET contained_packaging_id = $1, contained_count = 2, volume = NULL, volume_unit = NULL, item_count = NULL WHERE id = $2
+            UPDATE product_packaging SET contained_packaging_id = $1, contained_count = 2 WHERE id = $2
         `,
             [b.id, a.id],
         );
+        await runner.query(`DELETE FROM packaging_measurement WHERE packaging_id = $1`, [b.id]);
         await expectSqlRejected(
             `
-            UPDATE item_packaging SET contained_packaging_id = $1, contained_count = 2, volume = NULL, volume_unit = NULL, item_count = NULL WHERE id = $2
+            UPDATE product_packaging SET contained_packaging_id = $1, contained_count = 2 WHERE id = $2
         `,
             [a.id, b.id],
         );
-        await expectSqlRejected(`UPDATE item_packaging SET contained_packaging_id = id WHERE id = $1`, [a.id]);
-        await expectSqlRejected(`INSERT INTO item_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (2, 'Wrong product', $1, 2)`, [
+        await packaging.save(1, { ...canInput, name: 'B', correctExistingPackaging: true, acknowledgeHistoricalImpact: true }, b.id);
+        await expectSqlRejected(`UPDATE product_packaging SET contained_packaging_id = id WHERE id = $1`, [a.id]);
+        await expectSqlRejected(`INSERT INTO product_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (2, 'Wrong product', $1, 2)`, [
             b.id,
         ]);
         for (const count of [null, 0, -1]) {
-            await expectSqlRejected(`INSERT INTO item_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, 'Bad count', $1, $2)`, [
+            await expectSqlRejected(`INSERT INTO product_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, 'Bad count', $1, $2)`, [
                 b.id,
                 count,
             ]);
         }
-        await expectSqlRejected(`INSERT INTO item_packaging (item_id, name, contained_count) VALUES (1, 'Missing child', 2)`);
-        await expectSqlRejected(
-            `INSERT INTO item_packaging (item_id, name, contained_packaging_id, contained_count, volume, volume_unit) VALUES (1, 'Manual total', $1, 2, 6, 'l')`,
-            [b.id],
-        );
-        await expectSqlRejected(`DELETE FROM item_packaging WHERE id = $1`, [b.id]);
+        await expectSqlRejected(`INSERT INTO product_packaging (item_id, name, contained_count) VALUES (1, 'Missing child', 2)`);
+        await expectSqlRejected(`INSERT INTO packaging_measurement (packaging_id, kind, value, unit) VALUES ($1, 'volume', 6, 'l')`, [a.id]);
+        await expectSqlRejected(`DELETE FROM product_packaging WHERE id = $1`, [b.id]);
         await packaging.setState(1, b.id, 'archive');
         expect((await packaging.list(1)).find((p) => p.id === a.id)).toMatchObject({ volume: 0.5, containedPackagingName: 'B' });
     });
@@ -477,7 +478,7 @@ integration('item packaging migration on PostgreSQL', () => {
         for (let depth = 2; depth <= 32; depth++) {
             const [next] = await runner.query(
                 `
-                INSERT INTO item_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, $1, $2, 2) RETURNING id
+                INSERT INTO product_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, $1, $2, 2) RETURNING id
             `,
                 [`Depth ${depth}`, current.id],
             );
@@ -485,14 +486,12 @@ integration('item packaging migration on PostgreSQL', () => {
         }
         expect((await packaging.list(1)).find((p) => p.id === current.id)?.nestingDepth).toBe(32);
         await expect(packaging.save(1, { ...outerInput, containedPackagingId: current.id, containedCount: 2 })).rejects.toThrow('32 levels');
-        await expectSqlRejected(`INSERT INTO item_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, 'Too deep', $1, 2)`, [
+        await expectSqlRejected(`INSERT INTO product_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, 'Too deep', $1, 2)`, [
             current.id,
         ]);
         const anotherLeaf = await packaging.save(1, canInput);
-        await expectSqlRejected(
-            `UPDATE item_packaging SET contained_packaging_id = $1, contained_count = 2, volume = NULL, volume_unit = NULL, item_count = NULL WHERE id = $2`,
-            [anotherLeaf.id, leaf.id],
-        );
+        await runner.query(`DELETE FROM packaging_measurement WHERE packaging_id = $1`, [leaf.id]);
+        await expectSqlRejected(`UPDATE product_packaging SET contained_packaging_id = $1, contained_count = 2 WHERE id = $2`, [anotherLeaf.id, leaf.id]);
         expect((await packaging.list(1)).find((p) => p.id === current.id)?.nestingDepth).toBe(32);
     });
 

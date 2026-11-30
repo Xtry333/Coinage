@@ -2,11 +2,12 @@ import { DataSource } from 'typeorm';
 
 import { calculatePackagingContents, ItemPackagingInput, ItemPackagingSaveInput, packagingLabel } from '@app/interfaces';
 
-import { ItemPackagingService, validatePackaging } from './item-packaging.service';
 import { Container } from '../entities/Container.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
+import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
+import { ItemPackagingService, validatePackaging } from './item-packaging.service';
 
 const input: ItemPackagingInput = {
     containerId: 7,
@@ -108,8 +109,9 @@ describe('ItemPackagingService', () => {
         save: jest.Mock;
         update: jest.Mock;
     };
-    let items: { findOne: jest.Mock; exists: jest.Mock };
+    let items: { findOne: jest.Mock; exists: jest.Mock; update: jest.Mock };
     let containers: { findOneBy: jest.Mock };
+    let measurements: { delete: jest.Mock; create: jest.Mock; save: jest.Mock };
     let transaction: jest.Mock;
 
     beforeEach(() => {
@@ -136,9 +138,21 @@ describe('ItemPackagingService', () => {
                 }
             }),
         };
-        items = { findOne: jest.fn().mockResolvedValue({ id: 10 }), exists: jest.fn().mockResolvedValue(true) };
+        items = {
+            findOne: jest.fn().mockResolvedValue({ id: 10 }),
+            exists: jest.fn().mockResolvedValue(true),
+            update: jest.fn().mockResolvedValue({ affected: 1 }),
+        };
         containers = { findOneBy: jest.fn().mockResolvedValue(container) };
-        const manager = { getRepository: (entity: unknown) => (entity === Item ? items : entity === Container ? containers : repository) };
+        measurements = {
+            delete: jest.fn().mockResolvedValue({}),
+            create: jest.fn((data) => Object.assign(new PackagingMeasurementEntity(), data)),
+            save: jest.fn(async (data) => data),
+        };
+        const manager = {
+            getRepository: (entity: unknown) =>
+                entity === Item ? items : entity === Container ? containers : entity === PackagingMeasurementEntity ? measurements : repository,
+        };
         transaction = jest.fn(async (callback) => callback(manager));
         service = new ItemPackagingService({ ...manager, transaction } as unknown as DataSource);
     });
@@ -154,6 +168,62 @@ describe('ItemPackagingService', () => {
         expect(otherProduct.weight).toBe(400);
         expect(container.volume).toBe(330);
         expect(items.findOne).toHaveBeenCalledWith({ where: { id: 10 }, lock: { mode: 'pessimistic_write' }, loadEagerRelations: false });
+    });
+
+    it('stores optional coverage and pieces as typed rows, without fixed sizing columns', async () => {
+        const tiles = await service.save(10, {
+            name: 'Tile box',
+            measurements: [
+                { kind: 'coverage', value: 1.44, unit: 'm²' },
+                { kind: 'count', value: 8, unit: 'ks' },
+            ],
+        });
+        expect(tiles.measurements).toEqual([
+            { kind: 'count', value: 8, unit: 'pcs' },
+            { kind: 'coverage', value: 1.44, unit: 'm2' },
+        ]);
+        expect(tiles).toMatchObject({ weight: null, volume: null, itemCount: 8 });
+        expect(measurements.save).toHaveBeenCalledWith(
+            expect.arrayContaining([expect.objectContaining({ packagingId: tiles.id, kind: 'coverage', value: 1.44, unit: 'm2' })]),
+        );
+        expect(repository.create.mock.calls[0][0]).not.toHaveProperty('weight');
+        const pallet = await service.save(10, { name: 'Pallet', containedPackagingId: tiles.id, containedCount: 10 });
+        expect(pallet.measurements?.find((measurement) => measurement.kind === 'count')?.value).toBe(80);
+        expect(pallet.measurements?.find((measurement) => measurement.kind === 'coverage')?.value).toBeCloseTo(14.4);
+    });
+
+    it('allows named packages with no measurements and treats an explicit empty list as authoritative', async () => {
+        const saved = await service.save(10, { ...input, name: 'Luzem', containerId: null, measurements: [] });
+        expect(saved.measurements).toEqual([]);
+        expect(saved).toMatchObject({ weight: null, volume: null, itemCount: null });
+        expect(measurements.save).not.toHaveBeenCalled();
+    });
+
+    it.each(
+        [
+            null,
+            [{ kind: 'coverage', value: 1, unit: 'kg' }],
+            [{ kind: 'coverage', value: 0, unit: 'm2' }],
+            [{ kind: 'energy', value: Infinity, unit: 'kwh' }],
+            [{ kind: 'count', value: 1.5, unit: 'pcs' }],
+            [
+                { kind: 'coverage', value: 1, unit: 'm2' },
+                { kind: 'coverage', value: 2, unit: 'm2' },
+            ],
+            [{ kind: 'unknown', value: 1, unit: 'm' }],
+        ].map((value) => [value]),
+    )('rejects malformed typed measurements before entering a transaction: %p', async (value) => {
+        await expect(service.save(10, { name: 'Invalid', measurements: value } as ItemPackagingSaveInput)).rejects.toThrow();
+        expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('updates the item edit timestamp when packaging is saved or its state changes', async () => {
+        const variant = await service.save(10, input);
+        expect(items.update).toHaveBeenCalledWith({ id: 10 }, { editedDate: expect.any(Date) });
+
+        items.update.mockClear();
+        await service.setState(10, variant.id, 'archive');
+        expect(items.update).toHaveBeenCalledWith({ id: 10 }, { editedDate: expect.any(Date) });
     });
 
     it('replaces sizes without rewriting the old variant referenced by purchases', async () => {
@@ -323,11 +393,7 @@ describe('ItemPackagingService', () => {
         const can = await service.save(10, input);
         const outer = { ...input, name: 'Box', volume: null, volumeUnit: null, itemCount: null, containedPackagingId: can.id, containedCount: 24 };
         const box = await service.save(10, outer);
-        const corrected = await service.save(
-            10,
-            { ...outer, containedCount: 30, correctExistingPackaging: true, acknowledgeHistoricalImpact: true },
-            box.id,
-        );
+        const corrected = await service.save(10, { ...outer, containedCount: 30, correctExistingPackaging: true, acknowledgeHistoricalImpact: true }, box.id);
         expect(corrected).toMatchObject({ id: box.id, containedPackagingId: can.id, containedCount: 30, volume: 9900, itemCount: 30, nestingDepth: 2 });
         expect(variants).toHaveLength(2);
         expect(variants[1]).toMatchObject({ volume: null, itemCount: null, containedCount: 30 });

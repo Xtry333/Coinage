@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 
 import { Unit } from '@app/common-units';
 
+import { PackagingMeasurement } from '../lib/PackagingMeasurement';
 import { EffectiveTagDTO, TagDTO } from '../lib/TagDTO.response';
 
 export class ItemDetailsDTO {
@@ -27,6 +28,7 @@ export class ItemDetailsDTO {
 export class TransferWithItemDetailsDTO {
     public transferItemId?: number;
     public packagingId?: number | null;
+    public packagingMeasurements?: PackagingMeasurement[];
     public transferId!: number;
     public transferName!: string;
     public tags!: EffectiveTagDTO[];
@@ -56,6 +58,7 @@ export class ItemContainer {
 }
 
 export class AdvancedItemContainer {
+    public measurements?: PackagingMeasurement[];
     public id?: number;
     public name?: string | null;
     public weight?: number;

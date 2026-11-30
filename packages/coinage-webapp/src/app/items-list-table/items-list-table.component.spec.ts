@@ -5,9 +5,9 @@ import { of } from 'rxjs';
 
 import { ItemWithContainerDTO } from '@app/interfaces';
 
-import { ItemTableColumn, ItemsListTableComponent } from './items-list-table.component';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { FilterType } from '../transfers-table/table-filter/table-filter.component';
+import { ItemTableColumn, ItemsListTableComponent } from './items-list-table.component';
 
 describe('ItemsListTableComponent tag filtering', () => {
     const holiday = { id: 1, name: 'Holiday', color: null };
@@ -84,6 +84,22 @@ describe('ItemsListTableComponent tag filtering', () => {
     it('does not label explicitly loose purchases with a deprecated item size', () => {
         expect(component.formatContainer({ ...items[0], packagingId: null, containerSize: 500, containerSizeUnit: 'ml' })).toBe('No container');
     });
+
+    it('shows optional coverage and piece measurements with corresponding package rates', () => {
+        const tiles: ItemWithContainerDTO = {
+            ...items[0],
+            packagingId: 7,
+            containerName: 'Tile box',
+            lastUnitPrice: 72,
+            packagingMeasurements: [
+                { kind: 'coverage', value: 1.44, unit: 'm2' },
+                { kind: 'count', value: 8, unit: 'pcs' },
+            ],
+        };
+        expect(component.formatContainer(tiles)).toBe('Tile box · 1.44 m² · 8 pcs');
+        expect(component.calculateStandardPrices(tiles)).toBe('50,00 zł/m² · 9,00 zł/pcs');
+        expect(component.calculateStandardPrices({ ...tiles, lastUnitPrice: 0 })).toBe('0,00 zł/m² · 0,00 zł/pcs');
+    });
 });
 
 describe('ItemsListTableComponent edit links', () => {
@@ -112,6 +128,17 @@ describe('ItemsListTableComponent edit links', () => {
 });
 
 describe('ItemsListTableComponent packaging filtering', () => {
+    it('keeps used, unused and distinct packaging rows uniquely identified', () => {
+        const component = new ItemsListTableComponent({} as CoinageDataService);
+        const items: ItemWithContainerDTO[] = [
+            { id: 1, name: 'Used', categoryId: 5, tags: [], transferItemId: 2, packagingId: 10 },
+            { id: 2, name: 'Unused', categoryId: 5, tags: [] },
+            { id: 1, name: 'Used', categoryId: 5, tags: [], packagingId: 11 },
+            { id: 1, name: 'Legacy', categoryId: 5, tags: [], containerId: 10 },
+        ];
+        expect(new Set(items.map((item, index) => component.itemIdTracker(index, item))).size).toBe(items.length);
+    });
+
     it('distinguishes named variants independently of legacy container references', () => {
         const items: ItemWithContainerDTO[] = [
             { id: 10, name: 'Red Bull', categoryId: 5, tags: [], packagingId: 21, containerId: 7, containerName: 'Can' },
@@ -129,5 +156,116 @@ describe('ItemsListTableComponent packaging filtering', () => {
         component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Container, selectedIds: [23] });
         expect(component.filteredItems).toEqual([items[2]]);
         component.ngOnDestroy();
+    });
+});
+
+describe('ItemsListTableComponent archived items', () => {
+    const items: ItemWithContainerDTO[] = [
+        { id: 1, name: 'Active', categoryId: 5, tags: [], isArchived: false },
+        { id: 2, name: 'Archived', categoryId: 5, tags: [], isArchived: true, packagingId: 10, transferItemId: 20 },
+        { id: 2, name: 'Archived', categoryId: 5, tags: [], isArchived: true, packagingId: 11, transferItemId: 21 },
+        { id: 3, name: 'Legacy response', categoryId: 6, tags: [] },
+    ];
+    let component: ItemsListTableComponent;
+
+    beforeEach(() => {
+        component = new ItemsListTableComponent({
+            getItemsWithContainers: () => of(items),
+            getCategoryList: () => of([]),
+            getTags: () => of([]),
+        } as unknown as CoinageDataService);
+        component.ngOnInit();
+    });
+
+    afterEach(() => component.ngOnDestroy());
+
+    it('hides every packaging row of an archived item by default without dropping the source data', () => {
+        expect(component.showArchived).toBe(false);
+        expect(component.filteredItems.map((item) => item.id)).toEqual([1, 3]);
+        expect(component.items).toEqual(items);
+        expect(component.isAnyFilterApplied).toBe(false);
+    });
+
+    it('includes archived items when enabled and hides them again when disabled', () => {
+        component.onShowArchivedChanged(true);
+        expect(component.filteredItems).toEqual(items);
+        expect(component.isAnyFilterApplied).toBe(true);
+        component.onShowArchivedChanged(false);
+        expect(component.filteredItems.map((item) => item.id)).toEqual([1, 3]);
+        expect(component.isAnyFilterApplied).toBe(false);
+    });
+
+    it('preserves other filters and resets pagination when toggling archive visibility', () => {
+        component.onPerformFilter({ filterType: FilterType.MultiCheckbox, name: ItemTableColumn.Category, selectedIds: [5] });
+        component.currentPage = 3;
+        component.onShowArchivedChanged(true);
+        expect(component.currentPage).toBe(1);
+        expect(component.filteredItems.map((item) => item.id)).toEqual([1, 2, 2]);
+        expect(component.filter.categoryIds).toEqual([5]);
+        component.onShowArchivedChanged(false);
+        expect(component.filteredItems.map((item) => item.id)).toEqual([1]);
+    });
+
+    it('recalculates the page count when archived rows are hidden', () => {
+        component.items = [items[0], ...Array.from({ length: 100 }, (_, index) => ({ ...items[1], packagingId: index + 100 }))];
+        component.onShowArchivedChanged(true);
+        expect(component.lastPageNumber).toBe(3);
+        component.onPageChanged(3);
+        component.onShowArchivedChanged(false);
+        expect(component.currentPage).toBe(1);
+        expect(component.lastPageNumber).toBe(1);
+        expect(component.itemsForTable).toEqual([items[0]]);
+    });
+
+    it('provides an unchecked Show archived checkbox that updates the rendered rows', async () => {
+        await TestBed.configureTestingModule({
+            imports: [RouterTestingModule],
+            declarations: [ItemsListTableComponent],
+            providers: [
+                {
+                    provide: CoinageDataService,
+                    useValue: {
+                        getItemsWithContainers: () => of(items),
+                        getCategoryList: () => of([]),
+                        getTags: () => of([]),
+                    },
+                },
+            ],
+            schemas: [NO_ERRORS_SCHEMA],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ItemsListTableComponent);
+        fixture.detectChanges();
+        const toggle: HTMLInputElement = fixture.nativeElement.querySelector('input[name="showArchived"]');
+        expect(toggle.checked).toBe(false);
+        expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(2);
+        toggle.click();
+        fixture.detectChanges();
+        expect(fixture.componentInstance.showArchived).toBe(true);
+        expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(4);
+        expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('Archived');
+        toggle.click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(2);
+    });
+
+    it('explains how to reveal archived items when there are no active ones', async () => {
+        await TestBed.configureTestingModule({
+            declarations: [ItemsListTableComponent],
+            providers: [
+                {
+                    provide: CoinageDataService,
+                    useValue: {
+                        getItemsWithContainers: () => of([items[1]]),
+                        getCategoryList: () => of([]),
+                        getTags: () => of([]),
+                    },
+                },
+            ],
+            schemas: [NO_ERRORS_SCHEMA],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ItemsListTableComponent);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('No active items. Enable Show archived');
+        expect(fixture.nativeElement.textContent).not.toContain('No items have been registered yet.');
     });
 });

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/
 import { faBoxes, faEdit, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { Subject, takeUntil } from 'rxjs';
 
-import { CategoryDTO, ItemWithContainerDTO } from '@app/interfaces';
+import { CategoryDTO, formatPackagingMeasurement, ItemWithContainerDTO, measurementUnitLabel, packagingStandardRates } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { CoinageDataService } from '../services/coinage.data-service';
@@ -56,6 +56,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     private itemsPerPage = 50;
 
     public showFilters = true;
+    public showArchived = false;
     public isAnyFilterApplied = false;
 
     public filter: ItemTableFilterFields = {};
@@ -178,8 +179,15 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         this.currentPage = 1;
     }
 
+    public onShowArchivedChanged(showArchived: boolean): void {
+        this.showArchived = showArchived;
+        this.applyFilters();
+        this.updatePagination();
+        this.currentPage = 1;
+    }
+
     private applyFilters(): void {
-        let filtered = [...this.items];
+        let filtered = this.items.filter((item) => this.showArchived || !item.isArchived);
 
         // Item name filter (searches both brand and name)
         if (this.filter.itemName?.trim()) {
@@ -249,6 +257,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
 
     private updateFilterStatus(): void {
         this.isAnyFilterApplied =
+            this.showArchived ||
             !!this.filter.itemName?.trim() ||
             !!this.filter.categoryIds?.length ||
             !!this.filter.tagIds?.length ||
@@ -287,11 +296,15 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         return this.itemsForTable.length > 0;
     }
 
-    public itemIdTracker(index: number, item: ItemWithContainerDTO): number {
-        return item.transferItemId || item.id; // Use transferItemId for uniqueness since items can have multiple containers
+    public itemIdTracker(index: number, item: ItemWithContainerDTO): string {
+        // Catalog IDs and transfer-line IDs are different namespaces.
+        return `${item.id}:${item.packagingId != null ? `p-${item.packagingId}` : item.containerId != null ? `c-${item.containerId}` : 'unspecified'}`;
     }
 
     public formatContainer(item: ItemWithContainerDTO): string {
+        if (item.packagingMeasurements !== undefined && (item.containerName || item.packagingId)) {
+            return [item.containerName || 'Package', ...item.packagingMeasurements.map(formatPackagingMeasurement)].join(' · ');
+        }
         if (item.containerName || item.packagingId) {
             let result = item.containerName || 'Package';
 
@@ -321,6 +334,21 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
 
     public getCategoryName(item: ItemWithContainerDTO): string {
         return item.categoryName || this.EMPTY_CATEGORY;
+    }
+
+    public calculateStandardPrices(item: ItemWithContainerDTO): string {
+        if (item.lastUnitPrice == null) return '—';
+        if (item.packagingMeasurements !== undefined) {
+            return (
+                packagingStandardRates(item.lastUnitPrice, item.packagingMeasurements)
+                    .map(
+                        (rate) =>
+                            `${this.formatCurrency(rate.value, item.lastUnitPriceCurrency || 'PLN')}/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`,
+                    )
+                    .join(' · ') || '—'
+            );
+        }
+        return [this.calculateStandardPricePerLiter(item), this.calculateStandardPricePerKg(item)].filter((price) => price !== '—').join(' · ') || '—';
     }
 
     public calculateStandardPricePerLiter(item: ItemWithContainerDTO): string {

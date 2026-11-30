@@ -4,11 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { of } from 'rxjs';
 
-import { ItemPackagingDTO } from '@app/interfaces';
+import { ItemPackagingDTO, PackagingMeasurement, PackagingMeasurementKind } from '@app/interfaces';
 
-import { ItemPackagingComponent } from './item-packaging.component';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
+import { ItemPackagingComponent } from './item-packaging.component';
 
 const variant: ItemPackagingDTO = {
     id: 3,
@@ -36,6 +36,17 @@ describe('ItemPackagingComponent', () => {
         createContainerFormat: jest.Mock;
     };
     let notifications: { push: jest.Mock; error: jest.Mock };
+
+    function currentDraft() {
+        if (!component.draft) throw new Error('Missing draft');
+        return component.draft;
+    }
+
+    function measurement(kind: PackagingMeasurementKind) {
+        const result = currentDraft().measurements?.find((entry) => entry.kind === kind);
+        if (!result) throw new Error(`Missing ${kind} measurement`);
+        return result;
+    }
 
     beforeEach(async () => {
         data = {
@@ -76,10 +87,17 @@ describe('ItemPackagingComponent', () => {
         component.start(variant, true);
         const draft = component.draft;
         if (!draft) throw new Error('Missing draft');
-        draft.volume = 500;
+        measurement('volume').value = 500;
         const emitted = jest.spyOn(component.saved, 'emit');
         await component.save();
-        expect(data.saveItemPackaging).toHaveBeenCalledWith(10, expect.objectContaining({ containerId: 7, volume: 500 }), 3);
+        expect(data.saveItemPackaging).toHaveBeenCalledWith(
+            10,
+            expect.objectContaining({
+                containerId: 7,
+                measurements: expect.arrayContaining([{ kind: 'volume', value: 500, unit: 'ml' }]),
+            }),
+            3,
+        );
         expect(variant.volume).toBe(330);
         expect(component.draft).toBeUndefined();
         expect(emitted).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }));
@@ -100,13 +118,21 @@ describe('ItemPackagingComponent', () => {
         await component.save();
         expect(data.saveItemPackaging).not.toHaveBeenCalled();
         component.correctionAcknowledged = true;
-        if (component.draft) Object.assign(component.draft, { name: 'Corrected can', volume: 350 });
+        if (component.draft) {
+            component.draft.name = 'Corrected can';
+            measurement('volume').value = 350;
+        }
         fixture.detectChanges();
         expect(save?.disabled).toBe(false);
         await component.save();
         expect(data.saveItemPackaging).toHaveBeenCalledWith(
             10,
-            expect.objectContaining({ name: 'Corrected can', volume: 350, correctExistingPackaging: true, acknowledgeHistoricalImpact: true }),
+            expect.objectContaining({
+                name: 'Corrected can',
+                measurements: expect.arrayContaining([{ kind: 'volume', value: 350, unit: 'ml' }]),
+                correctExistingPackaging: true,
+                acknowledgeHistoricalImpact: true,
+            }),
             3,
         );
         expect(notifications.push).toHaveBeenCalledWith(
@@ -158,18 +184,25 @@ describe('ItemPackagingComponent', () => {
 
     it('duplicates without replacing the original or copying its preferred flag/barcode', async () => {
         component.start({ ...variant, barcode: '1234' });
-        expect(component.draft).toMatchObject({ volume: 330, isPreferred: false, barcode: null });
+        expect(component.draft).toMatchObject({
+            measurements: [
+                { kind: 'volume', value: 330, unit: 'ml' },
+                { kind: 'count', value: 1, unit: 'pcs' },
+            ],
+            isPreferred: false,
+            barcode: null,
+        });
         await component.save();
         expect(data.saveItemPackaging.mock.calls[0][2]).toBeUndefined();
     });
 
-    it('renders an independent editor with clearly labelled total net sizes', async () => {
+    it('renders only the selected measurements in an independent editor', async () => {
         component.start(variant, true);
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(fixture.nativeElement.textContent).toContain('Total net volume');
-        expect(fixture.nativeElement.textContent).toContain('Total net weight');
-        expect(fixture.nativeElement.querySelector('input[name="volume"]').value).toBe('330');
+        expect(fixture.nativeElement.textContent).toContain('Measurements (optional)');
+        expect(fixture.nativeElement.querySelector('input[name="measurement-volume"]').value).toBe('330');
+        expect(fixture.nativeElement.querySelector('input[name="measurement-mass"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('form')).toBeNull();
         const saveButton = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
             (button) => button.textContent?.trim() === 'Save packaging',
@@ -178,16 +211,19 @@ describe('ItemPackagingComponent', () => {
         expect(saveButton?.disabled).toBe(false);
     });
 
-    it.each([{ volume: 0 }, { volume: 330, volumeUnit: null }, { weight: 100, weightUnit: 'ml' }, { itemCount: 0.5 }, { itemCount: 2147483648 }])(
-        'does not submit invalid packaging: %p',
-        async (patch) => {
-            component.start(variant);
-            Object.assign(component.draft ?? {}, patch);
-            expect(component.valid).toBe(false);
-            await component.save();
-            expect(data.saveItemPackaging).not.toHaveBeenCalled();
-        },
-    );
+    it.each([
+        { kind: 'volume', value: 0, unit: 'ml' },
+        { kind: 'volume', value: 330, unit: '' },
+        { kind: 'mass', value: 100, unit: 'ml' },
+        { kind: 'count', value: 0.5, unit: 'pcs' },
+        { kind: 'count', value: 2147483648, unit: 'pcs' },
+    ])('does not submit invalid packaging: %p', async (patch) => {
+        component.start(variant);
+        if (component.draft) component.draft.measurements = [patch as PackagingMeasurement];
+        expect(component.valid).toBe(false);
+        await component.save();
+        expect(data.saveItemPackaging).not.toHaveBeenCalled();
+    });
 
     it('retains the draft on save failure for retry', async () => {
         component.start(variant, true);
@@ -219,7 +255,7 @@ describe('ItemPackagingComponent', () => {
         await fixture.whenStable();
         const save = jest.spyOn(component, 'save').mockResolvedValue();
         const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-        fixture.nativeElement.querySelector('input[name="volume"]').dispatchEvent(event);
+        fixture.nativeElement.querySelector('input[name="measurement-volume"]').dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
         expect(save).toHaveBeenCalledTimes(1);
     });
@@ -313,5 +349,50 @@ describe('ItemPackagingComponent', () => {
         if (component.draft) component.draft.name = 'Can';
         expect(component.valid).toBe(true);
         expect(component.draft?.containerId).toBeNull();
+    });
+
+    it('adds and removes optional coverage and pieces without displaying mandatory grocery fields', async () => {
+        component.start();
+        currentDraft().name = 'Tile box';
+        component.measurementToAdd = 'coverage';
+        component.addMeasurement();
+        expect(component.valid).toBe(false);
+        measurement('coverage').value = 1.44;
+        component.measurementToAdd = 'count';
+        component.addMeasurement();
+        measurement('count').value = 8;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.valid).toBe(true);
+        expect(component.draftSummary).toContain('1.44 m²');
+        expect(component.draftPerItem).toBe('0.18 m²');
+        expect(component.availableMeasurements.map((definition) => definition.kind)).not.toContain('coverage');
+        expect(fixture.nativeElement.querySelector('input[name="measurement-mass"]')).toBeNull();
+        component.removeMeasurement('coverage');
+        component.removeMeasurement('count');
+        fixture.detectChanges();
+        expect(component.valid).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('No fixed measurements.');
+        await component.save();
+        expect(data.saveItemPackaging).toHaveBeenCalledWith(10, expect.objectContaining({ measurements: [] }), undefined);
+    });
+
+    it('deep-copies typed measurements when duplicating or editing a package', () => {
+        const typed: ItemPackagingDTO = { ...variant, measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }] };
+        component.start(typed, true);
+        measurement('coverage').value = 2;
+        expect(typed.measurements?.[0].value).toBe(1.44);
+    });
+
+    it('derives coverage on outer packages and clears leaf measurements when choosing containment', () => {
+        const tiles: ItemPackagingDTO = { ...variant, measurements: [{ kind: 'coverage', value: 1.44, unit: 'm2' }] };
+        component.variants = [tiles];
+        component.start(tiles);
+        currentDraft().name = 'Pallet';
+        component.onContainedPackagingChanged(tiles.id);
+        currentDraft().containedCount = 10;
+        expect(currentDraft().measurements).toEqual([]);
+        expect(component.calculatedContents?.measurements[0].value).toBeCloseTo(14.4);
+        expect(component.draftPerItem).toBe('');
     });
 });

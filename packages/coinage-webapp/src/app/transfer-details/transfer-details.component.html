@@ -161,7 +161,7 @@
                     </div>
 
                     <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Origin → target account</dt>
+                        <dt class="w-1/3 text-sm font-medium text-gray-500">Account</dt>
                         <dd class="w-2/3 text-sm text-gray-900">{{ transfer.originAccount.name }} → {{ transfer.targetAccount.name }}</dd>
                     </div>
 
@@ -307,5 +307,11 @@
         @if (transfer.otherTransfers.length > 0) {
             <app-transfers-table [header]="'All Transfers This Day'" [transfers]="transfer.otherTransfers" [showTodayMarker]="false"></app-transfers-table>
         }
+
+        <p class="mt-4 text-xs text-gray-500">
+            Created: <time [dateTime]="transfer.createdDate.toJSON()">{{ transfer.createdDate | date }}</time>
+            <span class="mx-1">·</span>
+            Last edited: <time [dateTime]="transfer.editedDate.toJSON()">{{ transfer.editedDate | date }}</time>
+        </p>
     </div>
 }

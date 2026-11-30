@@ -4,10 +4,10 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
-import { TransferItemDetailsComponent } from './transfer-item-details.component';
 import { NavigatorService } from '../app-routing/navigator.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
+import { TransferItemDetailsComponent } from './transfer-item-details.component';
 
 describe('TransferItemDetailsComponent', () => {
     let component: TransferItemDetailsComponent;
@@ -29,6 +29,8 @@ describe('TransferItemDetailsComponent', () => {
                             tags: [{ id: 2, name: 'Food', color: null }],
                             itemContainers: [],
                             transfersWithItems: [],
+                            createdDate: new Date('2026-11-01T12:00:00.000Z'),
+                            editedDate: new Date('2026-11-02T12:00:00.000Z'),
                         }),
                     },
                 },
@@ -63,5 +65,16 @@ describe('TransferItemDetailsComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('Archived — hidden from new transfers');
+    });
+
+    it('shows created and edited dates below the transfers table', () => {
+        const metadata: HTMLParagraphElement | null = fixture.nativeElement.querySelector('p.mt-4');
+
+        expect(metadata?.textContent).toContain('Created:');
+        expect(metadata?.textContent).toContain('Last edited:');
+        expect(Array.from(metadata?.querySelectorAll('time') ?? []).map((time) => time.getAttribute('datetime'))).toEqual([
+            '2026-11-01T12:00:00.000Z',
+            '2026-11-02T12:00:00.000Z',
+        ]);
     });
 });

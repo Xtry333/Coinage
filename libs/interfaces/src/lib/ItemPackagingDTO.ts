@@ -1,14 +1,22 @@
+import { formatPackagingMeasurement, getPackagingMeasurements, legacyPackagingContents, PackagingMeasurement } from './PackagingMeasurement';
+
 export interface ItemPackagingInput {
     name?: string | null;
     containedPackagingId?: number | null;
     containedCount?: number | null;
-    containerId: number | null;
-    weight: number | null;
-    weightUnit: string | null;
-    volume: number | null;
-    volumeUnit: string | null;
-    itemCount: number | null;
-    barcode: string | null;
+    containerId?: number | null;
+    measurements?: PackagingMeasurement[];
+    /** @deprecated Use measurements. */
+    weight?: number | null;
+    /** @deprecated Use measurements. */
+    weightUnit?: string | null;
+    /** @deprecated Use measurements. */
+    volume?: number | null;
+    /** @deprecated Use measurements. */
+    volumeUnit?: string | null;
+    /** @deprecated Use measurements. */
+    itemCount?: number | null;
+    barcode?: string | null;
     isPreferred?: boolean;
 }
 
@@ -27,7 +35,7 @@ export interface ItemPackagingDTO extends ItemPackagingInput {
     nestingDepth?: number;
 }
 
-export type PackagingContents = Pick<ItemPackagingInput, 'weight' | 'weightUnit' | 'volume' | 'volumeUnit' | 'itemCount'>;
+export type PackagingContents = ReturnType<typeof legacyPackagingContents> & { measurements: PackagingMeasurement[] };
 
 /** Leaf measurements are stored; outer-package totals are always derived from the selected version. */
 export function calculatePackagingContents(
@@ -37,13 +45,8 @@ export function calculatePackagingContents(
 ): PackagingContents {
     const id = packaging.containedPackagingId;
     if (id == null) {
-        return {
-            weight: packaging.weight,
-            weightUnit: packaging.weightUnit,
-            volume: packaging.volume,
-            volumeUnit: packaging.volumeUnit,
-            itemCount: packaging.itemCount,
-        };
+        const measurements = getPackagingMeasurements(packaging);
+        return { ...legacyPackagingContents(measurements), measurements };
     }
     if (path.has(id)) throw new Error('Packaging cannot contain itself or form a cycle.');
     if (path.size >= 31) throw new Error('Packaging nesting cannot exceed 32 levels.');
@@ -52,18 +55,20 @@ export function calculatePackagingContents(
     const child = variants.get(id);
     if (!child) throw new Error('Contained packaging must belong to the same product.');
     const contents = calculatePackagingContents(child, variants, new Set([...path, id]));
-    const weight = contents.weight == null ? null : contents.weight * count;
-    const volume = contents.volume == null ? null : contents.volume * count;
+    const measurements = contents.measurements.map((measurement) => ({ ...measurement, value: measurement.value * count }));
     const itemCount = (contents.itemCount ?? 1) * count;
     if (
-        (weight != null && (!Number.isFinite(weight) || weight <= 0)) ||
-        (volume != null && (!Number.isFinite(volume) || volume <= 0)) ||
+        measurements.some(
+            (measurement) =>
+                !Number.isFinite(measurement.value) || measurement.value <= 0 || (measurement.kind === 'count' && !Number.isSafeInteger(measurement.value)),
+        ) ||
         !Number.isSafeInteger(itemCount) ||
         itemCount <= 0
     ) {
         throw new Error('Calculated package contents are too large.');
     }
-    return { weight, weightUnit: contents.weightUnit, volume, volumeUnit: contents.volumeUnit, itemCount };
+    // Preserve the old structural count projection without inventing a declared pieces measurement.
+    return { ...legacyPackagingContents(measurements), itemCount, measurements };
 }
 
 export function packagingLabel(packaging: ItemPackagingInput & { containerName?: string | null; containedPackagingName?: string | null }): string {
@@ -73,9 +78,9 @@ export function packagingLabel(packaging: ItemPackagingInput & { containerName?:
             packaging.containedPackagingId != null
                 ? `${packaging.containedCount} × ${packaging.containedPackagingName || `package #${packaging.containedPackagingId}`}`
                 : null,
-            packaging.weight != null ? `${packaging.weight} ${packaging.weightUnit ?? ''}`.trim() : null,
-            packaging.volume != null ? `${packaging.volume} ${packaging.volumeUnit ?? ''}`.trim() : null,
-            packaging.itemCount != null && packaging.containedPackagingId == null ? `${packaging.itemCount} per pack` : null,
+            ...getPackagingMeasurements(packaging)
+                .filter((measurement) => measurement.kind !== 'count' || packaging.containedPackagingId == null)
+                .map((measurement) => (measurement.kind === 'count' ? `${measurement.value} per pack` : formatPackagingMeasurement(measurement))),
         ]
             .filter(Boolean)
             .join(' · ') || 'Unspecified packaging'
@@ -83,14 +88,11 @@ export function packagingLabel(packaging: ItemPackagingInput & { containerName?:
 }
 
 export function packagingPerItemLabel(packaging: ItemPackagingInput): string {
-    const count = packaging.itemCount;
+    const measurements = getPackagingMeasurements(packaging);
+    const count = measurements.find((measurement) => measurement.kind === 'count')?.value;
     if (count == null || !Number.isSafeInteger(count) || count <= 1) return '';
-    return [
-        [packaging.weight, packaging.weightUnit],
-        [packaging.volume, packaging.volumeUnit],
-    ]
-        .flatMap(([value, unit]) =>
-            typeof value === 'number' && Number.isFinite(value) && value > 0 && unit ? [`${Number((value / count).toPrecision(6))} ${unit}`] : [],
-        )
+    return measurements
+        .filter((measurement) => measurement.kind !== 'count')
+        .map((measurement) => formatPackagingMeasurement({ ...measurement, value: Number((measurement.value / count).toPrecision(6)) }))
         .join(' · ');
 }

@@ -2,7 +2,6 @@ import { createSpyFromClass, Spy } from 'jest-auto-spies';
 
 import { CreateEditItemDTO } from '@app/interfaces';
 
-import { ItemsController } from './items.controller';
 import { ItemDao } from '../daos/item.dao';
 import { TagDao } from '../daos/tag.dao';
 import { TransferItemDao } from '../daos/transferItem.dao';
@@ -13,6 +12,7 @@ import { Tag } from '../entities/Tag.entity';
 import { Transfer } from '../entities/Transfer.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 import { ItemPackagingContents } from '../entities/views/ItemPackagingContents.view';
+import { ItemsController } from './items.controller';
 
 describe('item tag save and listing contracts', () => {
     let controller: ItemsController;
@@ -151,6 +151,35 @@ describe('item tag save and listing contracts', () => {
         expect(result).toHaveLength(2);
         expect(result.map((row) => row.containerVolume)).toEqual([330, 500]);
         expect(result.map((row) => row.packagingId)).toEqual([10, 11]);
+    });
+
+    it.each([false, true])('includes archive status (%s) for all used-item packaging rows and unused items', async (isArchived) => {
+        item.isArchived = isArchived;
+        const unused = Object.assign(new Item(), {
+            id: 3,
+            name: 'Unused',
+            isArchived,
+            tags: [],
+            category: Promise.resolve(null),
+        });
+        const transfer = Object.assign(new Transfer(), { createdDate: new Date('2026-11-01'), currency: { symbol: 'PLN' } });
+        transferItems.findAllWithItemAndContainer.mockResolvedValue(
+            [10, 11].map((packagingId) =>
+                Object.assign(new TransferItem(), {
+                    id: packagingId,
+                    item,
+                    packagingId,
+                    containerId: null,
+                    transfer: Promise.resolve(transfer),
+                    unitPrice: 3,
+                }),
+            ),
+        );
+        items.getAll.mockResolvedValue([item, unused]);
+
+        const result = await controller.getAllItemsWithContainers();
+        expect(result.map((row) => row.id)).toEqual([2, 2, 3]);
+        expect(result.map((row) => row.isArchived)).toEqual([isArchived, isArchived, isArchived]);
     });
 
     it('uses a composite package’s own name and derived totals in purchase-price listings', async () => {

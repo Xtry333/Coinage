@@ -1,15 +1,27 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
-import { calculatePackagingContents, ItemPackagingDTO, ItemPackagingInput, ItemPackagingSaveInput } from '@app/interfaces';
+import {
+    calculatePackagingContents,
+    getPackagingMeasurements,
+    ItemPackagingDTO,
+    ItemPackagingInput,
+    ItemPackagingSaveInput,
+    legacyPackagingContents,
+    PackagingMeasurement,
+    validatePackagingMeasurements,
+} from '@app/interfaces';
 
 import { Container } from '../entities/Container.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
+import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 
 export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
     const contents = packaging.contents ?? packaging;
+    const measurements = getPackagingMeasurements(contents);
+    const legacy = legacyPackagingContents(measurements);
     return {
         id: packaging.id,
         itemId: packaging.itemId,
@@ -20,11 +32,9 @@ export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
         containedCount: packaging.containedCount ?? null,
         containedPackagingName: packaging.contents?.containedName ?? null,
         nestingDepth: packaging.contents?.nestingDepth ?? 1,
-        weight: contents.weight,
-        weightUnit: contents.weightUnit,
-        volume: contents.volume,
-        volumeUnit: contents.volumeUnit,
-        itemCount: contents.itemCount,
+        measurements,
+        ...legacy,
+        itemCount: contents.itemCount ?? legacy.itemCount,
         barcode: packaging.barcode,
         isPreferred: packaging.isPreferred,
         isArchived: packaging.isArchived,
@@ -50,32 +60,36 @@ export function validatePackaging(data: ItemPackagingInput): void {
         ) {
             throw new BadRequestException('Select a contained package and a positive integer count.');
         }
-        if ([data.weight, data.weightUnit, data.volume, data.volumeUnit, data.itemCount].some((value) => value != null)) {
+        if (
+            [data.weight, data.weightUnit, data.volume, data.volumeUnit, data.itemCount].some((value) => value != null) ||
+            (Array.isArray(data.measurements) && data.measurements.length > 0)
+        ) {
             throw new BadRequestException('Outer-package contents are calculated from the contained package; do not enter totals.');
         }
     } else if (data.containedCount != null) {
         throw new BadRequestException('A contained count requires a contained package.');
     }
-    const measurements: [number | null, string | null, string[]][] = [
-        [data.weight, data.weightUnit, ['g', 'kg']],
-        [data.volume, data.volumeUnit, ['ml', 'cl', 'l']],
-    ];
-    for (const [value, unit, allowed] of measurements) {
-        if (value == null && unit == null) continue;
-        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || !unit || !allowed.includes(unit)) {
-            throw new BadRequestException('Sizes must be positive and have a compatible unit.');
-        }
-    }
-    if (data.itemCount != null && (!Number.isSafeInteger(data.itemCount) || data.itemCount <= 0 || data.itemCount > 2147483647)) {
-        throw new BadRequestException('Items per package must be an integer between 1 and 2147483647.');
+    try {
+        if (data.measurements !== undefined) validatePackagingMeasurements(data.measurements);
+        else validatePackagingMeasurements(getPackagingMeasurements(data));
+    } catch (error) {
+        throw new BadRequestException(error instanceof Error ? error.message : 'Invalid package measurements.');
     }
     if (data.barcode != null && (typeof data.barcode !== 'string' || data.barcode.length > 64)) {
         throw new BadRequestException('Barcode must be at most 64 characters.');
     }
     if (data.isPreferred !== undefined && typeof data.isPreferred !== 'boolean') throw new BadRequestException('Invalid preferred flag.');
-    if (data.containerId == null && data.weight == null && data.volume == null && data.itemCount == null && data.containedPackagingId == null && !data.name) {
-        throw new BadRequestException('Specify a container, net contents, or pack count.');
+    if (data.containerId == null && getPackagingMeasurements(data).length === 0 && data.containedPackagingId == null && !data.name) {
+        throw new BadRequestException('Specify a packaging name, legacy container, or measurements.');
     }
+}
+
+export async function replacePackagingMeasurements(manager: EntityManager, packaging: ItemPackaging, measurements: PackagingMeasurement[]): Promise<void> {
+    const repository = manager.getRepository(PackagingMeasurementEntity);
+    await repository.delete({ packagingId: packaging.id });
+    packaging.measurements = measurements.map((measurement) => repository.create({ ...measurement, packagingId: packaging.id }));
+    if (packaging.measurements.length > 0) await repository.save(packaging.measurements);
+    Object.assign(packaging, legacyPackagingContents(measurements));
 }
 
 @Injectable()
@@ -97,8 +111,14 @@ export class ItemPackagingService {
         if (!item) throw new NotFoundException('Item not found.');
     }
 
+    private async updateItemEditedDate(manager: EntityManager, itemId: number): Promise<void> {
+        await manager.getRepository(Item).update({ id: itemId }, { editedDate: new Date() });
+    }
+
     public async save(itemId: number, data: ItemPackagingSaveInput, replacedId?: number): Promise<ItemPackagingDTO> {
         validatePackaging(data);
+        const measurements = getPackagingMeasurements(data);
+        const normalized: ItemPackagingInput = { ...data, measurements };
         if (
             (data.correctExistingPackaging !== undefined && typeof data.correctExistingPackaging !== 'boolean') ||
             (data.acknowledgeHistoricalImpact !== undefined && typeof data.acknowledgeHistoricalImpact !== 'boolean')
@@ -134,14 +154,14 @@ export class ItemPackagingService {
                 }
                 nestingDepth = path.size + 1;
                 try {
-                    derived = calculatePackagingContents(data, byId);
+                    derived = calculatePackagingContents(normalized, byId);
                 } catch (error) {
                     throw new BadRequestException(error instanceof Error ? error.message : 'Invalid contained packaging.');
                 }
                 containedName = child.name ?? null;
             }
             if (data.correctExistingPackaging && previous) {
-                byId.set(previous.id, { ...data, id: previous.id });
+                byId.set(previous.id, { ...normalized, id: previous.id });
                 try {
                     // A correction also changes every outer package using this version.
                     for (const variant of byId.values()) calculatePackagingContents(variant, byId);
@@ -155,6 +175,10 @@ export class ItemPackagingService {
             // Preserve historical versions unless a correction has been explicitly acknowledged.
             if (previous && !data.correctExistingPackaging) await repository.update(previous.id, { isArchived: true, isPreferred: false });
             if (preferred) await repository.update({ itemId, isPreferred: true }, { isPreferred: false });
+            if (previous && data.correctExistingPackaging) {
+                // Clear leaf rows before a possible conversion to a composite package.
+                await manager.getRepository(PackagingMeasurementEntity).delete({ packagingId: previous.id });
+            }
             const saved = await repository.save(
                 repository.create({
                     ...(data.correctExistingPackaging && previous ? { id: previous.id } : {}),
@@ -164,16 +188,13 @@ export class ItemPackagingService {
                     containedCount: data.containedCount ?? null,
                     containerId: container?.id ?? null,
                     container,
-                    weight: data.weight ?? null,
-                    weightUnit: data.weightUnit ?? null,
-                    volume: data.volume ?? null,
-                    volumeUnit: data.volumeUnit ?? null,
-                    itemCount: data.itemCount ?? null,
                     barcode: data.barcode?.trim() || null,
                     isPreferred: preferred,
                     isArchived: data.correctExistingPackaging ? (previous?.isArchived ?? false) : false,
                 }),
             );
+            await replacePackagingMeasurements(manager, saved, measurements);
+            await this.updateItemEditedDate(manager, itemId);
             const dto = toPackagingDTO(saved);
             return derived ? { ...dto, ...derived, containedPackagingName: containedName, nestingDepth } : dto;
         });
@@ -191,6 +212,7 @@ export class ItemPackagingService {
             } else {
                 await repository.update(id, { isArchived: true, isPreferred: false });
             }
+            await this.updateItemEditedDate(manager, itemId);
         });
     }
 
@@ -220,10 +242,11 @@ export class ItemPackagingService {
                     p.weightUnit === container.weightUnit &&
                     p.volume === container.volume &&
                     p.volumeUnit === container.volumeUnit &&
-                    p.itemCount === container.itemCount,
+                    p.itemCount === container.itemCount &&
+                    getPackagingMeasurements(p).every((measurement) => ['mass', 'volume', 'count'].includes(measurement.kind)),
             );
             if (match) return match;
-            return repository.save(
+            const saved = await repository.save(
                 repository.create({
                     itemId,
                     name: container.name?.trim() || 'Package',
@@ -231,16 +254,16 @@ export class ItemPackagingService {
                     containedCount: null,
                     containerId,
                     container,
-                    weight: container.weight,
-                    weightUnit: container.weightUnit,
-                    volume: container.volume,
-                    volumeUnit: container.volumeUnit,
-                    itemCount: container.itemCount,
                     barcode: null,
                     isPreferred: false,
                     isArchived: false,
                 }),
             );
+            const measurements = getPackagingMeasurements(container);
+            validatePackagingMeasurements(measurements);
+            await replacePackagingMeasurements(manager, saved, measurements);
+            await this.updateItemEditedDate(manager, itemId);
+            return saved;
         });
     }
 }

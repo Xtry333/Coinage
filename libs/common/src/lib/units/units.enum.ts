@@ -4,4 +4,5 @@ export enum Unit {
     L = 'l',
     G = 'g',
     KG = 'kg',
+    M3 = 'm3',
 }

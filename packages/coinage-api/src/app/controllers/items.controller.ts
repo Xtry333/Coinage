@@ -6,6 +6,7 @@ import {
     BaseResponseDTO,
     CreateEditItemDTO,
     DEFAULT_ITEM_KIND,
+    getPackagingMeasurements,
     ItemContainer,
     ItemDetailsDTO,
     ItemKindDTO,
@@ -70,6 +71,7 @@ export class ItemsController {
                 id: item?.id || 0,
                 name: item?.name || '',
                 kindCode: item?.kindCode ?? DEFAULT_ITEM_KIND,
+                isArchived: item?.isArchived ?? false,
                 brand: item?.brand || null,
                 categoryId: category?.id || 0,
                 categoryName: category?.name || null,
@@ -80,6 +82,7 @@ export class ItemsController {
                 // Container entity information
                 containerId: container?.id || null,
                 packagingId: transferItem.packagingId ?? null,
+                packagingMeasurements: contents ? getPackagingMeasurements(contents) : [],
                 containerName: transferItem.packaging?.name ?? container?.name ?? null,
                 containerWeight: contents?.weight ?? null,
                 containerWeightUnit: parseUnit(contents?.weightUnit ?? null) ?? null,
@@ -112,6 +115,7 @@ export class ItemsController {
                 id: item.id,
                 name: item.name,
                 kindCode: item.kindCode ?? DEFAULT_ITEM_KIND,
+                isArchived: item.isArchived ?? false,
                 brand: item.brand,
                 categoryId: item.categoryId ?? 0,
                 categoryName: category?.name ?? null,
@@ -177,6 +181,7 @@ export class ItemsController {
             advancedContainer.volume = entry.contents?.volume ?? undefined;
             advancedContainer.volumeUnit = parseUnit(entry.contents?.volumeUnit ?? null) ?? undefined;
             advancedContainer.itemCount = entry.contents?.itemCount ?? null;
+            advancedContainer.measurements = entry.contents ? getPackagingMeasurements(entry.contents) : [];
             itemContainers.push(advancedContainer);
         }
 
@@ -248,6 +253,11 @@ export class ItemsController {
             transferId: transfer.id,
             transferItemId: transferItem.id,
             packagingId: transferItem.packagingId ?? null,
+            packagingMeasurements: transferItem.packaging
+                ? getPackagingMeasurements(transferItem.packaging.contents ?? transferItem.packaging)
+                : transferItem.containerId != null
+                  ? getPackagingMeasurements(await transferItem.container)
+                  : [],
             transferName: transfer.description,
             tags: getTransferTags(transfer),
             transferContractorId: transfer.contractor?.id ?? null,

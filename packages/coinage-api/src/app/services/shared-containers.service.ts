@@ -1,11 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { BaseResponseDTO, UpdateSharedContainerDTO } from '@app/interfaces';
+import { BaseResponseDTO, calculatePackagingContents, getPackagingMeasurements, ItemPackagingInput, UpdateSharedContainerDTO } from '@app/interfaces';
 
-import { validatePackaging } from './item-packaging.service';
 import { Container } from '../entities/Container.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
+import { replacePackagingMeasurements, validatePackaging } from './item-packaging.service';
 
 @Injectable()
 export class SharedContainersService {
@@ -51,25 +51,44 @@ export class SharedContainersService {
             const sizeChanged = (Object.keys(previous) as (keyof typeof previous)[]).some((key) => updated[key] !== previous[key]);
             if (input.correctMatchingPackaging && sizeChanged) {
                 // Preserve independently defined sizes. Matching archived snapshots are deliberately included.
-                const corrected = await manager
-                    .createQueryBuilder()
-                    .update(ItemPackaging)
-                    .set({
-                        weight: updated.weight,
-                        weightUnit: updated.weightUnit,
-                        volume: updated.volume,
-                        volumeUnit: updated.volumeUnit,
-                        itemCount: updated.itemCount,
-                    })
-                    .where('container_id = :containerId', { containerId: id })
-                    .andWhere('contained_packaging_id IS NULL')
-                    .andWhere('weight IS NOT DISTINCT FROM :oldWeight', { oldWeight: previous.weight })
-                    .andWhere('weight_unit IS NOT DISTINCT FROM :oldWeightUnit', { oldWeightUnit: previous.weightUnit })
-                    .andWhere('volume IS NOT DISTINCT FROM :oldVolume', { oldVolume: previous.volume })
-                    .andWhere('volume_unit IS NOT DISTINCT FROM :oldVolumeUnit', { oldVolumeUnit: previous.volumeUnit })
-                    .andWhere('item_count IS NOT DISTINCT FROM :oldItemCount', { oldItemCount: previous.itemCount })
-                    .execute();
-                correctedCount = corrected.affected ?? 0;
+                const candidates = await manager.getRepository(ItemPackaging).find({ where: { containerId: id } });
+                const matching = candidates.filter(
+                    (packaging) =>
+                        packaging.containedPackagingId == null &&
+                        (Object.keys(previous) as (keyof typeof previous)[]).every((key) => packaging[key] === previous[key]),
+                );
+                // Lock products in a stable order and validate affected ancestors before rewriting leaf rows.
+                for (const itemId of [...new Set(matching.map((packaging) => packaging.itemId))].sort((a, b) => a - b)) {
+                    await manager.query('SELECT id FROM item WHERE id = $1 FOR UPDATE', [itemId]);
+                    const variants = await manager.getRepository(ItemPackaging).find({ where: { itemId } });
+                    const currentMatches = variants.filter(
+                        (packaging) =>
+                            packaging.containerId === id &&
+                            packaging.containedPackagingId == null &&
+                            (Object.keys(previous) as (keyof typeof previous)[]).every((key) => packaging[key] === previous[key]),
+                    );
+                    const byId = new Map<number, ItemPackagingInput>(variants.map((packaging) => [packaging.id, packaging]));
+                    // Keep independently defined coverage/length/energy measurements.
+                    const corrections = currentMatches.map((packaging) => ({
+                        packaging,
+                        measurements: [
+                            ...getPackagingMeasurements(packaging).filter((measurement) => !['mass', 'volume', 'count'].includes(measurement.kind)),
+                            ...getPackagingMeasurements(updated),
+                        ],
+                    }));
+                    for (const correction of corrections) {
+                        byId.set(correction.packaging.id, { ...correction.packaging, measurements: correction.measurements });
+                    }
+                    try {
+                        for (const packaging of byId.values()) calculatePackagingContents(packaging, byId);
+                    } catch (error) {
+                        throw new BadRequestException(error instanceof Error ? error.message : 'Invalid corrected package measurements.');
+                    }
+                    for (const { packaging, measurements } of corrections) {
+                        await replacePackagingMeasurements(manager, packaging, measurements);
+                        correctedCount++;
+                    }
+                }
             }
             return {
                 insertedId: entity.id,

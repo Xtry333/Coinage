@@ -1,11 +1,13 @@
 import { Unit } from '@app/common-units';
 
+import { PackagingMeasurement } from './PackagingMeasurement';
 import { TagDTO } from './TagDTO.response';
 
 export class ItemWithContainerDTO {
     public id!: number;
     public name!: string;
     public kindCode?: string;
+    public isArchived?: boolean;
     public brand?: string | null;
     public categoryId!: number;
     public categoryName?: string | null;
@@ -20,6 +22,7 @@ export class ItemWithContainerDTO {
     // Container entity information
     public containerId?: number | null;
     public packagingId?: number | null;
+    public packagingMeasurements?: PackagingMeasurement[];
     public containerName?: string | null;
     public containerWeight?: number | null;
     public containerWeightUnit?: Unit | null;

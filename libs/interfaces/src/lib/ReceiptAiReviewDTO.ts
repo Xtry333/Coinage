@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 
+import { PackagingMeasurement } from './PackagingMeasurement';
+
 export interface NormalizedReceiptItemDTO {
     itemId: number | null;
     isNew: boolean;
@@ -16,6 +18,7 @@ export interface NormalizedReceiptItemDTO {
 }
 
 export interface NormalizedContainerDTO {
+    measurements?: PackagingMeasurement[];
     packagingId?: number;
     containerId: number | null;
     containerName: string;

@@ -6,6 +6,7 @@ import { Currency } from './Currency.entity';
 import { Item } from './Item.entity';
 import { ItemKind } from './ItemKind.entity';
 import { ItemPackaging } from './ItemPackaging.entity';
+import { PackagingMeasurementEntity } from './PackagingMeasurement.entity';
 import { Receipt } from './Receipt.entity';
 import { Schedule } from './Schedule.entity';
 import { Tag } from './Tag.entity';
@@ -24,6 +25,7 @@ export default [
     Item,
     ItemKind,
     ItemPackaging,
+    PackagingMeasurementEntity,
     TransferItem,
     Account,
     User,
