@@ -30,7 +30,7 @@ export class DashboardCountersComponent implements OnInit {
         const date = new Date();
         this.coinageData
             .getBalanceForActiveAccounts(date)
-            .subscribe((res) => ((this.balance = res), (this.sumPkoWilla = this.balance[0].balance + this.balance[1].balance)));
+            .subscribe((res) => ((this.balance = res), (this.sumPkoWilla = (this.balance[0]?.balance ?? 0) + (this.balance[1]?.balance ?? 0))));
         this.coinageData.getTodaySpendings(date).subscribe((res) => (this.todaySpendings = res.reduce((acc, cur) => acc + cur.balance, 0)));
     }
 

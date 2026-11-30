@@ -32,9 +32,9 @@ import { toPackagingDTO } from '../services/item-packaging.service';
 import { ItemsService } from '../services/items.service';
 import { getReceiptTags, getTransferTags } from '../services/tag-mapper';
 import { TransferItemsService } from '../services/transfer-items.service';
+import { TransfersService } from '../services/transfers.service';
 import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { assertNonnegativeTransferAmount } from '../services/transfers/transfer-amount';
-import { TransfersService } from '../services/transfers.service';
 
 @UseGuards(AuthGuard)
 @Controller('transfer')
@@ -139,6 +139,7 @@ export class TransferController {
                 return {
                     id: item.itemId,
                     itemName: item.item.name,
+                    brand: item.item.brand,
                     unit: 'Units',
                     amount: item.quantity,
                     unitPrice: item.unitPrice,

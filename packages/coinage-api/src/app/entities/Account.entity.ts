@@ -34,6 +34,9 @@ export class Account {
     @Column({ type: 'boolean', name: 'is_active', nullable: false, default: true })
     public isActive!: boolean;
 
+    @Column({ type: 'boolean', name: 'is_archived', nullable: false, default: false })
+    public isArchived!: boolean;
+
     @CreateDateColumn({ type: 'timestamp', nullable: false, transformer: new TimestampTransformer() })
     public readonly createdDate!: Date;
 }

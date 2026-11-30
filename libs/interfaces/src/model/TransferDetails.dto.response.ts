@@ -8,6 +8,7 @@ import { EffectiveTagDTO, TagDTO } from '../lib/TagDTO.response';
 export class TransferItemDTO {
     public id!: number;
     public itemName!: string;
+    public brand?: string | null;
     public unit!: string;
     public amount!: number;
     public unitPrice!: number;

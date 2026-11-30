@@ -17,7 +17,7 @@
                                 class="font-medium text-blue-600 hover:text-blue-700 hover:underline"
                                 [routerLink]="CoinageRoutes.TransferItemDetailsPage.getUrl({ id: item.id })"
                             >
-                                {{ item.itemName }}
+                                {{ item.displayName }}
                             </a>
                             <span class="text-xs text-gray-500 italic">{{ getPackagingDetails(item) }}</span>
                             @for (tag of item.tags; track tag.id) {

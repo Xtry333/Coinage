@@ -1,7 +1,6 @@
 import { HttpService } from '@nestjs/axios';
 import { Test, TestingModule } from '@nestjs/testing';
 
-import { DashboardComponent } from './dashboard.controller';
 import { createMockAccounts } from '../../test/mock-generators/accounts.mock';
 import { PartialProvider } from '../../test/partial-provider';
 import { AuthService } from '../auth/auth.service';
@@ -9,6 +8,7 @@ import { AccountDao } from '../daos/account.dao';
 import { UserDao } from '../daos/user.dao';
 import { AccountBalanceService } from '../services/account-balance.service';
 import { AuthGuard } from '../services/auth.guard';
+import { DashboardComponent } from './dashboard.controller';
 
 describe('DashboardController', () => {
     let controller: DashboardComponent;
@@ -74,6 +74,33 @@ describe('DashboardController', () => {
                 expect.any(Date),
             );
             expect(result).toBe(mockBalances);
+        });
+
+        it('should exclude archived accounts from dashboard balances', async () => {
+            const accounts = createMockAccounts(3).map((account, index) => Object.assign(account, { isArchived: index === 1 }));
+            const mockBalances = [
+                { accountId: accounts[0].id, name: accounts[0].name, balance: 1000, currencySymbol: 'PLN' },
+                { accountId: accounts[2].id, name: accounts[2].name, balance: 500, currencySymbol: 'PLN' },
+            ];
+            (accountDao.getForUserId as jest.Mock).mockResolvedValue(accounts);
+            (accountBalanceService.getAccountsBalanceByIds as jest.Mock).mockResolvedValue(mockBalances);
+
+            const result = await controller.getBalance(mockUser, '2024-01-15' as any);
+
+            expect(accountDao.getForUserId).toHaveBeenCalledWith(42);
+            expect(accountBalanceService.getAccountsBalanceByIds).toHaveBeenCalledWith([accounts[0].id, accounts[2].id], expect.any(Date));
+            expect(result).toBe(mockBalances);
+        });
+
+        it('should return no dashboard balances when all accounts are archived', async () => {
+            const accounts = createMockAccounts(2).map((account) => Object.assign(account, { isArchived: true }));
+            (accountDao.getForUserId as jest.Mock).mockResolvedValue(accounts);
+            (accountBalanceService.getAccountsBalanceByIds as jest.Mock).mockResolvedValue([]);
+
+            const result = await controller.getBalance(mockUser, '2024-01-15' as any);
+
+            expect(accountBalanceService.getAccountsBalanceByIds).toHaveBeenCalledWith([], expect.any(Date));
+            expect(result).toEqual([]);
         });
 
         it('should convert date string to Date object', async () => {

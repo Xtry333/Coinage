@@ -22,7 +22,7 @@ export class DashboardComponent {
         date = new Date(date);
         const accounts = await this.accountDao.getForUserId(user.id);
         //date = new Date(2021, 0, 0);
-        const accountIds = accounts.map((a) => a.id); //[1, 5, 6, 4, 9, 8];
+        const accountIds = accounts.filter((a) => !a.isArchived).map((a) => a.id);
 
         // this.httpService.get('https://api.nbp.pl/api/exchangerates/rates/A/GBP/').subscribe((response) => {
         //     console.log(response.data);

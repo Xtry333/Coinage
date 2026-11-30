@@ -51,6 +51,26 @@ describe('ItemsTableComponent', () => {
         return fixture.nativeElement.querySelector('tbody tr').querySelectorAll('td');
     }
 
+    it('shows the brand before the item name in the item details link', () => {
+        const cells = renderItem({ brand: 'Dairy Brand' });
+        const link = cells[0].querySelector('a');
+
+        expect(link?.textContent?.trim()).toBe('Dairy Brand Milk');
+        expect(link?.getAttribute('href')).toBe(component.getItemLink(component.items[0]));
+    });
+
+    it.each([undefined, null, '', '   '])('shows only the item name when the brand is %p', (brand) => {
+        const cells = renderItem({ brand });
+
+        expect(cells[0].querySelector('a')?.textContent?.trim()).toBe('Milk');
+    });
+
+    it('trims the brand before combining it with the item name', () => {
+        const cells = renderItem({ brand: '  Dairy Brand  ' });
+
+        expect(cells[0].querySelector('a')?.textContent?.trim()).toBe('Dairy Brand Milk');
+    });
+
     it('shows the original unit price struck through beside the discounted price', () => {
         const cells = renderItem();
 

@@ -10,6 +10,7 @@ export class UiTransferItemDTO extends TransferItemDTO {
 
         this.id = transferItem.id;
         this.itemName = transferItem.itemName;
+        this.brand = transferItem.brand;
         this.unit = transferItem.unit;
         this.unitPrice = transferItem.unitPrice;
         this.amount = transferItem.amount;
@@ -20,6 +21,11 @@ export class UiTransferItemDTO extends TransferItemDTO {
         this.packaging = transferItem.packaging;
         this.transferItemId = transferItem.transferItemId;
         this.tags = transferItem.tags ?? [];
+    }
+
+    public get displayName(): string {
+        const brand = this.brand?.trim();
+        return brand ? `${brand} ${this.itemName}` : this.itemName;
     }
 
     public get discountedUnitPrice(): number | null {
