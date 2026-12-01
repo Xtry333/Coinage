@@ -33,7 +33,7 @@ describe('AppliedFiltersComponent', () => {
     });
 
     it('emits a clear-all event from a link-style button', () => {
-        component.filters = [{ key: 'description', label: 'Description', value: 'Lunch' }];
+        component.filters = [{ key: 'name', label: 'Name', value: 'Lunch' }];
         const clearAll = jest.spyOn(component.clearAll, 'emit');
         fixture.detectChanges();
 

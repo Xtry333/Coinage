@@ -1,7 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { Transfer } from '../../../app/entities/Transfer.entity';
-
 export class FuelMigration1657578654226 implements MigrationInterface {
     public async up(queryRunner: QueryRunner): Promise<void> {
         const query = `
@@ -11,7 +9,8 @@ export class FuelMigration1657578654226 implements MigrationInterface {
             JOIN category c ON t.category_id = c.id
             WHERE c.id = 1 AND i.id IS NULL
             `;
-        const transfers: Transfer[] = await queryRunner.query(query);
+        // This archived migration reads the legacy description column, not the current Transfer entity.
+        const transfers: { id: number; amount: number; description: string }[] = await queryRunner.query(query);
         for (const transfer of transfers) {
             const description = transfer.description.split(' ');
             const price = parseFloat(description[1].replace(',', '.'));

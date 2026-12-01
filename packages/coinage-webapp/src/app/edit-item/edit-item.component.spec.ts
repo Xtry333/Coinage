@@ -32,6 +32,7 @@ describe('EditItemComponent', () => {
             id: 12,
             brand: 'Brand',
             itemName: 'Milk',
+            description: null,
             categoryId: 5,
             categoryName: 'Groceries',
             tags: [{ id: 2, name: 'Food', color: null }],
@@ -85,7 +86,7 @@ describe('EditItemComponent', () => {
     it('loads the existing item into an independent editable form', async () => {
         await load();
         expect(data.getItemDetails).toHaveBeenCalledWith(12);
-        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], false, 'PRODUCT'));
+        expect(component.selectedItemInputs).toEqual(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], false, 'PRODUCT', null));
         expect(component.categories).toEqual([{ id: 5, name: 'Groceries' }]);
         expect(fixture.nativeElement.querySelector('#itemName').value).toBe('Milk');
         expect(fixture.nativeElement.querySelector('#itemBrand').value).toBe('Brand');
@@ -105,6 +106,34 @@ describe('EditItemComponent', () => {
         expect(field?.textContent).toContain('All transfers containing this item inherit these tags automatically.');
     });
 
+    it('loads and saves a multiline description separately from the name', async () => {
+        item.description = 'Keep refrigerated.\nUse within three days.';
+        await load();
+        const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea#itemDescription');
+        expect(textarea.value).toBe(item.description);
+        expect(textarea.getAttribute('autocomplete')).toBe('off');
+        textarea.value = 'Updated notes.\nSecond line.';
+        textarea.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        await component.onClickSaveItem();
+        expect(data.postCreateItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Milk', description: textarea.value }));
+        expect(item.description).toBe('Keep refrigerated.\nUse within three days.');
+    });
+
+    it('allows clearing a description and keeps an absent description empty', async () => {
+        await load();
+        const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea#itemDescription');
+        expect(textarea.value).toBe('');
+        inputs().description = 'Existing notes';
+        fixture.detectChanges();
+        await fixture.whenStable();
+        textarea.value = '';
+        textarea.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        await component.onClickSaveItem();
+        expect(data.postCreateItem).toHaveBeenCalledWith(expect.objectContaining({ description: '' }));
+    });
+
     it('submits edits for the same item without resending retired sizes from cached responses', async () => {
         await load();
         const nameInput: HTMLInputElement = fixture.nativeElement.querySelector('#itemName');
@@ -116,7 +145,7 @@ describe('EditItemComponent', () => {
         fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await fixture.whenStable();
 
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, [4, 2], false, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'New brand', 'Oat milk', 7, [4, 2], false, 'PRODUCT', null));
         expect(data.postCreateItem.mock.calls[0][0]).not.toHaveProperty('usedPackaging');
         expect(data.postCreateItem.mock.calls[0][0]).not.toHaveProperty('itemContainers');
         expect(notifications.push).toHaveBeenCalledWith({ title: 'Item Saved', message: 'Oat milk', linkTo: '/item/details/12' });
@@ -131,7 +160,7 @@ describe('EditItemComponent', () => {
         inputs().brand = ' ';
         inputs().tagIds = [];
         await component.onClickSaveItem();
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, null, 'Milk', null, [], false, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, null, 'Milk', null, [], false, 'PRODUCT', null));
     });
 
     it('allows changing the archived status and saves it with the item', async () => {
@@ -145,7 +174,7 @@ describe('EditItemComponent', () => {
         await component.onClickSaveItem();
 
         expect(inputs().isArchived).toBe(true);
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], true, 'PRODUCT'));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(12, 'Brand', 'Milk', 5, [2], true, 'PRODUCT', null));
     });
 
     it('loads the archived status into the edit control', async () => {

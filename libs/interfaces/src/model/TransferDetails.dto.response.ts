@@ -22,7 +22,8 @@ export class TransferItemDTO {
 
 export class TransferDetailsDTO {
     public id!: number;
-    public description!: string;
+    public name!: string;
+    public description!: string | null;
     public amount!: number;
     public type!: TransferTypeEnum;
     public originAccount!: AccountDTO;

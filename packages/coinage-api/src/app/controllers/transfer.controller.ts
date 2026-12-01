@@ -117,6 +117,7 @@ export class TransferController {
         const transferType = transfer.originAccount.userId === transfer.targetAccount?.userId ? TransferType.INTERNAL.value : transfer.type;
         return {
             id: transfer.id,
+            name: transfer.name,
             description: transfer.description,
             amount: transfer.amount,
             type: transferType,
@@ -164,7 +165,7 @@ export class TransferController {
         const transferType = transfer.originAccount.userId === transfer.targetAccount?.userId ? TransferType.INTERNAL.value : transfer.type;
         return {
             id: transfer.id,
-            description: transfer.description,
+            name: transfer.name,
             amount: transfer.amount,
             currency: transfer.currency.symbol,
             type: transferType,
@@ -294,7 +295,10 @@ export class TransferController {
             entity = new Transfer();
         }
 
-        entity.description = transfer.description === undefined ? category?.name : transfer.description.trim();
+        entity.name = transfer.name === undefined ? category?.name : transfer.name.trim();
+        if (transfer.id !== undefined && transfer.description !== undefined) {
+            entity.description = transfer.description?.trim() ? transfer.description : null;
+        }
         entity.amount = transfer.amount;
         entity.currency = account.currency;
         entity.date = transfer.date;
@@ -324,8 +328,8 @@ export class TransferController {
             try {
                 entity.metadata = {
                     ...entity.metadata,
-                    unitPrice: parseFloat(entity.description.split(' ')[1].replace(',', '.')),
-                    location: entity.description.split(' ')[3],
+                    unitPrice: parseFloat(entity.name.split(' ')[1].replace(',', '.')),
+                    location: entity.name.split(' ')[3],
                 };
             } catch (e) {
                 console.error('Could not set metadata for transfer on', entity.date);
@@ -402,7 +406,10 @@ export class TransferController {
         entity = await this.transferDao.getById(transfer.id);
 
         // Update transfer basic properties
-        entity.description = transfer.description === undefined ? category?.name : transfer.description.trim();
+        entity.name = transfer.name === undefined ? category?.name : transfer.name.trim();
+        if (transfer.description !== undefined) {
+            entity.description = transfer.description?.trim() ? transfer.description : null;
+        }
         entity.amount = transfer.amount;
         entity.currency = account.currency;
         entity.date = transfer.date;
@@ -426,8 +433,8 @@ export class TransferController {
             try {
                 entity.metadata = {
                     ...entity.metadata,
-                    unitPrice: parseFloat(entity.description.split(' ')[1].replace(',', '.')),
-                    location: entity.description.split(' ')[3],
+                    unitPrice: parseFloat(entity.name.split(' ')[1].replace(',', '.')),
+                    location: entity.name.split(' ')[3],
                 };
             } catch (e) {
                 console.error('Could not set metadata for transfer on', entity.date);
@@ -502,7 +509,7 @@ export class TransferController {
         }
 
         target.amount = target.amount - transfer.amount;
-        entity.description = transfer.description.length > 0 ? transfer.description : category.name;
+        entity.name = transfer.name.length > 0 ? transfer.name : category.name;
         entity.amount = transfer.amount;
         if (target.amount <= 0) {
             throw new BadRequestException('Amount too high! Create new transfer instead.');
@@ -545,7 +552,7 @@ export class TransferController {
         }
 
         const refundTransferEntity = new Transfer();
-        refundTransferEntity.description = `Refund: ${transfer.description}`;
+        refundTransferEntity.name = `Refund: ${transfer.name}`;
         refundTransferEntity.amount = transfer.amount;
         refundTransferEntity.currency = transfer.currency;
         refundTransferEntity.type = refundCategory.type;
@@ -566,7 +573,7 @@ export class TransferController {
         transfer.metadata.refundedBy = inserted.id;
 
         await this.transferDao.save(transfer);
-        return { insertedId: inserted.id, message: `Succesfully saved refund of ${transfer.description} #${transfer.id}.` };
+        return { insertedId: inserted.id, message: `Succesfully saved refund of ${transfer.name} #${transfer.id}.` };
     }
 
     @Post(':transferId/duplicate')

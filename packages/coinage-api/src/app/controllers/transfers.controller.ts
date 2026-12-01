@@ -154,7 +154,7 @@ export class TransfersController {
 
             // Update transfers
             const updateData: any = {};
-            if (request.description !== undefined) updateData.description = request.description;
+            if (request.name !== undefined) updateData.name = request.name;
             if (request.categoryId !== undefined) updateData.categoryId = request.categoryId;
             if (request.contractorId !== undefined) updateData.contractorId = request.contractorId;
             if (request.originAccountId !== undefined) updateData.originAccountId = request.originAccountId;

@@ -7,6 +7,7 @@ export class ItemDetailsDTO {
     public id!: number;
     public brand!: string | null;
     public itemName!: string;
+    public description!: string | null;
     public kindCode?: string;
     public categoryId!: number | null;
     public categoryName!: string | null;

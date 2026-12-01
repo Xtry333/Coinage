@@ -47,7 +47,7 @@ export class TransferDao extends BaseDao {
 
         const transfers = await this.transferRepository.find({
             where: filter,
-            order: { date: 'DESC', contractor: { name: 'ASC' }, description: 'ASC' },
+            order: { date: 'DESC', contractor: { name: 'ASC' }, name: 'ASC' },
             take: params.rowsPerPage,
             skip: params.rowsPerPage * (params.page - 1),
         });
@@ -101,8 +101,8 @@ export class TransferDao extends BaseDao {
             this.assignBetweenFilterIfExists(filter, 'date', params.date);
             this.assignBetweenFilterIfExists(filter, 'amount', params.amount);
 
-            if (params.description) {
-                filter.description = ILike(`%${params.description}%`);
+            if (params.name) {
+                filter.name = ILike(`%${params.name}%`);
             }
 
             if (!params.showPlanned && !params.date) {
@@ -168,7 +168,7 @@ export class TransferDao extends BaseDao {
         // } else {
         //     whereOptions.contractorId = IsNull();
         // }
-        const transfers = await this.transferRepository.find({ where: whereOptions, order: { createdDate: 'DESC', description: 'ASC' } });
+        const transfers = await this.transferRepository.find({ where: whereOptions, order: { createdDate: 'DESC', name: 'ASC' } });
         transfers.forEach((transfer) => (transfer.type = this.getTransferType(transfer).value));
         this.templateNameMapperService.mapTransfersTemplateNames(transfers);
         return transfers;
@@ -194,7 +194,7 @@ export class TransferDao extends BaseDao {
     }
 
     public async setTags(id: number, tags: Tag[]): Promise<void> {
-        // Do not re-save computed transfer types, template descriptions, or item lines.
+        // Do not re-save computed transfer types, template names, or item lines.
         await this.transferRepository.save({ id, tags, editedDate: new Date() });
     }
 
@@ -216,17 +216,17 @@ export class TransferDao extends BaseDao {
         return TransferType.INCOME;
     }
 
-    public async searchByDescription(query: string, userAccountIds: number[], limit: number): Promise<Transfer[]> {
+    public async searchByName(query: string, userAccountIds: number[], limit: number): Promise<Transfer[]> {
         if (userAccountIds.length === 0) return [];
         const tagMatch = Raw((alias) => transferTagExistsCondition(alias, 'search_tag.name ILIKE :tagQuery'), { tagQuery: `%${query}%` });
         return this.transferRepository.find({
             where: [
                 {
-                    description: ILike(`%${query}%`),
+                    name: ILike(`%${query}%`),
                     originAccountId: In(userAccountIds),
                 },
                 {
-                    description: ILike(`%${query}%`),
+                    name: ILike(`%${query}%`),
                     targetAccountId: In(userAccountIds),
                 },
                 { id: tagMatch, originAccountId: In(userAccountIds) },

@@ -22,7 +22,7 @@ import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 
 export interface NewTransferObject {
-    description: string;
+    name: string;
     amount: number;
     transferDate: string;
     categoryId?: number;

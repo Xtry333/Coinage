@@ -150,6 +150,7 @@ export class ItemsController {
             id: item.id,
             brand: item.brand,
             itemName: item.name,
+            description: item.description,
             kindCode: item.kindCode ?? DEFAULT_ITEM_KIND,
             categoryId: category?.id ?? null,
             categoryName: category?.name ?? null,
@@ -168,6 +169,9 @@ export class ItemsController {
 
         entity.brand = item.brand;
         entity.name = item.name;
+        if (item.id !== null && item.description !== undefined) {
+            entity.description = item.description?.trim() ? item.description : null;
+        }
         const kindCode = item.kindCode ?? entity.kindCode ?? DEFAULT_ITEM_KIND;
         if (item.kindCode !== undefined && !(await this.itemDao.kindExists(kindCode))) {
             throw new BadRequestException('Unknown item kind.');
@@ -200,7 +204,7 @@ export class ItemsController {
             transferItemId: transferItem.id,
             packagingId: transferItem.packagingId ?? null,
             packagingMeasurements: measurements,
-            transferName: transfer.description,
+            transferName: transfer.name,
             tags: getTransferTags(transfer),
             transferContractorId: transfer.contractor?.id ?? null,
             transferContractorName: transfer.contractor?.name ?? null,

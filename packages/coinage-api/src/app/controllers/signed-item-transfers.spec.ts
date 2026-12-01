@@ -296,7 +296,7 @@ describe('signed items across transfer and receipt endpoints', () => {
         const original = Object.assign(new Transfer(), {
             id: 12,
             amount: 19,
-            description: 'Shopping',
+            name: 'Shopping',
             originAccountId: 1,
             targetAccountId: 17,
             originAccount: context.account,

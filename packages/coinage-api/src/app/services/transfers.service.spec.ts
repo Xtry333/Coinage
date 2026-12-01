@@ -18,7 +18,7 @@ function createMockCategory(id: number, name: string): Category {
 function createMockTransfer(overrides: Partial<Transfer> = {}): Transfer {
     const transfer = new Transfer();
     transfer.id = 1;
-    transfer.description = 'Test transfer';
+    transfer.name = 'Test transfer';
     transfer.amount = 100;
     transfer.currency = { symbol: 'PLN' } as any;
     transfer.category = { id: 10, name: 'Food' } as any;
@@ -60,7 +60,7 @@ describe('TransfersService', () => {
             expect(transferDao.getAllFilteredPaged).toHaveBeenCalledWith(filter);
             expect(result).toHaveLength(1);
             expect(result[0].id).toBe(1);
-            expect(result[0].description).toBe('Test transfer');
+            expect(result[0].name).toBe('Test transfer');
             expect(result[0].amount).toBe(100);
             expect(result[0].currency).toBe('PLN');
         });
@@ -100,8 +100,8 @@ describe('TransfersService', () => {
     describe('.saveTransfer', () => {
         it('should save transfer and return saved entity', async () => {
             const mockCategory = createMockCategory(10, 'Food');
-            const mockTransfer = createMockTransfer({ description: 'My expense' });
-            const savedTransfer = createMockTransfer({ description: 'My expense' });
+            const mockTransfer = createMockTransfer({ name: 'My expense' });
+            const savedTransfer = createMockTransfer({ name: 'My expense' });
 
             categoryDao.getById.mockResolvedValue(mockCategory);
             transferDao.save.mockResolvedValue(savedTransfer);
@@ -109,21 +109,21 @@ describe('TransfersService', () => {
             const result = await service.saveTransfer(mockTransfer);
 
             expect(categoryDao.getById).toHaveBeenCalledWith(10);
-            expect(mockTransfer.description).toBe('My expense');
+            expect(mockTransfer.name).toBe('My expense');
             expect(transferDao.save).toHaveBeenCalledWith(mockTransfer);
             expect(result).toBe(savedTransfer);
         });
 
-        it('should set description from category name when description is empty', async () => {
+        it('should set name from category name when name is empty', async () => {
             const mockCategory = createMockCategory(10, 'Food');
-            const mockTransfer = createMockTransfer({ description: '' });
+            const mockTransfer = createMockTransfer({ name: '' });
 
             categoryDao.getById.mockResolvedValue(mockCategory);
             transferDao.save.mockResolvedValue(mockTransfer);
 
             await service.saveTransfer(mockTransfer);
 
-            expect(mockTransfer.description).toBe('Food');
+            expect(mockTransfer.name).toBe('Food');
         });
 
         it('should throw when category is not found', async () => {

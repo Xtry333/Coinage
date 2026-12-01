@@ -41,7 +41,7 @@ describe('CreateMultipleTransfersComponent', () => {
                 categoryPath: [],
                 contractor: 'Abc',
                 otherTransfers: [],
-                description: '',
+                name: '',
                 categoryId: 1,
                 contractorId: 1,
                 account: {} as any,

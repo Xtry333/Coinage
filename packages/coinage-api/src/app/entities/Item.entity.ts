@@ -16,6 +16,9 @@ export class Item extends WithDateEntity {
     @Column({ type: 'varchar', length: 50, nullable: false })
     public name!: string;
 
+    @Column({ type: 'text', nullable: true })
+    public description: string | null = null;
+
     @Column({ type: 'varchar', length: 32, default: 'PRODUCT' })
     public kindCode!: string;
 

@@ -71,7 +71,7 @@ export class GranularTransferItemChanges {
 export class GranularCreateEditTransferModelDTO {
     public constructor(
         id: number | undefined,
-        description: string,
+        name: string,
         amount: number,
         categoryId: number,
         contractorId: number | null,
@@ -81,8 +81,10 @@ export class GranularCreateEditTransferModelDTO {
         itemChanges: GranularTransferItemChanges,
         targetAccountId: number | null = null,
         tagIds?: number[],
+        description?: string | null,
     ) {
         this.id = id;
+        this.name = name;
         this.description = description;
         this.amount = amount;
         this.categoryId = categoryId;
@@ -103,7 +105,11 @@ export class GranularCreateEditTransferModelDTO {
 
     @IsOptional()
     @IsString()
-    public description?: string;
+    public name?: string;
+
+    @IsOptional()
+    @IsString()
+    public description?: string | null;
 
     @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
@@ -156,7 +162,7 @@ export class GranularCreateEditTransferModelDTO {
 export class CreateEditTransferModelDTO {
     public constructor(
         id: number | undefined,
-        description: string,
+        name: string,
         amount: number,
         categoryId: number,
         contractorId: number | null,
@@ -166,8 +172,10 @@ export class CreateEditTransferModelDTO {
         items: ShoppingListItem[] | undefined,
         targetAccountId: number | null = null,
         tagIds?: number[],
+        description?: string | null,
     ) {
         this.id = id;
+        this.name = name;
         this.description = description;
         this.amount = amount;
         this.categoryId = categoryId;
@@ -188,7 +196,11 @@ export class CreateEditTransferModelDTO {
 
     @IsOptional()
     @IsString()
-    public description?: string;
+    public name?: string;
+
+    @IsOptional()
+    @IsString()
+    public description?: string | null;
 
     @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)

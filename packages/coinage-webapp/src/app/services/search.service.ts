@@ -26,7 +26,7 @@ export class SearchService {
                         (transfer: any) =>
                             new GlobalSearchTransferResult(
                                 transfer.id,
-                                transfer.description,
+                                transfer.name,
                                 transfer.amount,
                                 transfer.currencySymbol,
                                 new Date(transfer.date),

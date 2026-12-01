@@ -54,7 +54,7 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
             accountIds: [7],
             categoryIds: [2],
             contractorIds: [3],
-            description: 'Lunch',
+            name: 'Lunch',
         };
         await dao.getAllFilteredPaged(filter);
         await dao.getAllFilteredCount(filter);
@@ -75,7 +75,7 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
         expect(sql).toContain('"transfer"."target_account_id"');
         expect(sql).toContain('"transfer"."category_id"');
         expect(sql).toContain('"transfer"."contractor_id"');
-        expect(sql).toContain('"transfer"."description" ILIKE');
+        expect(sql).toContain('"transfer"."name" ILIKE');
         const whereClause = (statement: string) => statement.slice(statement.indexOf(' WHERE ')).split(' ORDER BY ')[0];
         expect(whereClause(countSql)).toBe(whereClause(sql));
         expect(parameters).toContain(20);
@@ -90,7 +90,7 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
         const find = jest.spyOn(repository, 'find').mockResolvedValue([]);
         const dao = new TransferDao(repository, mapper);
         const query = "'; DROP TABLE tag; --";
-        await dao.searchByDescription(query, [7, 8], 5);
+        await dao.searchByName(query, [7, 8], 5);
         const options = find.mock.calls[0][0] ?? {};
         const where = options.where as FindOptionsWhere<Transfer>[];
         expect(where).toHaveLength(4);
@@ -157,7 +157,7 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
         const repository = source.getRepository(Transfer);
         const find = jest.spyOn(repository, 'find');
         const dao = new TransferDao(repository, mapper);
-        expect(await dao.searchByDescription('Holiday', [], 5)).toEqual([]);
+        expect(await dao.searchByName('Holiday', [], 5)).toEqual([]);
         expect(find).not.toHaveBeenCalled();
     });
 

@@ -24,7 +24,7 @@ import { CoinageDataService } from '../services/coinage.data-service';
 
 export enum TableColumn {
     Category = 'Category',
-    Description = 'Description',
+    Name = 'Name',
     Tags = 'Tags',
     Account = 'Account',
     Amount = 'Amount',
@@ -34,7 +34,7 @@ export enum TableColumn {
 
 export const TableColumnsFilterTypes: Record<TableColumn, FilterType> & { [key: string]: FilterType } = {
     Category: FilterType.MultiCheckbox,
-    Description: FilterType.TextBox,
+    Name: FilterType.TextBox,
     Tags: FilterType.MultiCheckbox,
     Contractor: FilterType.MultiCheckbox,
     Account: FilterType.MultiCheckbox,
@@ -56,7 +56,7 @@ export interface TableFilterFields {
     tagIds?: number[];
     excludedTagIds?: number[];
     category?: string;
-    description?: string;
+    name?: string;
     contractor?: string;
     account?: string;
     amountFrom?: number;
@@ -66,6 +66,15 @@ export interface TableFilterFields {
     showPlanned?: boolean;
     showFlagged?: boolean;
     [key: string]: Date | string | boolean | number | number[] | undefined;
+}
+
+export function migrateCachedTransferFilters(filters: TableFilterFields): TableFilterFields {
+    // Older clients cached the name filter under the former transfer description field.
+    const { description, ...currentFilters } = filters;
+    if (currentFilters.name === undefined && typeof description === 'string') {
+        currentFilters.name = description;
+    }
+    return currentFilters;
 }
 
 export type UiTransfer = TransferDTO & { typeSymbol: string; isTodayMarkerRow?: boolean };
@@ -81,7 +90,7 @@ export type UiTableRow = UiTransfer | { isTodayMarkerRow: boolean };
 })
 export class TransfersTableComponent implements OnInit, OnChanges {
     public static readonly EMPTY_CONTRACTOR = '−';
-    public static readonly EMPTY_DESCRIPTION = '−';
+    public static readonly EMPTY_NAME = '−';
 
     public readonly EMPTY_CONTRACTOR = TransfersTableComponent.EMPTY_CONTRACTOR;
     public readonly FilterType = FilterType;
@@ -147,7 +156,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
             if (this.filterCachePath) {
                 const cachedFilters = this.localStorage.getObject<TableFilterFields>(this.filterCachePath);
                 if (cachedFilters) {
-                    this.filter = cachedFilters;
+                    this.filter = migrateCachedTransferFilters(cachedFilters);
                 }
             }
             Rx.zip(
@@ -183,8 +192,8 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     }
 
     public onPerformFilter(event: OnFilterEvent) {
-        if (this.checkFilterEventColumnName<OnTextBoxFilterEvent>(event, TableColumn.Description)) {
-            this.filter.description = event.value;
+        if (this.checkFilterEventColumnName<OnTextBoxFilterEvent>(event, TableColumn.Name)) {
+            this.filter.name = event.value;
         } else if (this.checkFilterEventColumnName<OnMultiCheckboxFilterEvent>(event, TableColumn.Category)) {
             this.filter.categoryIds = event.selectedIds;
         } else if (this.checkFilterEventColumnName<OnMultiCheckboxFilterEvent>(event, TableColumn.Contractor)) {
@@ -223,7 +232,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     public isDisplayed(row: TransferDTO): boolean {
         return (
             (this.filter.category === undefined || this.caseInsensitiveIncludes(row.categoryName, this.filter.category)) &&
-            (this.filter.description === undefined || this.caseInsensitiveIncludes(row.description, this.filter.description)) &&
+            (this.filter.name === undefined || this.caseInsensitiveIncludes(row.name, this.filter.name)) &&
             (this.filter.account === undefined || this.caseInsensitiveIncludes(row.originAccountName, this.filter.account)) &&
             (this.filter.contractor === undefined ||
                 this.caseInsensitiveIncludes(row.contractorName ?? TransfersTableComponent.EMPTY_CONTRACTOR, this.filter.contractor)) &&
@@ -327,7 +336,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
             ids?.length ? ids.map((id) => options.find((option) => option.id === id)?.uiText ?? `#${id}`).join(', ') : fallback;
 
         addTextFilter('categoryIds', 'Category', selectedNames(this.filter.categoryIds, this.optionsForCheckboxFilters.categories, this.filter.category));
-        addTextFilter('description', 'Description', this.filter.description);
+        addTextFilter('name', 'Name', this.filter.name);
         addTextFilter('tagIds', 'Tags (any)', selectedNames(this.filter.tagIds, this.optionsForCheckboxFilters.tags));
         addTextFilter('excludedTagIds', 'Tags (none)', selectedNames(this.filter.excludedTagIds, this.optionsForCheckboxFilters.tags));
         addTextFilter('accountIds', 'Origin account', selectedNames(this.filter.accountIds, this.optionsForCheckboxFilters.accounts, this.filter.account));
@@ -358,7 +367,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     public removeFilter(key: string): void {
         const groups: Record<string, { fields: string[]; column?: TableColumn; options?: FilterOption[] }> = {
             categoryIds: { fields: ['categoryIds', 'category'], column: TableColumn.Category, options: this.optionsForCheckboxFilters.categories },
-            description: { fields: ['description'], column: TableColumn.Description },
+            name: { fields: ['name'], column: TableColumn.Name },
             tagIds: { fields: ['tagIds'], column: TableColumn.Tags, options: this.optionsForCheckboxFilters.tags },
             excludedTagIds: { fields: ['excludedTagIds'], column: TableColumn.Tags, options: this.optionsForCheckboxFilters.tags },
             accountIds: { fields: ['accountIds', 'account'], column: TableColumn.Account, options: this.optionsForCheckboxFilters.accounts },
@@ -448,7 +457,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
             amount: 0,
             currency: '',
             categoryName: '',
-            description: '',
+            name: '',
             receiptId: 0,
             typeSymbol: TransferType.OUTCOME.symbol,
             isTodayMarkerRow: true,

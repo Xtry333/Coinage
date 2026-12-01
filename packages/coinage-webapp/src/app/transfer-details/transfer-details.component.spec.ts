@@ -44,7 +44,8 @@ describe('TransferDetailsComponent', () => {
                 categoryPath: [],
                 contractor: 'Abc',
                 otherTransfers: [],
-                description: '',
+                name: '',
+                description: null,
                 categoryId: 1,
                 contractorId: 1,
                 originAccount: { name: 'Origin' },
@@ -73,6 +74,23 @@ describe('TransferDetailsComponent', () => {
     });
 
     it('should show page', () => {});
+
+    it('shows a nonempty description under the details with line breaks intact', () => {
+        component.transfer.name = 'Shopping';
+        component.transfer.description = 'First line.\nSecond line.';
+        fixture.detectChanges();
+        const description: HTMLElement = fixture.nativeElement.querySelector('app-section[header="Description"] p');
+        expect(description.textContent).toBe('First line.\nSecond line.');
+        expect(description.classList.contains('whitespace-pre-wrap')).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('Shopping');
+        expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+    });
+
+    it.each([null, ''])('hides an empty description (%p)', (description) => {
+        component.transfer.description = description;
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('app-section[header="Description"]')).toBeNull();
+    });
 
     it('shows created and edited dates below the transfer tables', () => {
         const metadata: HTMLParagraphElement | null = fixture.nativeElement.querySelector('p.mt-4');

@@ -373,7 +373,7 @@ export class ReceiptsController {
         return {
             id: transfer.id,
             date: transfer.date,
-            description: transfer.description,
+            name: transfer.name,
             amount: Number(transfer.amount),
             currency: transfer.currency.symbol,
             type:

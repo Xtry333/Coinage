@@ -60,7 +60,7 @@ describe('TransferTableComponent', () => {
     it('describes every applied filter using selected names and values, including cached dates', () => {
         storage.getObject.mockReturnValue({
             categoryIds: [1],
-            description: 'Lunch',
+            name: 'Lunch',
             accountIds: [2],
             amountFrom: 0,
             amountTo: 100,
@@ -74,7 +74,7 @@ describe('TransferTableComponent', () => {
 
         expect(component.appliedFilters).toEqual([
             { key: 'categoryIds', label: 'Category', value: 'Groceries' },
-            { key: 'description', label: 'Description', value: 'Lunch' },
+            { key: 'name', label: 'Name', value: 'Lunch' },
             { key: 'accountIds', label: 'Origin account', value: 'Cash' },
             { key: 'amount', label: 'Amount', value: '0 – 100' },
             { key: 'contractorIds', label: 'Contractor', value: 'Store' },
@@ -84,9 +84,22 @@ describe('TransferTableComponent', () => {
         ]);
     });
 
+    it.each([
+        { cached: { description: 'Lunch' }, expectedName: 'Lunch' },
+        { cached: { description: 'Old name', name: 'Current name' }, expectedName: 'Current name' },
+        { cached: { description: 'Old name', name: '' }, expectedName: '' },
+    ])('restores legacy cached name filters without overriding the current name: $cached', ({ cached, expectedName }) => {
+        storage.getObject.mockReturnValue({ ...cached, accountIds: [2] });
+        fixture.detectChanges();
+
+        expect(component.filter).toEqual({ name: expectedName, accountIds: [2] });
+        expect(component.filter).not.toHaveProperty('description');
+        expect(cached).toHaveProperty('description');
+    });
+
     it('does not count empty values, empty selections or disabled toggles as applied filters', () => {
         component.filter = {
-            description: ' ',
+            name: ' ',
             categoryIds: [],
             accountIds: [],
             contractorIds: [],
@@ -116,7 +129,7 @@ describe('TransferTableComponent', () => {
     });
 
     it('keeps the summary and clear link above the table when no transfers match', () => {
-        storage.getObject.mockReturnValue({ description: 'No matching transfers' });
+        storage.getObject.mockReturnValue({ name: 'No matching transfers' });
         fixture.detectChanges();
 
         const summary: HTMLElement = fixture.nativeElement.querySelector('app-applied-filters');
@@ -183,7 +196,7 @@ describe('TransferTableComponent', () => {
 
     it('hides the summary on tables without filters', () => {
         component.showFilters = false;
-        component.filter.description = 'Lunch';
+        component.filter.name = 'Lunch';
         fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('app-applied-filters')).toBeNull();
@@ -251,7 +264,7 @@ describe('TransferTableComponent', () => {
     });
 
     it('removes a clicked filter chip while preserving other filters and Clear all', () => {
-        storage.getObject.mockReturnValue({ categoryIds: [1], description: 'Lunch' });
+        storage.getObject.mockReturnValue({ categoryIds: [1], name: 'Lunch' });
         fixture.detectChanges();
         component.currentPage = 4;
         const emitted = jest.spyOn(component.tableFilter, 'emit');
@@ -259,19 +272,19 @@ describe('TransferTableComponent', () => {
         fixture.nativeElement.querySelector('button[aria-label="Remove Category filter: Groceries"]').click();
         fixture.detectChanges();
 
-        expect(component.filter).toEqual({ description: 'Lunch' });
+        expect(component.filter).toEqual({ name: 'Lunch' });
         expect(component.optionsForCheckboxFilters.categories[0].isSelected).toBe(false);
         expect(component.currentPage).toBe(1);
         expect(emitted).toHaveBeenCalledTimes(1);
-        expect(emitted).toHaveBeenLastCalledWith({ description: 'Lunch' });
-        expect(storage.setObject).toHaveBeenLastCalledWith('test.filters', { description: 'Lunch' });
+        expect(emitted).toHaveBeenLastCalledWith({ name: 'Lunch' });
+        expect(storage.setObject).toHaveBeenLastCalledWith('test.filters', { name: 'Lunch' });
         expect(fixture.nativeElement.querySelector('button[aria-label="Remove Category filter: Groceries"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('button[aria-label="Clear all filters"]')).not.toBeNull();
     });
 
     it.each([
         { key: 'categoryIds', filter: { categoryIds: [1], category: 'Groceries' }, column: 'Category' },
-        { key: 'description', filter: { description: 'Lunch' }, column: 'Description' },
+        { key: 'name', filter: { name: 'Lunch' }, column: 'Name' },
         { key: 'accountIds', filter: { accountIds: [2], account: 'Cash' }, column: 'Account' },
         { key: 'contractorIds', filter: { contractorIds: [3], contractor: 'Store' }, column: 'Contractor' },
         { key: 'amount', filter: { amountFrom: 0, amountTo: 100 }, column: 'Amount' },

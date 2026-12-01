@@ -25,6 +25,7 @@ describe('TransferItemDetailsComponent', () => {
                         getItemDetails: jest.fn().mockResolvedValue({
                             id: 12,
                             itemName: 'Milk',
+                            description: null,
                             isArchived: false,
                             tags: [{ id: 2, name: 'Food', color: null }],
                             usedPackaging: [],
@@ -49,6 +50,21 @@ describe('TransferItemDetailsComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('shows a nonempty description under the details with line breaks intact', () => {
+        component.item.description = 'Keep refrigerated.\nUse within three days.';
+        fixture.detectChanges();
+        const description: HTMLElement = fixture.nativeElement.querySelector('app-section[header="Description"] p');
+        expect(description.textContent).toBe('Keep refrigerated.\nUse within three days.');
+        expect(description.classList.contains('whitespace-pre-wrap')).toBe(true);
+        expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+    });
+
+    it.each([null, ''])('hides an empty description (%p)', (description) => {
+        component.item.description = description;
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('app-section[header="Description"]')).toBeNull();
     });
 
     it('links to the dedicated edit page while displaying item tags read-only', () => {

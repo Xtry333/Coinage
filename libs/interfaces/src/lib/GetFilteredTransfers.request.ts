@@ -6,7 +6,7 @@ import { PagedRequest } from '../partial/Paged.request';
 
 export class GetFilteredTransfersRequest extends PagedRequest {
     public transferIds?: number[];
-    public description?: string;
+    public name?: string;
     public amount?: Range<number>;
     public contractorIds?: number[];
     public categoryIds?: number[];

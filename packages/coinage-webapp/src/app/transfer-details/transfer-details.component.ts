@@ -27,7 +27,7 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     public showPage = false;
     public transfer!: TransferDetailsDTO;
 
-    public splitTransfer: SplitTransferDTO = { id: 0, description: '', amount: 0, categoryId: 0 };
+    public splitTransfer: SplitTransferDTO = { id: 0, name: '', amount: 0, categoryId: 0 };
     public totalPaymentToContractor = 0;
     public shouldShowSplit = false;
     public routeSubscription!: Rx.Subscription;
@@ -89,7 +89,7 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
         if (this.shouldShowSplit) {
             this.splitTransfer.amount = +(this.transfer.amount / 2).toFixed(2);
             this.splitTransfer.categoryId = this.transfer.categoryPath[this.transfer.categoryPath.length - 1].id;
-            this.splitTransfer.description = this.transfer.description;
+            this.splitTransfer.name = this.transfer.name;
             Rx.lastValueFrom(this.coinageData.getCategoryList()).then((categories) => {
                 this.categories = categories;
             });
@@ -101,7 +101,7 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
             this.coinageData
                 .postSplitTransaction(this.transfer.id, {
                     id: this.transfer.id,
-                    description: this.splitTransfer.description,
+                    name: this.splitTransfer.name,
                     amount: parseFloat(this.splitTransfer.amount?.toString()) ?? null,
                     categoryId: this.splitTransfer.categoryId,
                 })

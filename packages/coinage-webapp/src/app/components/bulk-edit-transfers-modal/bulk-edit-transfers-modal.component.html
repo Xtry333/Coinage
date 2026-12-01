@@ -8,14 +8,14 @@
 
     <form class="space-y-4" (ngSubmit)="onSave()">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <!-- Description -->
+            <!-- Name -->
             <div class="space-y-2">
-                <label class="block text-sm font-medium text-gray-700" for="bulkDescription"> Description </label>
+                <label class="block text-sm font-medium text-gray-700" for="bulkName"> Name </label>
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                    id="bulkDescription"
-                    [(ngModel)]="bulkEditData.description"
-                    name="description"
+                    id="bulkName"
+                    [(ngModel)]="bulkEditData.name"
+                    name="name"
                     type="text"
                     placeholder="Leave blank to keep existing"
                 />

@@ -19,7 +19,7 @@ export class GlobalSearchItemResult {
 
 export class GlobalSearchTransferResult {
     public id: number;
-    public description: string;
+    public name: string;
     public amount: number;
     public currencySymbol: string;
 
@@ -30,17 +30,9 @@ export class GlobalSearchTransferResult {
     public categoryName: string;
     public tags: EffectiveTagDTO[] = [];
 
-    public constructor(
-        id: number,
-        description: string,
-        amount: number,
-        currencySymbol: string,
-        date: Date,
-        categoryName: string,
-        contractorName?: string | null,
-    ) {
+    public constructor(id: number, name: string, amount: number, currencySymbol: string, date: Date, categoryName: string, contractorName?: string | null) {
         this.id = id;
-        this.description = description;
+        this.name = name;
         this.amount = amount;
         this.currencySymbol = currencySymbol;
         this.date = date;

@@ -64,6 +64,7 @@ export class EditItemComponent implements OnInit, OnDestroy {
                     [...new Set((item.tags ?? []).map((tag) => tag.id))],
                     item.isArchived ?? false,
                     item.kindCode ?? DEFAULT_ITEM_KIND,
+                    item.description,
                 );
             });
     }
@@ -89,6 +90,7 @@ export class EditItemComponent implements OnInit, OnDestroy {
             [...new Set(inputs.tagIds ?? [])],
             inputs.isArchived,
             inputs.kindCode ?? DEFAULT_ITEM_KIND,
+            inputs.description ?? null,
         );
         this.saving = true;
         try {

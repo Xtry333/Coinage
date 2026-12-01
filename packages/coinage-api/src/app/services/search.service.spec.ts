@@ -37,7 +37,7 @@ describe('SearchService', () => {
         it('should return empty results when nothing is found', async () => {
             userDao.getById.mockResolvedValue(makeMockUser([]) as any);
             itemDao.searchByNameOrBrand.mockResolvedValue([]);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             const request = new GlobalSearchRequest('test', 5, 5);
             const result = await service.globalSearch(1, request);
@@ -49,18 +49,18 @@ describe('SearchService', () => {
         it('should pass user account IDs to transfer search', async () => {
             userDao.getById.mockResolvedValue(makeMockUser([101, 102]) as any);
             itemDao.searchByNameOrBrand.mockResolvedValue([]);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             const request = new GlobalSearchRequest('query', 5, 5);
             await service.globalSearch(1, request);
 
-            expect(transferDao.searchByDescription).toHaveBeenCalledWith('query', [101, 102], 5);
+            expect(transferDao.searchByName).toHaveBeenCalledWith('query', [101, 102], 5);
         });
 
         it('should pass query and limit to item search', async () => {
             userDao.getById.mockResolvedValue(makeMockUser([]) as any);
             itemDao.searchByNameOrBrand.mockResolvedValue([]);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             const request = new GlobalSearchRequest('milk', 10, 5);
             await service.globalSearch(1, request);
@@ -77,7 +77,7 @@ describe('SearchService', () => {
                 category: Promise.resolve({ name: 'Groceries' }),
             };
             itemDao.searchByNameOrBrand.mockResolvedValue([mockItem] as any);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             const result = await service.globalSearch(1, new GlobalSearchRequest('Milk', 5, 5));
 
@@ -97,7 +97,7 @@ describe('SearchService', () => {
                 category: Promise.resolve(null),
             };
             itemDao.searchByNameOrBrand.mockResolvedValue([mockItem] as any);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             const result = await service.globalSearch(1, new GlobalSearchRequest('Uncategorized', 5, 5));
 
@@ -110,20 +110,20 @@ describe('SearchService', () => {
             const mockDate = new Date('2024-01-15');
             const mockTransfer = {
                 id: 20,
-                description: 'Grocery shopping',
+                name: 'Grocery shopping',
                 amount: 55.5,
                 currency: { symbol: 'PLN' },
                 date: mockDate,
                 category: { name: 'Food' },
                 contractor: { name: 'Lidl' },
             };
-            transferDao.searchByDescription.mockResolvedValue([mockTransfer] as any);
+            transferDao.searchByName.mockResolvedValue([mockTransfer] as any);
 
             const result = await service.globalSearch(1, new GlobalSearchRequest('Grocery', 5, 5));
 
             expect(result.transfers).toHaveLength(1);
             expect(result.transfers[0].id).toBe(20);
-            expect(result.transfers[0].description).toBe('Grocery shopping');
+            expect(result.transfers[0].name).toBe('Grocery shopping');
             expect(result.transfers[0].amount).toBe(55.5);
             expect(result.transfers[0].currencySymbol).toBe('PLN');
             expect(result.transfers[0].categoryName).toBe('Food');
@@ -135,14 +135,14 @@ describe('SearchService', () => {
             itemDao.searchByNameOrBrand.mockResolvedValue([]);
             const mockTransfer = {
                 id: 20,
-                description: 'Test',
+                name: 'Test',
                 amount: 10,
                 currency: { symbol: 'PLN' },
                 date: new Date(),
                 category: { name: 'Food' },
                 contractor: null,
             };
-            transferDao.searchByDescription.mockResolvedValue([mockTransfer] as any);
+            transferDao.searchByName.mockResolvedValue([mockTransfer] as any);
 
             const result = await service.globalSearch(1, new GlobalSearchRequest('Test', 5, 5));
 
@@ -152,7 +152,7 @@ describe('SearchService', () => {
         it('should use userId to fetch user from DAO', async () => {
             userDao.getById.mockResolvedValue(makeMockUser([]) as any);
             itemDao.searchByNameOrBrand.mockResolvedValue([]);
-            transferDao.searchByDescription.mockResolvedValue([]);
+            transferDao.searchByName.mockResolvedValue([]);
 
             await service.globalSearch(42, new GlobalSearchRequest('q', 5, 5));
 

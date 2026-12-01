@@ -25,7 +25,8 @@ import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 
 export interface NewTransferObject {
-    description: string;
+    name: string;
+    description?: string | null;
     amount: number;
     date: string;
     categoryId?: number;
@@ -102,6 +103,7 @@ export class CreateEditTransferComponent implements OnInit {
                         amount: transfer.amount,
                         categoryId: transfer.categoryId,
                         date: transfer.date.toISOString().slice(0, 10),
+                        name: transfer.name,
                         description: transfer.description,
                         contractorId: transfer.contractorId ?? undefined,
                         originAccountId: transfer.originAccount.id,
@@ -112,7 +114,7 @@ export class CreateEditTransferComponent implements OnInit {
                 });
             } else if (this.initialData) {
                 this.selectedTransferInputs = {
-                    description: this.initialData.description || '',
+                    name: this.initialData.name || '',
                     amount: this.initialData.amount || 0,
                     date: this.initialData.date || this.todayInputFormat,
                     categoryId: this.initialData.categoryId,
@@ -151,7 +153,7 @@ export class CreateEditTransferComponent implements OnInit {
             const itemChanges = this.calculateItemChanges();
             const granularTransfer = new GranularCreateEditTransferModelDTO(
                 this.transferId,
-                this.selectedTransferInputs.description,
+                this.selectedTransferInputs.name,
                 this.selectedTransferInputs.amount,
                 this.selectedTransferInputs.categoryId ?? 0,
                 this.selectedTransferInputs.contractorId ?? null,
@@ -161,16 +163,17 @@ export class CreateEditTransferComponent implements OnInit {
                 itemChanges,
                 this.selectedTransferInputs.targetAccountId ?? null,
                 [...new Set(this.selectedTransferInputs.tagIds ?? [])],
+                this.selectedTransferInputs.description ?? null,
             );
             console.log('Granular save:', granularTransfer);
             this.coinageData.postGranularSaveTransfer(granularTransfer).subscribe((result) => {
-                this.handleSaveResult(result, granularTransfer.categoryId, granularTransfer.description);
+                this.handleSaveResult(result, granularTransfer.categoryId, granularTransfer.name);
             });
         } else {
             // Use regular saving for new transfers
             const newTransfer = new CreateEditTransferModelDTO(
                 this.transferId,
-                this.selectedTransferInputs.description,
+                this.selectedTransferInputs.name,
                 this.selectedTransferInputs.amount,
                 this.selectedTransferInputs.categoryId ?? 0,
                 this.selectedTransferInputs.contractorId ?? null,
@@ -183,13 +186,13 @@ export class CreateEditTransferComponent implements OnInit {
             );
             console.log('Regular save:', newTransfer);
             this.coinageData.postCreateSaveTransfer(newTransfer).subscribe((result) => {
-                this.handleSaveResult(result, newTransfer.categoryId, newTransfer.description);
+                this.handleSaveResult(result, newTransfer.categoryId, newTransfer.name);
             });
         }
         this.coinageLocalStorageService.setNumber('lastUsedAccountId', this.selectedTransferInputs.originAccountId);
     }
 
-    private handleSaveResult(result: any, categoryId: number, description?: string): void {
+    private handleSaveResult(result: any, categoryId: number, name?: string): void {
         console.log(result);
         const cat = this.categories.find((c) => c.id === categoryId);
         if (result.error) {
@@ -199,7 +202,7 @@ export class CreateEditTransferComponent implements OnInit {
             this.saveSuccess.emit();
             this.notificationService.push({
                 title: `Transfer ${this.editMode ? 'Saved' : 'Added'}`,
-                message: description ?? this.categories.find((c) => c.id === categoryId)?.name ?? 'Saved Transfer',
+                message: name ?? this.categories.find((c) => c.id === categoryId)?.name ?? 'Saved Transfer',
                 linkTo: CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }),
             });
             this.clearInputData();
@@ -215,7 +218,7 @@ export class CreateEditTransferComponent implements OnInit {
                 if (result) {
                     this.notificationService.push({
                         title: `Transfer Removed`,
-                        message: `Transfer with ${this.selectedTransferInputs.description} has been deleted.`,
+                        message: `Transfer with ${this.selectedTransferInputs.name} has been deleted.`,
                     });
                     this.navigator.goTo(CoinageRoutes.DashboardPage.getUrl({}));
                 }
@@ -250,8 +253,8 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public onChangeCategory(): void {
-        if (this.selectedTransferInputs.categoryId === 1 && this.selectedTransferInputs.description === '') {
-            this.selectedTransferInputs.description = CreateEditTransferComponent.FUEL_TEMPLATE;
+        if (this.selectedTransferInputs.categoryId === 1 && this.selectedTransferInputs.name === '') {
+            this.selectedTransferInputs.name = CreateEditTransferComponent.FUEL_TEMPLATE;
         }
     }
 
@@ -263,7 +266,7 @@ export class CreateEditTransferComponent implements OnInit {
     public clearInputData(): void {
         if (this.initialData && !this.editMode) {
             this.selectedTransferInputs = {
-                description: this.initialData.description || '',
+                name: this.initialData.name || '',
                 amount: this.initialData.amount || 0,
                 date: this.initialData.date || this.todayInputFormat,
                 categoryId: this.initialData.categoryId,
@@ -281,7 +284,7 @@ export class CreateEditTransferComponent implements OnInit {
             }
         } else {
             this.selectedTransferInputs = {
-                description: '',
+                name: '',
                 amount: 0,
                 date: this.todayInputFormat,
                 categoryId: this.selectedTransferInputs?.categoryId,

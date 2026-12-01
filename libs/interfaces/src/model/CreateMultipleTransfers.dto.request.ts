@@ -82,7 +82,7 @@ export class CreateMultipleTransfersDTO {
 
     @IsOptional()
     @IsString()
-    public description?: string;
+    public name?: string;
 
     @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
@@ -121,7 +121,7 @@ export class CreateMultipleTransfersDTO {
     public items: ExistingItem[];
 
     public constructor(
-        description: string,
+        name: string,
         amount: number,
         categoryId: number,
         contractorId: number | null,
@@ -130,7 +130,7 @@ export class CreateMultipleTransfersDTO {
         receiptId: number | null,
         items: ExistingItem[] | undefined,
     ) {
-        this.description = description;
+        this.name = name;
         this.amount = amount;
         this.mainCategoryId = categoryId;
         this.contractorId = contractorId;

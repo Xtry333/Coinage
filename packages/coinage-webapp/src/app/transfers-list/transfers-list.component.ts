@@ -7,7 +7,7 @@ import { PaginationQueryParams } from '../core/pagination/pagination.component';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { WindowService } from '../core/services/window-service/window-service.service';
 import { CoinageDataService } from '../services/coinage.data-service';
-import { TableFilterFields } from '../transfers-table/transfers-table.component';
+import { migrateCachedTransferFilters, TableFilterFields } from '../transfers-table/transfers-table.component';
 
 @Component({
     selector: 'app-transfers-list',
@@ -53,7 +53,7 @@ export class TransfersListComponent implements OnInit, OnDestroy {
 
             const cachedFilters = this.localStorage.getObject<TableFilterFields>(this.TRANSFERS_FILTER_CACHE_PATH);
             if (cachedFilters) {
-                this.onPerformFilter(cachedFilters);
+                this.onPerformFilter(migrateCachedTransferFilters(cachedFilters));
             } else {
                 this.refreshData();
             }

@@ -1,6 +1,6 @@
 export interface SplitTransferDTO {
     id: number;
-    description: string;
+    name: string;
     amount: number;
     categoryId: number;
 }

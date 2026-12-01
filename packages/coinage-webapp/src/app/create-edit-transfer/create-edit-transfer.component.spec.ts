@@ -43,6 +43,48 @@ describe('CreateEditTransferComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it('loads, edits and clears the multiline description only for existing transfers', async () => {
+        const data = TestBed.inject(CoinageDataService);
+        TestBed.inject(ActivatedRoute).params = of({ id: '3' });
+        jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
+        jest.spyOn(data, 'getCategoryList').mockResolvedValue([]);
+        jest.spyOn(data, 'getContractorList').mockResolvedValue([]);
+        jest.spyOn(data, 'getAllAvailableAccounts').mockResolvedValue([]);
+        jest.spyOn(data, 'getTransferDetails').mockResolvedValue(
+            Object.assign(new TransferDetailsDTO(), {
+                id: 3,
+                name: 'Shopping',
+                description: 'First line.\nSecond line.',
+                amount: 10,
+                categoryId: 1,
+                date: new Date('2026-11-01'),
+                originAccount: { id: 1, name: 'Cash' },
+                targetAccount: { id: 17, name: 'Shop' },
+                items: [],
+            }),
+        );
+        const save = jest.spyOn(data, 'postGranularSaveTransfer').mockReturnValue(of({}));
+        component.redirectAfterSave = false;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea#description');
+        expect(fixture.nativeElement.querySelector('#name').value).toBe('Shopping');
+        expect(textarea.value).toBe('First line.\nSecond line.');
+        expect(textarea.getAttribute('autocomplete')).toBe('off');
+        textarea.value = 'Updated notes.\nSecond line.';
+        textarea.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        component.onClickSaveTransfer();
+        expect(save.mock.calls[0][0]).toMatchObject({ name: 'Shopping', description: 'Updated notes.\nSecond line.' });
+        textarea.value = '';
+        textarea.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        component.onClickSaveTransfer();
+        expect(save.mock.calls[1][0].description).toBe('');
+    });
+
     it('places direct tags after Date in a single form grid column', async () => {
         const data = TestBed.inject(CoinageDataService);
         TestBed.inject(ActivatedRoute).params = of({});
@@ -62,6 +104,7 @@ describe('CreateEditTransferComponent', () => {
         expect(tagsField.parentElement?.classList.contains('lg:grid-cols-3')).toBe(true);
         expect(tagsField.classList.contains('col-span-1')).toBe(true);
         expect(tagsField.querySelector('app-tag-badges')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('textarea#description')).toBeNull();
 
         component.selectedTransferInputs.amount = -1;
         fixture.detectChanges();
@@ -76,7 +119,7 @@ describe('CreateEditTransferComponent', () => {
     it('shows one effective tag when direct and inherited assignments overlap', () => {
         const tag = { id: 1, name: 'Holiday', color: null };
         component.availableTags = [tag];
-        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test', tagIds: [1] };
+        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', name: 'Test', tagIds: [1] };
         component.itemsInTransfer = [new ShoppingListItem(10, 'Sunscreen', 1, 10, 10, 0, 1, null, [tag])];
         expect(component.effectiveTags).toEqual([{ ...tag, isDirect: true, isInherited: true }]);
 
@@ -93,7 +136,7 @@ describe('CreateEditTransferComponent', () => {
         component.editMode = true;
         component.transferId = 3;
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test', tagIds: [1, 1] };
+        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', name: 'Test', tagIds: [1, 1] };
         component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 1, 10, 10, 0, 1, 5, [{ id: 2, name: 'Food', color: null }])];
 
         component.onClickSaveTransfer();
@@ -107,7 +150,7 @@ describe('CreateEditTransferComponent', () => {
         component.editMode = true;
         component.transferId = 3;
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', description: 'Test' };
+        component.selectedTransferInputs = { amount: 10, date: '2026-11-01', name: 'Test' };
         component.originalItemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 5, [], 41)];
         component.itemsInTransfer = [new ShoppingListItem(10, 'Cola', 1, 10, 10, 0, 1, 5, [], 42)];
         component.onClickSaveTransfer();
@@ -119,15 +162,17 @@ describe('CreateEditTransferComponent', () => {
         const data = TestBed.inject(CoinageDataService);
         const save = jest.spyOn(data, 'postCreateSaveTransfer').mockReturnValue(of({}));
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 13, date: '2026-11-01', description: 'Milk' };
+        component.selectedTransferInputs = { amount: 13, date: '2026-11-01', name: 'Milk' };
         component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 3, 5, 15, 2, 1)];
 
         component.onClickSaveTransfer();
 
         expect(save.mock.calls[0][0]).toMatchObject({
+            name: 'Milk',
             amount: 13,
             items: [expect.objectContaining({ amount: 3, price: 5, totalPrice: 15, setDiscount: 2 })],
         });
+        expect(save.mock.calls[0][0].description).toBeUndefined();
     });
 
     it.each([false, true])('blocks a negative calculated amount (edit: %s)', (editMode) => {
@@ -138,7 +183,7 @@ describe('CreateEditTransferComponent', () => {
         component.editMode = editMode;
         component.transferId = editMode ? 3 : 0;
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 0, originAccountId: 1, targetAccountId: 17, date: '2026-11-27', description: 'Return' };
+        component.selectedTransferInputs = { amount: 0, originAccountId: 1, targetAccountId: 17, date: '2026-11-27', name: 'Return' };
         component.itemsInTransfer = [new ShoppingListItem(10, 'Product', 6, -0.5, -3, 0, 1)];
         component.onTotalCostChanged(-3);
         expect(component.selectedTransferInputs.amount).toBe(-3);
@@ -164,7 +209,7 @@ describe('CreateEditTransferComponent', () => {
                 id: 3,
                 amount: 3,
                 date: new Date('2026-11-27'),
-                description: 'Return',
+                name: 'Return',
                 categoryId: 1,
                 originAccount: { id: 17, name: 'Shop' },
                 targetAccount: { id: 1, name: 'Cash' },
@@ -191,7 +236,7 @@ describe('CreateEditTransferComponent', () => {
     it('saves mixed positive and negative product lines with a nonnegative calculated total', () => {
         const save = jest.spyOn(TestBed.inject(CoinageDataService), 'postCreateSaveTransfer').mockReturnValue(of({}));
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 0, originAccountId: 1, targetAccountId: 17, date: '2026-11-27', description: 'Shopping' };
+        component.selectedTransferInputs = { amount: 0, originAccountId: 1, targetAccountId: 17, date: '2026-11-27', name: 'Shopping' };
         component.itemsInTransfer = [new ShoppingListItem(10, 'Product', 1, 5, 5, 0, 1), new ShoppingListItem(10, 'Product', 6, -0.5, -3, 0, 1)];
         component.onTotalCostChanged(component.signedItemsTotal);
         component.onClickSaveTransfer();
@@ -205,7 +250,7 @@ describe('CreateEditTransferComponent', () => {
         component.editMode = true;
         component.transferId = 3;
         component.redirectAfterSave = false;
-        component.selectedTransferInputs = { amount: 10 - setDiscount, date: '2026-11-01', description: 'Milk' };
+        component.selectedTransferInputs = { amount: 10 - setDiscount, date: '2026-11-01', name: 'Milk' };
         component.originalItemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, 2, 1, 5)];
         component.itemsInTransfer = [new ShoppingListItem(10, 'Milk', 2, 5, 10, setDiscount, 1, 5)];
 
@@ -231,7 +276,7 @@ describe('CreateEditTransferComponent', () => {
                 id: 3,
                 amount: 9,
                 date: new Date('2026-11-01'),
-                description: 'Milk',
+                name: 'Milk',
                 categoryId: 1,
                 originAccount: { id: 1, name: 'Cash' },
                 targetAccount: { id: 2, name: 'Shop' },

@@ -9,7 +9,7 @@ export class BulkEditTransferDTO {
 
     @IsOptional()
     @IsString()
-    public description?: string;
+    public name?: string;
 
     @IsOptional()
     @IsNumber()

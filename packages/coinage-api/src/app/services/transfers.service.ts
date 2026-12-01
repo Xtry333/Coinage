@@ -34,8 +34,8 @@ export class TransfersService {
             throw new Error('Category not found');
         }
 
-        if (!transfer.description) {
-            transfer.description = category.name;
+        if (!transfer.name) {
+            transfer.name = category.name;
         }
 
         return this.transferDao.save(transfer);
@@ -44,7 +44,7 @@ export class TransfersService {
     private toTransferDTO(transfer: Transfer): TransferDTO {
         return {
             id: transfer.id,
-            description: transfer.description,
+            name: transfer.name,
             amount: transfer.amount,
             currency: transfer.currency.symbol,
             type: this.getTransferType(transfer).value,

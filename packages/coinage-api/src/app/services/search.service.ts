@@ -41,12 +41,12 @@ export class SearchService {
     }
 
     private async searchTransfers(query: string, userAccountIds: number[], limit: number): Promise<GlobalSearchTransferResult[]> {
-        const transfers = await this.transferDao.searchByDescription(query, userAccountIds, limit);
+        const transfers = await this.transferDao.searchByName(query, userAccountIds, limit);
 
         return transfers.map((transfer) => {
             const result = new GlobalSearchTransferResult(
                 transfer.id,
-                transfer.description,
+                transfer.name,
                 transfer.amount,
                 transfer.currency.symbol,
                 transfer.date,

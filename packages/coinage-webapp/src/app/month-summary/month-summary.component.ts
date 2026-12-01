@@ -133,7 +133,7 @@ export class MonthSummaryComponent implements OnInit, OnDestroy {
         const dailyChange: number[] = new Array(this.summaryChartLabels.length).fill(0);
         const incrementalSum: number[] = new Array(this.summaryChartLabels.length).fill(0);
         const incrementalSumHidden = !!(
-            this.tableFilterParams.description ||
+            this.tableFilterParams.name ||
             (this.tableFilterParams.categoryIds?.length ?? 0) ||
             (this.tableFilterParams.contractorIds?.length ?? 0) > 0
         );

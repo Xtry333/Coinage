@@ -9,10 +9,12 @@ export class CreateEditItemDTO {
         tagIds?: number[],
         isArchived?: boolean,
         kindCode?: string,
+        description?: string | null,
     ) {
         this.tagIds = tagIds;
         this.isArchived = isArchived;
         this.kindCode = kindCode;
+        this.description = description;
     }
 
     @IsOptional()
@@ -29,4 +31,8 @@ export class CreateEditItemDTO {
     @IsString()
     @MaxLength(32)
     public kindCode?: string;
+
+    @IsOptional()
+    @IsString()
+    public description?: string | null;
 }

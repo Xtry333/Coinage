@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TransfersListComponent } from './transfers-list.component';
+import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { WindowService } from '../core/services/window-service/window-service.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 
@@ -10,13 +11,16 @@ describe('TransfersListComponent', () => {
     const dataService = {
         getAllFilteredTransfers: jest.fn(() => Promise.resolve({ transfers: [], totalCount: 0 })),
     };
+    const storage = { getObject: jest.fn() };
 
     beforeEach(async () => {
         dataService.getAllFilteredTransfers.mockClear();
+        storage.getObject.mockReset();
         await TestBed.configureTestingModule({
             declarations: [TransfersListComponent],
             providers: [
                 { provide: CoinageDataService, useValue: dataService },
+                { provide: CoinageStorageService, useValue: storage },
                 { provide: WindowService, useValue: { getWindow: () => ({ scroll: jest.fn() }) } },
             ],
         }).compileComponents();
@@ -32,11 +36,19 @@ describe('TransfersListComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it('uses the renamed name filter when restoring legacy cached filters', () => {
+        storage.getObject.mockReturnValue({ description: 'Lunch', accountIds: [2] });
+        fixture.detectChanges();
+
+        expect(dataService.getAllFilteredTransfers).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Lunch', accountIds: [2] }));
+        expect(component.filterParams).not.toHaveProperty('description');
+    });
+
     it('removes all previous request filters when clearing while preserving pagination', () => {
         component.filterParams = { page: 3, rowsPerPage: 50 };
         component.onPerformFilter({
             categoryIds: [1],
-            description: 'Lunch',
+            name: 'Lunch',
             accountIds: [2],
             contractorIds: [3],
             amountFrom: 0,
@@ -55,7 +67,7 @@ describe('TransfersListComponent', () => {
             amount: undefined,
             date: undefined,
         });
-        expect(component.filterParams.description).toBeUndefined();
+        expect(component.filterParams.name).toBeUndefined();
         expect(component.filterParams.categoryIds).toBeUndefined();
         expect(component.filterParams.accountIds).toBeUndefined();
         expect(component.filterParams.contractorIds).toBeUndefined();

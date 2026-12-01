@@ -7,7 +7,7 @@ export interface MockTransferDetailsDTO {
     categoryPath: string[];
     contractor: string;
     otherTransfers: unknown[];
-    description: string;
+    name: string;
     categoryId: number;
     contractorId: number;
     account: MockAccountDTO;
@@ -59,7 +59,7 @@ export function createMockTransferDetails(overrides: Partial<MockTransferDetails
         categoryPath: [],
         contractor: 'Test Contractor',
         otherTransfers: [],
-        description: 'Test description',
+        name: 'Test transfer',
         categoryId: 1,
         contractorId: 1,
         account: createMockAccount(),

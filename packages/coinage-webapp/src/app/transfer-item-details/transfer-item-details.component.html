@@ -71,6 +71,12 @@
                 </dl>
             </app-section>
 
+            @if (item.description) {
+                <app-section header="Description">
+                    <p class="text-sm break-words whitespace-pre-wrap text-gray-900">{{ item.description }}</p>
+                </app-section>
+            }
+
             <app-section header="Available packaging">
                 <app-item-packaging [itemId]="item.id" [readonly]="true"></app-item-packaging>
             </app-section>

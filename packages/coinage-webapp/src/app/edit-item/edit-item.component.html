@@ -64,6 +64,22 @@
                     </div>
                 </fieldset>
 
+                @if (selectedItemInputs.id) {
+                    <div class="space-y-2">
+                        <label class="block text-sm font-medium text-gray-700" for="itemDescription">Description</label>
+                        <textarea
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
+                            id="itemDescription"
+                            [(ngModel)]="selectedItemInputs.description"
+                            [disabled]="saving"
+                            name="itemDescription"
+                            rows="4"
+                            autocomplete="off"
+                            placeholder="Optional description"
+                        ></textarea>
+                    </div>
+                }
+
                 <div class="flex items-start gap-3">
                     <input
                         class="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"

@@ -207,10 +207,10 @@ describe('TransfersController', () => {
             ]);
             (transferDao.bulkUpdate as jest.Mock).mockResolvedValue(undefined);
 
-            const request = { transferIds: [1, 2], description: 'Updated' } as any;
+            const request = { transferIds: [1, 2], name: 'Updated' } as any;
             const result = await controller.bulkEditTransfers(mockUserId, request);
 
-            expect(transferDao.bulkUpdate).toHaveBeenCalled();
+            expect(transferDao.bulkUpdate).toHaveBeenCalledWith([1, 2], { name: 'Updated' });
             expect(result.insertedId).toBe(2);
             expect(result.error).toBeUndefined();
         });

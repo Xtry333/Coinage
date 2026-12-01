@@ -117,7 +117,7 @@ per-user tags or change unrelated authorization policies.
 ## Searching
 
 - Global search matches tag names case-insensitively and partially, in addition
-  to existing item name/brand and transfer description matches.
+  to existing item name/brand and transfer name matches.
 - Transfer searches match either direct assignments or tags of their current
   items and retain source/target account restrictions.
 - `GetFilteredTransfersRequest.tagIds` filters by any selected effective tag.

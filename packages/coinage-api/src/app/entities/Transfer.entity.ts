@@ -30,8 +30,11 @@ export class Transfer extends WithDateEntity {
     @PrimaryGeneratedColumn()
     public id!: number;
 
-    @Column({ name: 'description', type: 'text', nullable: false })
-    public description!: string;
+    @Column({ name: 'name', type: 'text', nullable: false })
+    public name!: string;
+
+    @Column({ type: 'text', nullable: true })
+    public description: string | null = null;
 
     @Column({ name: 'amount', type: 'decimal', precision: 20, scale: 2, default: 0, nullable: false, transformer: new DecimalToNumberTransformer() })
     public amount!: number;
