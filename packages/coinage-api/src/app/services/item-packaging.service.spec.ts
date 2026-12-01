@@ -21,6 +21,17 @@ const input: ItemPackagingInput = {
 
 describe('packaging validation', () => {
     it.each([
+        { quantityUnit: '' },
+        { quantityUnit: 'stone' },
+        { quantityUnit: 7 },
+        { quantityUnit: false },
+        { quantityUnit: 'kg', measurements: [{ kind: 'mass', value: 500, unit: 'g' }] },
+        { quantityUnit: 'kg', containedPackagingId: 1, containedCount: 2, measurements: [] },
+    ])('rejects invalid or conflicting variable-quantity input: %p', (patch) => {
+        expect(() => validatePackaging({ name: 'Loose', measurements: [], ...patch } as ItemPackagingInput)).toThrow();
+    });
+
+    it.each([
         { weight: 0, weightUnit: 'g' },
         { weight: -1, weightUnit: 'kg' },
         { volume: Infinity },
@@ -198,6 +209,31 @@ describe('ItemPackagingService', () => {
         expect(otherProduct.weight).toBe(400);
         expect(first).not.toHaveProperty('containerId');
         expect(items.findOne).toHaveBeenCalledWith({ where: { id: 10 }, lock: { mode: 'pessimistic_write' }, loadEagerRelations: false });
+    });
+
+    it('saves normalized variable units without inventing a fixed measurement and versions basis changes', async () => {
+        const original = await service.save(10, { name: 'Loose', quantityUnit: ' KG ', measurements: [] });
+        expect(original).toMatchObject({ quantityUnit: 'kg', measurements: [], weight: null, volume: null, itemCount: null });
+        expect((await service.list(10))[0].quantityUnit).toBe('kg');
+        await expect(
+            service.save(
+                10,
+                {
+                    name: 'Loose',
+                    quantityUnit: 'g',
+                    measurements: [],
+                    correctExistingPackaging: true,
+                    acknowledgeHistoricalImpact: true,
+                },
+                original.id,
+            ),
+        ).rejects.toThrow('replacement');
+        const replacement = await service.save(10, { name: 'Loose g', quantityUnit: 'g', measurements: [] }, original.id);
+        expect(replacement).toMatchObject({ quantityUnit: 'g', isArchived: false });
+        expect(variants[0]).toMatchObject({ quantityUnit: 'kg', isArchived: true });
+        await expect(service.save(10, { name: 'Box', containedPackagingId: replacement.id, containedCount: 2, measurements: [] })).rejects.toThrow(
+            'cannot be contained',
+        );
     });
 
     it('stores optional coverage and pieces as typed rows, without fixed sizing columns', async () => {

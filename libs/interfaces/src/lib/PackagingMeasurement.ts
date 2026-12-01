@@ -1,3 +1,5 @@
+import { roundMoney } from '../utils/money';
+
 export type PackagingMeasurementKind = 'mass' | 'volume' | 'count' | 'coverage' | 'length' | 'energy';
 
 /** Units that can describe a variable purchase quantity rather than fixed package contents. */
@@ -157,4 +159,58 @@ export function packagingQuantityStandardRates(price: number, unit: string): Pac
     const definition = PACKAGING_MEASUREMENTS.find((entry) => entry.kind !== 'count' && entry.units.includes(normalized));
     if (!definition) return [];
     return packagingStandardRates(price, [{ kind: definition.kind, value: 1, unit: normalized }]);
+}
+
+/** Number of target units in one source unit, or null for incompatible dimensions. */
+export function packagingQuantityConversion(from: string, to: string): number | null {
+    const source = packagingQuantityStandardRates(1, from)[0];
+    const target = packagingQuantityStandardRates(1, to)[0];
+    if (!source || !target || source.kind !== target.kind) return null;
+    // Price comparisons intentionally display m³ separately, but volume units
+    // are physically compatible: normalize their rates to litres for conversion.
+    const sourceRate = source.value / (source.unit === 'm3' ? 1000 : 1);
+    const targetRate = target.value / (target.unit === 'm3' ? 1000 : 1);
+    return targetRate / sourceRate;
+}
+
+export interface PackagingPurchase {
+    quantity: number;
+    price: number;
+    /** Basis of the numeric quantity and rate, independent of the current package selection. */
+    quantityUnit?: string | null;
+}
+
+/** Reject conversions that cannot be stored at six-decimal rate precision without loss. */
+export function convertPackagingPurchase(purchase: PackagingPurchase, to: string): Pick<PackagingPurchase, 'quantity' | 'price'> | null {
+    if (!purchase.quantityUnit || !Number.isFinite(purchase.quantity) || purchase.quantity < 0 || !Number.isFinite(purchase.price)) return null;
+    const factor = packagingQuantityConversion(purchase.quantityUnit, to);
+    if (factor == null) return null;
+    const quantity = Number((purchase.quantity * factor).toPrecision(15));
+    const exactPrice = purchase.price / factor;
+    const price = Number(exactPrice.toFixed(6));
+    const originalTotal = purchase.quantity * purchase.price;
+    const convertedTotal = quantity * price;
+    if (![quantity, exactPrice, price, originalTotal, convertedTotal].every(Number.isFinite)) return null;
+    if ((purchase.quantity !== 0 && quantity === 0) || (purchase.price !== 0 && exactPrice === 0)) return null;
+    // Ignore binary floating-point noise, not meaningful decimal digits.
+    if (Math.abs(price - exactPrice) > Math.abs(exactPrice) * Number.EPSILON * 8) return null;
+    if (roundMoney(originalTotal) !== roundMoney(convertedTotal)) return null;
+    return { quantity, price };
+}
+
+export function purchaseStandardRates(
+    price: number,
+    packaging: { quantityUnit?: string | null; measurements?: PackagingMeasurement[] },
+): PackagingMeasurement[] {
+    return packaging.quantityUnit ? packagingQuantityStandardRates(price, packaging.quantityUnit) : packagingStandardRates(price, packaging.measurements ?? []);
+}
+
+/** Quantities with different bases must not be added together. */
+export function packagingQuantitySummary(lines: readonly { quantity: number; quantityUnit?: string | null }[]): string {
+    const totals = new Map<string, number>();
+    for (const line of lines) {
+        const unit = line.quantityUnit ?? '';
+        totals.set(unit, (totals.get(unit) ?? 0) + line.quantity);
+    }
+    return [...totals].map(([unit, quantity]) => `${Number(quantity.toFixed(6))}${unit ? ` ${measurementUnitLabel(unit)}` : ''}`).join(' · ');
 }

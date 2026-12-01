@@ -43,9 +43,16 @@
                             <td class="px-4 py-3 text-sm text-gray-900">
                                 {{ formatPackaging(details) }}
                             </td>
-                            <td class="px-4 py-3 text-right font-mono text-sm text-gray-900">{{ details.unitPrice | plnCurrency }}</td>
+                            <td class="px-4 py-3 text-right font-mono text-sm text-gray-900">
+                                {{ details.unitPrice | plnCurrency: true : (details.packagingQuantityUnit ? 6 : 2) }}
+                                @if (details.packagingQuantityUnit) {
+                                    /{{ unitLabel(details.packagingQuantityUnit) }}
+                                }
+                            </td>
                             <td class="px-4 py-3 text-right text-sm text-gray-900">{{ getStandardPrice(details) }}</td>
-                            <td class="px-4 py-3 text-right text-sm text-gray-900">{{ details.quantity }}</td>
+                            <td class="px-4 py-3 text-right text-sm text-gray-900">
+                                {{ details.quantity }} {{ details.packagingQuantityUnit ? unitLabel(details.packagingQuantityUnit) : '' }}
+                            </td>
                             <td class="px-4 py-3 text-right font-mono text-sm font-medium text-gray-900">
                                 {{ (details.totalPrice ?? details.unitPrice * details.quantity) - (details.setDiscount ?? 0) | plnCurrency }}
                             </td>
@@ -61,8 +68,8 @@
                             <td class="px-4 py-3 text-sm text-gray-900"></td>
                             <td class="px-4 py-3 text-sm text-gray-900"></td>
                             <td class="px-4 py-3 text-right text-sm text-gray-900">{{ totalItems }}</td>
-                            <td class="px-4 py-3 text-right text-sm text-gray-900">Avg: {{ (totalQuantity / totalItems).toFixed(3) }}/T</td>
-                            <td class="px-4 py-3 text-right text-sm text-gray-900">{{ totalQuantity }}</td>
+                            <td class="px-4 py-3 text-right text-sm text-gray-900">Avg: {{ averageQuantity }}</td>
+                            <td class="px-4 py-3 text-right text-sm text-gray-900">{{ quantitySummary }}</td>
                             <td class="px-4 py-3 text-right font-mono text-sm font-bold text-gray-900">{{ totalPrice | plnCurrency }}</td>
                             <td class="px-4 py-3 text-sm text-gray-900"></td>
                             <td class="px-4 py-3 text-sm text-gray-900"></td>

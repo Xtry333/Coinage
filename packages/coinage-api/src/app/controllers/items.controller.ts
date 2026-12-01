@@ -75,6 +75,7 @@ export class ItemsController {
                 packagingId: transferItem.packagingId ?? null,
                 packagingMeasurements: measurements,
                 packagingName: transferItem.packaging?.name ?? null,
+                packagingQuantityUnit: transferItem.packaging?.quantityUnit ?? null,
                 // Initialize with this transfer item's data
                 lastUsedDate: transfer.createdDate,
                 lastUnitPrice: transferItem.unitPrice,
@@ -140,6 +141,7 @@ export class ItemsController {
             usedPackaging.set(line.packagingId, {
                 id: line.packagingId,
                 name: line.packaging?.name ?? null,
+                quantityUnit: line.packaging?.quantityUnit ?? null,
                 measurements: this.packagingMeasurements(line),
             });
         }
@@ -211,6 +213,7 @@ export class ItemsController {
             totalPrice: transferItem.totalSetPrice,
             setDiscount: transferItem.totalSetDiscount,
             packagingName: transferItem.packaging?.name ?? null,
+            packagingQuantityUnit: transferItem.packaging?.quantityUnit ?? null,
         };
     }
 }

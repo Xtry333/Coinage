@@ -15,6 +15,8 @@ CONSTRAINTS & FORMATTING RULES:
    - 'price' is ALWAYS the unit price (price per single unit or per kg/l), NOT the line total.
    - If only the line total is visible on the receipt, compute: price = (lineTotal - lineDiscount) / quantity.
    - For weighted items (e.g. "0.456 kg"), set quantity to the weight/volume value (e.g. 0.456) and price to the per-unit rate (e.g. price per kg).
+   - Add 'quantityUnit' for variable-weight/volume/length/coverage/energy purchases: g, kg, ml, cl, l, m3, m2, mm, cm, m, wh, or kwh. It describes BOTH quantity and the quoted price basis. Use null for package counts or when the basis is unknown.
+   - A size in a product name (e.g. a 500 g bag bought twice) is fixed package contents, NOT the purchase quantity unit: quantity=2, quantityUnit=null. Do not copy purchase weights into fixed package contents.
    - Product-specific discount lines (e.g. 'RABAT', 'Opust', 'Promocja') are NOT separate items. Subtract the discount from the affected line total before computing the unit price for that item.
    - Preserve signed amounts: a returned product, returned bottle deposit ('ZWROT KAUCJI'), or standalone basket coupon can have a NEGATIVE unit price. Keep quantity nonnegative and place the sign on price.
    - Bottle deposits charged ('KAUCJA') and returned are separate item lines, not part of a drink's price. Preserve separate charge and return lines, even when their names match.
@@ -35,7 +37,8 @@ SCHEMA:
     {
       "name": "<Polish name>",
       "price": <unit price as number>,
-      "quantity": <number>
+      "quantity": <number>,
+      "quantityUnit": "<unit | null>"
     }
   ],
   "rawText": "<copy of the raw OCR input text, verbatim | null>",
@@ -47,7 +50,7 @@ INSTRUCTIONS FOR ITEM CORRECTION:
 - Do not translate brand names or well-known product names that are commonly used in Poland, but correct obvious OCR errors that would make the name unrecognizable or nonsensical in Polish (or English) context.
 - Uncompress item names from shortened forms if the context allows it (e.g., 'Nap' -> 'Napój').
 - Do not guess prices for items that don't exist in the text.
-- Round numbers only if strictly necessary by standard currency rules (2 decimals).
+- Preserve up to 6 decimals for unit prices, particularly rates per gram/ml/Wh. Only line and receipt totals are rounded to 2 decimals.
 
 INPUT EXAMPLE CONTEXT (Internal Knowledge):
 - Recognize patterns like 'F', 'I', 'X' next to price as VAT category flags, not quantity multipliers.

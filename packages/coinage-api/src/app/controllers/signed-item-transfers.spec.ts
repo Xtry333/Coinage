@@ -10,8 +10,6 @@ import {
     ShoppingListItem,
 } from '@app/interfaces';
 
-import { ReceiptsController } from './receipts.controller';
-import { TransferController } from './transfer.controller';
 import { AccountDao } from '../daos/account.dao';
 import { CategoryDao } from '../daos/category.dao';
 import { ContractorDao } from '../daos/contractor.dao';
@@ -22,6 +20,7 @@ import { TransferDao } from '../daos/transfer.dao';
 import { Account } from '../entities/Account.entity';
 import { Category, TransferTypeEnum } from '../entities/Category.entity';
 import { Item } from '../entities/Item.entity';
+import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { Receipt } from '../entities/Receipt.entity';
 import { Transfer } from '../entities/Transfer.entity';
 import { User } from '../entities/User.entity';
@@ -30,8 +29,10 @@ import { EtherealTransferService } from '../services/ethereal-transfer.service';
 import { ItemPackagingService } from '../services/item-packaging.service';
 import { ItemsService } from '../services/items.service';
 import { TransferItemsService } from '../services/transfer-items.service';
-import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { TransfersService } from '../services/transfers.service';
+import { SaveTransfersService } from '../services/transfers/save-transfers.service';
+import { ReceiptsController } from './receipts.controller';
+import { TransferController } from './transfer.controller';
 
 describe('signed items across transfer and receipt endpoints', () => {
     function setup() {
@@ -110,6 +111,7 @@ describe('signed items across transfer and receipt endpoints', () => {
             transferController,
             transferDao,
             transferItems,
+            packaging,
             saved,
         };
     }
@@ -136,6 +138,31 @@ describe('signed items across transfer and receipt endpoints', () => {
         const details = await context.receiptController.getReceiptDetails(4);
         expect(details.totalTransferred).toBe(subtotal);
         expect(details.totalAmount).toBe(subtotal);
+    });
+
+    it('saves weighed purchases with precise rates and rejects a mismatched declared price basis', async () => {
+        const context = setup();
+        context.packaging.resolve.mockResolvedValue(Object.assign(new ItemPackaging(), { id: 11, itemId: 10, quantityUnit: 'g' }));
+        const item = { itemId: 10, name: 'Apples', price: 0.018, quantity: 420, quantityUnit: 'g', packagingId: 11, isNew: false, included: true };
+        await context.receiptController.confirmReceipt(context.user, 4, {
+            originAccountId: 1,
+            date: '2026-12-01',
+            contractorId: null,
+            items: [item],
+        });
+        const transfer = [...context.saved.values()][0];
+        expect(transfer.amount).toBe(7.56);
+        expect(transfer.transferItems[0]).toMatchObject({ quantity: 420, unitPrice: 0.018, totalSetPrice: 7.56, packagingId: 11 });
+        context.transferDao.save.mockClear();
+        await expect(
+            context.receiptController.confirmReceipt(context.user, 4, {
+                originAccountId: 1,
+                date: '2026-12-01',
+                contractorId: null,
+                items: [{ ...item, quantityUnit: 'kg' }],
+            }),
+        ).rejects.toThrow('selected packaging unit');
+        expect(context.transferDao.save).not.toHaveBeenCalled();
     });
 
     it('rounds individual receipt lines before adding the category and receipt totals', async () => {

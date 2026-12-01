@@ -371,6 +371,38 @@ describe('ItemPackagingComponent', () => {
         expect(component.draft).not.toHaveProperty('containerId');
     });
 
+    it('saves a kg quantity basis without a fixed mass and preserves it when editing or duplicating', async () => {
+        component.start(variant);
+        component.onQuantityUnitChanged('kg');
+        expect(component.valid).toBe(true);
+        expect(currentDraft()).toMatchObject({ quantityUnit: 'kg', measurements: [], containedPackagingId: null });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('input[name="measurement-mass"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('select[name="quantityUnit"]')).not.toBeNull();
+        expect(component.draftSummary).toContain('variable quantity · kg');
+        await component.save();
+        expect(data.saveItemPackaging).toHaveBeenCalledWith(10, expect.objectContaining({ quantityUnit: 'kg', measurements: [] }), undefined);
+        const weighed = { ...variant, quantityUnit: 'kg', measurements: [] };
+        component.start(weighed);
+        expect(currentDraft().quantityUnit).toBe('kg');
+        component.variants = [weighed];
+        component.start(weighed, true);
+        component.correctExistingPackaging = true;
+        component.onQuantityUnitChanged('g');
+        expect(component.valid).toBe(false);
+    });
+
+    it('excludes variable packages from containment options and clears variable mode on choosing containment', () => {
+        const variable = { ...variant, id: 8, quantityUnit: 'kg', measurements: [] };
+        component.variants = [variant, variable];
+        component.start();
+        expect(component.containedOptions.map((option) => option.id)).toEqual([variant.id]);
+        component.onQuantityUnitChanged('kg');
+        component.onContainedPackagingChanged(variant.id);
+        expect(currentDraft().quantityUnit).toBeNull();
+    });
+
     it('adds and removes optional coverage and pieces without displaying mandatory grocery fields', async () => {
         component.start();
         currentDraft().name = 'Tile box';

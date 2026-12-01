@@ -11,7 +11,7 @@ export class TransferItem {
     @PrimaryGeneratedColumn()
     public id!: number;
 
-    @Column({ type: 'decimal', default: 0, precision: 12, scale: 2, nullable: false, transformer: new DecimalToNumberTransformer() })
+    @Column({ type: 'decimal', default: 0, precision: 20, scale: 6, nullable: false, transformer: new DecimalToNumberTransformer(6) })
     public unitPrice!: number;
 
     @Column({ type: 'decimal', default: 0, precision: 12, scale: 2, nullable: false, transformer: new DecimalToNumberTransformer() })

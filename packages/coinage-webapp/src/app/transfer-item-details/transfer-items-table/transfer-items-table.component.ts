@@ -1,7 +1,15 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { faReceipt, IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
-import { formatPackagingMeasurement, ItemDetailsDTO, measurementUnitLabel, packagingStandardRates, TransferWithItemDetailsDTO } from '@app/interfaces';
+import {
+    formatPackagingMeasurement,
+    ItemDetailsDTO,
+    measurementUnitLabel,
+    packagingQuantityLabel,
+    packagingQuantitySummary,
+    purchaseStandardRates,
+    TransferWithItemDetailsDTO,
+} from '@app/interfaces';
 
 import { CoinageRoutes } from '../../app-routing/app-routes';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
@@ -31,6 +39,7 @@ export class TransferItemsTableComponent {
     public readonly EMPTY_CONTRACTOR = TransferItemsTableComponent.EMPTY_CONTRACTOR;
     public readonly TableColumn = TableColumn;
     public readonly CoinageRoutes = CoinageRoutes;
+    public readonly unitLabel = measurementUnitLabel;
 
     public receiptIcon: IconDefinition = faReceipt;
 
@@ -63,14 +72,19 @@ export class TransferItemsTableComponent {
 
     public formatPackaging(details: TransferWithItemDetailsDTO): string {
         return (
-            [details.packagingName, ...(details.packagingMeasurements ?? []).map(formatPackagingMeasurement)].filter(Boolean).join(' · ') ||
-            TransferItemsTableComponent.EMPTY_DESCRIPTION
+            [
+                details.packagingName,
+                details.packagingQuantityUnit ? packagingQuantityLabel(details.packagingQuantityUnit) : null,
+                ...(details.packagingMeasurements ?? []).map(formatPackagingMeasurement),
+            ]
+                .filter(Boolean)
+                .join(' · ') || TransferItemsTableComponent.EMPTY_DESCRIPTION
         );
     }
 
     public getStandardPrice(details: TransferWithItemDetailsDTO): string {
         return (
-            packagingStandardRates(details.unitPrice, details.packagingMeasurements ?? [])
+            purchaseStandardRates(details.unitPrice, { quantityUnit: details.packagingQuantityUnit, measurements: details.packagingMeasurements })
                 .map((rate) => `${rate.value.toFixed(3)} zł/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`)
                 .join(' · ') || '—'
         );
@@ -86,6 +100,17 @@ export class TransferItemsTableComponent {
 
     public get totalQuantity(): number {
         return this.transfersWithItem.reduce((acc, transferItem) => (acc += transferItem.quantity), 0);
+    }
+
+    public get quantitySummary(): string {
+        return packagingQuantitySummary(this.transfersWithItem.map((line) => ({ quantity: line.quantity, quantityUnit: line.packagingQuantityUnit })));
+    }
+
+    public get averageQuantity(): string {
+        const units = new Set(this.transfersWithItem.map((line) => line.packagingQuantityUnit ?? ''));
+        if (units.size !== 1 || !this.totalItems) return '—';
+        const unit = this.transfersWithItem[0].packagingQuantityUnit;
+        return `${(this.totalQuantity / this.totalItems).toFixed(3)}${unit ? ` ${measurementUnitLabel(unit)}` : ''}/T`;
     }
 
     public get totalItems(): number {

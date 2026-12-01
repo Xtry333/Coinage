@@ -29,7 +29,22 @@
 
 There can be at most one measurement of each kind per package. Values must be finite and positive, with integer pieces. Unit aliases `m²`, `m³`, `kWh`, `ks`, and `szt` are normalized on input. Empty measurements mean unknown/not applicable, never zero.
 
-These are fixed package measurements, **not actual consumption on a bill or a purchase's quantity/pricing unit**. Purchase-level units and variable-weight measurements remain separate future work; do not create a new package for every electricity bill or weighing.
+These are fixed package measurements, **not actual consumption on a bill or a purchase's quantity/pricing unit**. Use variable-quantity mode below for weighing or metered quantities; do not create a fixed-size package for every weighing or bill.
+
+### Variable quantities (for example kg without a fixed mass)
+
+- In the package editor, set **Purchase quantity basis** to **Variable quantity · kg** and leave fixed measurements empty. The same product can still have separate fixed-size bags/boxes.
+- `quantityUnit` is optional: null preserves existing package-count behavior. Supported units are `g`, `kg`, `ml`, `cl`, `l`, `m3`, `m2`, `mm`, `cm`, `m`, `wh`, and `kwh`. Aliases/casing are normalized by the API.
+- For a kg variant, quantity **0.42** and unit price **18** mean **0.42 kg × 18 zł/kg = 7.56 zł**. No fixed 1 kg measurement is invented.
+- Variable packages cannot have fixed contents, contain another package, or be contained. API validation and PostgreSQL triggers enforce this distinction.
+- Changing the quantity basis, including kg ↔ g or fixed ↔ variable, requires a replacement variant. Corrections can rename a variable variant but cannot reinterpret historical quantities/prices.
+- Price comparisons use the selected unit directly and normalize compatible units (0.018 zł/g = 18 zł/kg). Unit prices support six decimals; financial totals still use cents. Quantity summaries keep package counts, kg, etc. separate.
+- Unit conversions that would lose rate precision or change the monetary line total are rejected without changing the selection or numbers. Keep the current unit in that case.
+- Clearing a packaging selection retains the draft's numeric quantity/rate basis for a later reselection. An explicit no-packaging save still omits the unit. Inline-created packaging is subject to the same receipt-unit compatibility checks as existing options.
+- Receipt extraction includes an optional `quantityUnit` for a weighed/metered purchase, distinct from a size printed in a product name. Review requires explicit confirmation, offers compatible variable packages, and converts quantity and price together when changing g ↔ kg, etc. New/unmatched weighed products need a catalog variant first, or an explicit no-packaging choice; the system never invents fixed contents from an OCR weight.
+- The older multiple-transfer entry flow still has no package selector. Use the main transfer editor or receipt review for variable-quantity purchases.
+
+Apply `1796083201000-AddVariablePackagingQuantity.ts` before starting the updated API. It adds nullable `product_packaging.quantity_unit`, integrity triggers, the V2 packaging view and six-decimal purchase unit prices. Existing variants and purchases are unchanged. Earlier migrations and SQL versions are not edited.
 
 Ten boxes of tiles derive 14.4 m² and 80 pieces. Ten packages without an explicit pieces measurement do not acquire one: the deprecated `itemCount` response projection retains the old structural count for compatibility, but new measurement labels and per-piece rates use only declared pieces. Size-less named variants such as `Luzem` remain valid; this change does not introduce a separate packaging-form classification.
 

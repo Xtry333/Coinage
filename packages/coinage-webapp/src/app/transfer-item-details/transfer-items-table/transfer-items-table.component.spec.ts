@@ -25,6 +25,22 @@ describe('TransferTableComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it('compares variable kg rates and does not add kg to package counts', () => {
+        const line = {
+            packagingId: 7,
+            packagingName: 'Loose',
+            packagingQuantityUnit: 'kg',
+            packagingMeasurements: [],
+            quantity: 0.42,
+            unitPrice: 18,
+        } as TransferWithItemDetailsDTO;
+        expect(component.formatPackaging(line)).toBe('Loose · variable quantity · kg');
+        expect(component.getStandardPrice(line)).toBe('18.000 zł/kg');
+        component.transfersWithItem = [line, { quantity: 2, unitPrice: 3 } as TransferWithItemDetailsDTO];
+        expect(component.quantitySummary).toBe('0.42 kg · 2');
+        expect(component.averageQuantity).toBe('—');
+    });
+
     it.each([null, 7])('does not infer a legacy size for packaging selection %p with unknown contents', (packagingId) => {
         component.item = { container: { size: 500, unit: Unit.ML } } as ItemDetailsDTO;
         const line = { packagingId, unitPrice: 12 } as TransferWithItemDetailsDTO;

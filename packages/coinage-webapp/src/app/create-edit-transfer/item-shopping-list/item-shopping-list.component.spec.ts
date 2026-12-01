@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgSelectModule } from '@ng-select/ng-select';
 
-import { CreateEditItemDTO, ItemWithLastUsedPriceDTO, ShoppingListItem } from '@app/interfaces';
+import { CreateEditItemDTO, ItemPackagingDTO, ItemWithLastUsedPriceDTO, ShoppingListItem } from '@app/interfaces';
 
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
@@ -41,6 +41,60 @@ describe('ItemShoppingListComponent', () => {
     it('should create', async () => {
         await load();
         expect(component).toBeTruthy();
+    });
+
+    it('keeps decimal weighed quantities and converts compatible price bases without changing the line total', async () => {
+        const item = Object.assign(new ShoppingListItem(12, 'Apples', 0.42, 18, 7.56, 0, 5), { packagingQuantityUnit: 'kg' });
+        component.preselectedItems = [item];
+        component.ngOnChanges();
+        await load();
+        expect(fixture.nativeElement.querySelector('.quantity-input').getAttribute('step')).toBe('any');
+        expect(fixture.nativeElement.querySelector('.price-input').getAttribute('aria-label')).toBe('Price per kg');
+        component.onPackagingChanged(item, { id: 9, quantityUnit: 'g' } as ItemPackagingDTO);
+        expect(item).toMatchObject({ packagingId: 9, packagingQuantityUnit: 'g', amount: 420, price: 0.018, totalPrice: 7.56 });
+    });
+
+    it('does not reuse an unknown per-package catalog price as a variable per-kg rate', () => {
+        component.selectedItem.price = 3.5;
+        component.onPackagingChanged(component.selectedItem, { id: 9, quantityUnit: 'kg' } as ItemPackagingDTO);
+        expect(component.selectedItem).toMatchObject({ packagingQuantityUnit: 'kg', price: 0 });
+    });
+
+    it.each([false, true])('rejects a lossy conversion without changing an existing or new line (new: %s)', (isNew) => {
+        const item = Object.assign(new ShoppingListItem(12, 'Metered', 1, 10.12, 10.12, 0, 5, null, [], 7), { packagingQuantityUnit: 'm3' });
+        if (isNew) component.selectedItem = item;
+        else component.itemList = [item];
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
+        const before = { ...item };
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'ml' } as ItemPackagingDTO);
+        expect({ ...item }).toEqual(before);
+        expect(changed).not.toHaveBeenCalled();
+        expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('six-decimal precision') }));
+    });
+
+    it.each([false, true])('preserves quantity/rate basis after clearing, including new lines (new: %s)', (isNew) => {
+        const item = Object.assign(new ShoppingListItem(12, 'Apples', 0.42, 18, 7.56, 1, 5, null, [], 7), { packagingQuantityUnit: 'kg' });
+        if (isNew) component.selectedItem = item;
+        else component.itemList = [item];
+        component.onPackagingChanged(item, null);
+        expect(item).toMatchObject({ packagingId: null, packagingQuantityUnit: 'kg', amount: 0.42, price: 18, totalPrice: 7.56, setDiscount: 1 });
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'g' } as ItemPackagingDTO);
+        expect(item).toMatchObject({ packagingId: 8, packagingQuantityUnit: 'g', amount: 420, price: 0.018, totalPrice: 7.56, setDiscount: 1 });
+        expect(notifications.push).not.toHaveBeenCalled();
+    });
+
+    it('does not default a catalog variable rate before a purchase package has been selected', () => {
+        component.allItems = [
+            Object.assign(new ItemWithLastUsedPriceDTO(12, 'Apples', null, 18, 5), { lastPackagingQuantityUnit: 'kg' }),
+            new ItemWithLastUsedPriceDTO(13, 'Bag', null, 3.5, 5),
+        ];
+        component.selectedItem.price = 99;
+        component.onItemSelected({ id: 12 });
+        expect(component.selectedItem.price).toBe(0);
+        component.onItemSelected({ id: 13 });
+        expect(component.selectedItem.price).toBe(3.5);
+        component.onItemSelected();
+        expect(component.selectedItem.price).toBe(0);
     });
 
     it('edits a negative price on an ordinary product and emits its signed total', async () => {

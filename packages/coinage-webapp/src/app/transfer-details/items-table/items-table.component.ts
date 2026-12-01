@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/core';
 
-import { TransferItemDTO, packagingLabel } from '@app/interfaces';
+import { TransferItemDTO, measurementUnitLabel, packagingLabel, packagingQuantitySummary } from '@app/interfaces';
 
 import { CoinageRoutes } from '../../app-routing/app-routes';
 
@@ -41,6 +41,7 @@ export class UiTransferItemDTO extends TransferItemDTO {
 })
 export class ItemsTableComponent implements OnChanges {
     public readonly CoinageRoutes = CoinageRoutes;
+    public readonly unitLabel = measurementUnitLabel;
 
     @Input() public items: TransferItemDTO[] = [];
 
@@ -64,6 +65,10 @@ export class ItemsTableComponent implements OnChanges {
 
     public get noRowsFound(): boolean {
         return this.tableItems.length === 0;
+    }
+
+    public get quantitySummary(): string {
+        return packagingQuantitySummary(this.items.map((item) => ({ quantity: item.amount, quantityUnit: item.packaging?.quantityUnit })));
     }
 
     public getPackagingDetails(item: TransferItemDTO): string {

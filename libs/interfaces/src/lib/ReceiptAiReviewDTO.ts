@@ -11,6 +11,8 @@ export interface NormalizedReceiptItemDTO {
     categoryId: number | null;
     price: number;
     quantity: number;
+    /** Unit of the extracted quantity and price, before a package is confirmed. */
+    quantityUnit?: string | null;
     suggestedPackaging: NormalizedPackagingDTO | null;
     availablePackaging: NormalizedPackagingDTO[];
     packagingConfidence: 'auto-single' | 'price-match' | 'dimension-match' | 'none';
@@ -41,7 +43,7 @@ export interface ReceiptAiResultDTO {
         amount?: number | null;
         contractor?: string | null;
         description?: string | null;
-        items?: Array<{ name: string; price: number; quantity?: number }>;
+        items?: Array<{ name: string; price: number; quantity?: number; quantityUnit?: string | null }>;
         rawText?: string | null;
         confidence?: number;
     };
@@ -49,6 +51,10 @@ export interface ReceiptAiResultDTO {
 }
 
 export class ConfirmReceiptItemDTO {
+    @IsOptional()
+    @IsString()
+    quantityUnit?: string | null;
+
     @IsOptional()
     @IsInt()
     @Min(1)

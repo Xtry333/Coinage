@@ -31,6 +31,9 @@
     @if (error) {
         <p class="text-xs text-red-600" role="alert">{{ error }} <button class="underline" (click)="load()" type="button">Retry</button></p>
     }
+    @if (selectionError) {
+        <p class="text-xs text-red-600" role="alert">{{ selectionError }}</p>
+    }
     @if (itemId && !loading && !error) {
         @if (adding) {
             <div class="border-t border-gray-200 pt-3" role="region" aria-label="Packaging editor">

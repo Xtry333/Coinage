@@ -6,8 +6,11 @@ import {
     AccountDTO,
     ConfirmReceiptDTO,
     ConfirmReceiptItemDTO,
+    convertPackagingPurchase,
     ItemPackagingDTO,
+    measurementUnitLabel,
     NormalizedReceiptItemDTO,
+    packagingQuantityConversion,
     ReceiptAiResultDTO,
     roundMoney,
 } from '@app/interfaces';
@@ -50,6 +53,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     public receiptImageSafeUrl?: SafeUrl;
     public imageLoading = false;
     public imageLoadError = false;
+    public readonly unitLabel = measurementUnitLabel;
     private _receiptImageObjectUrl?: string;
 
     public constructor(
@@ -155,9 +159,9 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
 
     public onTotalChange(item: ReviewItem): void {
         if (item._lastEdited === 'qty' && item.price !== 0 && item._total / item.price >= 0) {
-            item.quantity = +(item._total / item.price).toFixed(3);
+            item.quantity = +(item._total / item.price).toFixed(item.quantityUnit ? 6 : 3);
         } else if (item.quantity > 0) {
-            item.price = roundMoney(item._total / item.quantity);
+            item.price = Number((item._total / item.quantity).toFixed(item.quantityUnit ? 6 : 2));
         }
     }
 
@@ -166,7 +170,31 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     }
 
     public onPackagingChanged(item: ReviewItem, packaging: ItemPackagingDTO | null): void {
-        item.packagingId = packaging?.id ?? null;
+        if (!packaging) {
+            // Clearing selects a loose purchase, but does not relabel the numbers.
+            // Keep their basis so selecting another variant can still convert them.
+            item.packagingId = null;
+            return;
+        }
+        const from = item.quantityUnit;
+        const to = packaging.quantityUnit ?? null;
+        if (from && (!to || packagingQuantityConversion(from, to) == null)) {
+            this.notificationService.push({ title: 'Error', message: 'Select variable-quantity packaging with a compatible quantity unit.' });
+            return;
+        }
+        if (from && to && from !== to) {
+            const converted = convertPackagingPurchase(item, to);
+            if (!converted) {
+                this.notificationService.push({
+                    title: 'Error',
+                    message: 'Cannot convert this rate with six-decimal precision without changing the rate or total. Keep the current unit.',
+                });
+                return;
+            }
+            Object.assign(item, converted);
+        }
+        item.quantityUnit = to;
+        item.packagingId = packaging.id;
     }
 
     // ── Confirm ──────────────────────────────────────────────────────────────
@@ -192,7 +220,10 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         }
 
         if (this.hasUnconfirmedPackaging) {
-            this.notificationService.push({ title: 'Error', message: 'Select packaging or explicitly choose no packaging for each item requiring confirmation.' });
+            this.notificationService.push({
+                title: 'Error',
+                message: 'Select packaging or explicitly choose no packaging for each item requiring confirmation.',
+            });
             return;
         }
 
@@ -215,6 +246,9 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
                 isNew: item.isNew,
                 included: item.included,
                 packagingId: item.packagingId,
+                // Explicitly loose purchases have no persisted unit. Retaining
+                // the draft basis above is only for a later package reselection.
+                quantityUnit: item.packagingId === null ? null : item.quantityUnit,
             })),
         };
 

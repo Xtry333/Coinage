@@ -12,6 +12,10 @@ import { ItemPackagingContents } from './views/ItemPackagingContents.view';
 @Check('ck_product_packaging_not_self', 'contained_packaging_id IS NULL OR contained_packaging_id <> id')
 @Check('ck_product_packaging_name', 'LENGTH(BTRIM(name)) > 0')
 @Check(
+    'ck_product_packaging_quantity_unit',
+    "quantity_unit IS NULL OR (quantity_unit IN ('g', 'kg', 'ml', 'cl', 'l', 'm3', 'm2', 'mm', 'cm', 'm', 'wh', 'kwh') AND contained_packaging_id IS NULL)",
+)
+@Check(
     'ck_product_packaging_contained_count',
     '(contained_packaging_id IS NULL AND contained_count IS NULL) OR (contained_packaging_id IS NOT NULL AND contained_count IS NOT NULL AND contained_count > 0)',
 )
@@ -19,6 +23,7 @@ export class ItemPackaging {
     @PrimaryGeneratedColumn() public id!: number;
     @Column() public itemId!: number;
     @Column({ type: 'varchar', length: 64, default: 'Package' }) public name!: string;
+    @Column({ type: 'varchar', length: 8, nullable: true }) public quantityUnit!: string | null;
     @ManyToOne(() => Item, { onDelete: 'RESTRICT' })
     @JoinColumn({ name: 'item_id' })
     public item!: Item;

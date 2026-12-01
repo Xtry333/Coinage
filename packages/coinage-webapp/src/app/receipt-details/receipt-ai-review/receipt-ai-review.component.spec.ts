@@ -2,8 +2,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DomSanitizer } from '@angular/platform-browser';
 import { of } from 'rxjs';
 
-import { ItemPackagingDTO, NormalizedReceiptItemDTO } from '@app/interfaces';
+import { ItemPackagingDTO, NormalizedReceiptItemDTO, roundMoney } from '@app/interfaces';
 
+import { PackagingSelectorComponent } from '../../components/packaging-selector/packaging-selector.component';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
@@ -116,6 +117,117 @@ describe('signed receipt review', () => {
         component.items[1].needsPackagingConfirmation = true;
         await component.onConfirm();
         expect(confirmReceipt).toHaveBeenCalled();
+    });
+
+    it('converts an OCR quantity and rate to the confirmed variable package unit, preserving the total', async () => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        Object.assign(item, { quantity: 420, quantityUnit: 'g', price: 0.018, needsPackagingConfirmation: true });
+        component.onQtyChange(item);
+        expect(item._total).toBe(7.56);
+        component.onPackagingChanged(item, { id: 42, quantityUnit: 'kg' } as ItemPackagingDTO);
+        expect(item).toMatchObject({ packagingId: 42, quantityUnit: 'kg', quantity: 0.42, price: 18, _total: 7.56 });
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalledWith(
+            4,
+            expect.objectContaining({
+                items: expect.arrayContaining([expect.objectContaining({ quantity: 0.42, price: 18, quantityUnit: 'kg', packagingId: 42 })]),
+            }),
+        );
+    });
+
+    it('retains sub-cent rates when calculating a variable unit price from the line total', () => {
+        const { component } = setup();
+        const item = component.items[0];
+        Object.assign(item, { quantity: 420, quantityUnit: 'g', price: 1, _total: 7.56, _lastEdited: 'price' });
+        component.onTotalChange(item);
+        expect(item.price).toBe(0.018);
+    });
+
+    it.each([10.12, -10.12])('rejects a lossy package conversion without changing any purchase fields at rate %s', (price) => {
+        const { component, notifications } = setup();
+        const item = component.items[0];
+        Object.assign(item, { packagingId: 7, quantityUnit: 'm3', quantity: 1, price, _total: price });
+        const before = { ...item };
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'ml' } as ItemPackagingDTO);
+        expect(item).toEqual(before);
+        expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('six-decimal precision') }));
+    });
+
+    it('submits the original displayed amount after rejecting a lossy package conversion', async () => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        Object.assign(item, { packagingId: 7, quantityUnit: 'm3', quantity: 1, price: 10.12, _total: 10.12 });
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'ml' } as ItemPackagingDTO);
+        await component.onConfirm();
+        const submitted = confirmReceipt.mock.calls[0][1].items[0];
+        expect(submitted).toMatchObject({ packagingId: 7, quantityUnit: 'm3', quantity: 1, price: 10.12 });
+        expect(roundMoney(submitted.quantity * submitted.price)).toBe(component.totalAmount);
+    });
+
+    it.each([null, 'l'])('rejects fixed or incompatible variable packaging for a weighed receipt: %p', (quantityUnit) => {
+        const { component, notifications } = setup();
+        const item = component.items[0];
+        Object.assign(item, { quantityUnit: 'g', quantity: 420, price: 0.018, _total: 7.56, needsPackagingConfirmation: true });
+        const before = { ...item };
+        component.onPackagingChanged(item, { id: 42, quantityUnit } as ItemPackagingDTO);
+        expect(item).toEqual(before);
+        expect(component.hasUnconfirmedPackaging).toBe(true);
+        expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('compatible quantity unit') }));
+    });
+
+    it('keeps a weighed receipt unresolved when inline creation supplies a fixed bag', () => {
+        const { component } = setup();
+        const item = component.items[0];
+        Object.assign(item, { quantityUnit: 'g', quantity: 420, price: 0.018, _total: 7.56, needsPackagingConfirmation: true });
+        const picker = new PackagingSelectorComponent({ getItemPackaging: jest.fn().mockResolvedValue([]) } as unknown as CoinageDataService);
+        picker.itemId = 10;
+        picker.quantityUnit = 'g';
+        picker.purchase = item;
+        picker.packagingChange.subscribe((packaging) => component.onPackagingChanged(item, packaging));
+        picker.onCreated({
+            id: 42,
+            itemId: 10,
+            name: '500 g bag',
+            measurements: [{ kind: 'mass', value: 500, unit: 'g' }],
+            quantityUnit: null,
+            isArchived: false,
+            isPreferred: false,
+        });
+        expect(picker.selectionError).toContain('compatible quantity unit');
+        expect(item).toMatchObject({ quantityUnit: 'g', quantity: 420, price: 0.018 });
+        expect(item.packagingId).toBeUndefined();
+        expect(component.hasUnconfirmedPackaging).toBe(true);
+    });
+
+    it('preserves the numeric basis across clearing and reselecting a variable package', async () => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        Object.assign(item, { packagingId: 7, quantityUnit: 'kg', quantity: 0.42, price: 18, _total: 7.56 });
+        component.onPackagingChanged(item, null);
+        expect(item).toMatchObject({ packagingId: null, quantityUnit: 'kg', quantity: 0.42, price: 18 });
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'g' } as ItemPackagingDTO);
+        expect(item).toMatchObject({ packagingId: 8, quantityUnit: 'g', quantity: 420, price: 0.018, _total: 7.56 });
+        await component.onConfirm();
+        expect(confirmReceipt.mock.calls[0][1].items[0]).toMatchObject({ packagingId: 8, quantityUnit: 'g', quantity: 420, price: 0.018 });
+    });
+
+    it('still permits an explicit loose save without submitting the retained draft unit', async () => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        Object.assign(item, { quantityUnit: 'kg', quantity: 0.42, price: 18, _total: 7.56, needsPackagingConfirmation: true });
+        component.onPackagingChanged(item, null);
+        await component.onConfirm();
+        expect(item.quantityUnit).toBe('kg');
+        expect(confirmReceipt.mock.calls[0][1].items[0]).toMatchObject({ packagingId: null, quantityUnit: null, quantity: 0.42, price: 18 });
     });
 
     it('displays the API rejection when a category total is negative despite a positive receipt total', async () => {

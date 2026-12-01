@@ -348,17 +348,20 @@ export class CreateEditTransferComponent implements OnInit {
 
     private mapToTransferItems(items: TransferItemDTO[]): ShoppingListItem[] {
         return items.map((item) => {
-            return new ShoppingListItem(
-                item.id,
-                item.itemName,
-                item.amount,
-                item.unitPrice,
-                item.totalPrice,
-                item.setDiscount,
-                0,
-                item.transferItemId,
-                item.tags,
-                item.packagingId,
+            return Object.assign(
+                new ShoppingListItem(
+                    item.id,
+                    item.itemName,
+                    item.amount,
+                    item.unitPrice,
+                    item.totalPrice,
+                    item.setDiscount,
+                    0,
+                    item.transferItemId,
+                    item.tags,
+                    item.packagingId,
+                ),
+                { packagingQuantityUnit: item.packaging?.quantityUnit ?? null },
             );
         });
     }

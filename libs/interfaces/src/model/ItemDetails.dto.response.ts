@@ -22,7 +22,7 @@ export class TransferWithItemDetailsDTO {
     public transferItemId?: number;
     public packagingId?: number | null;
     public packagingMeasurements?: PackagingMeasurement[];
-    // public packagingQuantityUnit?: string | null;
+    public packagingQuantityUnit?: string | null;
     public transferId!: number;
     public transferName!: string;
     public tags!: EffectiveTagDTO[];
@@ -36,12 +36,12 @@ export class TransferWithItemDetailsDTO {
     public quantity!: number;
     public unitPrice!: number;
     public packagingName!: string | null;
-    // public packagingQuantityUnit!: string | null;
     @Type(() => Date) public date!: Date;
 }
 
 export class UsedItemPackaging {
     public id!: number;
     public name!: string | null;
+    public quantityUnit?: string | null;
     public measurements!: PackagingMeasurement[];
 }

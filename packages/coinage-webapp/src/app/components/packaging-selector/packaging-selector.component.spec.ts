@@ -1,5 +1,7 @@
+import { SimpleChange } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NgSelectModule } from '@ng-select/ng-select';
+import { By } from '@angular/platform-browser';
+import { NgSelectComponent, NgSelectModule } from '@ng-select/ng-select';
 
 import { ItemPackagingDTO } from '@app/interfaces';
 
@@ -37,6 +39,68 @@ describe('PackagingSelectorComponent', () => {
         expect(getItemPackaging).toHaveBeenCalledWith(10);
         expect(component.variants.map((p) => p.displayName)).toEqual(['Can · 330 ml · 1 per pack (preferred)', 'Can · 500 ml · 1 per pack']);
         expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('offers only compatible variable packages when a receipt has an explicit quantity unit', async () => {
+        component.quantityUnit = 'g';
+        getItemPackaging.mockResolvedValue([
+            variant,
+            { ...variant, id: 5, quantityUnit: 'kg', measurements: [] },
+            { ...variant, id: 6, quantityUnit: 'l', measurements: [] },
+        ]);
+        await component.load();
+        expect(component.variants.map((entry) => entry.id)).toEqual([5]);
+        expect(component.variants[0].displayName).toContain('variable quantity · kg');
+    });
+
+    it.each([null, 'l'])('does not auto-select incompatible inline-created packaging: %p', (quantityUnit) => {
+        component.quantityUnit = 'g';
+        component.packagingId = 5;
+        component.adding = true;
+        component.onCreated({ ...variant, id: 9, quantityUnit });
+        expect(component.packagingId).toBe(5);
+        expect(emit).not.toHaveBeenCalled();
+        expect(component.selectionError).toContain('compatible quantity unit');
+        expect(component.adding).toBe(true);
+    });
+
+    it('can select a compatible inline-created package after rejecting an incompatible one', () => {
+        component.quantityUnit = 'g';
+        component.purchase = { quantity: 420, price: 0.018, quantityUnit: 'g' };
+        component.onCreated({ ...variant, id: 9, quantityUnit: null });
+        component.onCreated({ ...variant, id: 10, quantityUnit: 'kg', measurements: [] });
+        expect(component.packagingId).toBe(10);
+        expect(component.selectionError).toBe('');
+        expect(emit).toHaveBeenCalledTimes(1);
+        expect(emit).toHaveBeenCalledWith(expect.objectContaining({ id: 10, quantityUnit: 'kg' }));
+    });
+
+    it.each(['existing', 'created'])('rejects a lossy conversion for %s packaging', (source) => {
+        component.packagingId = 7;
+        component.purchase = { quantity: 1, price: 10.12, quantityUnit: 'm3' };
+        const target = { ...variant, id: 8, quantityUnit: 'ml', measurements: [] };
+        if (source === 'created') component.onCreated(target);
+        else {
+            component.variants = [{ ...target, displayName: 'Measured ml' }];
+            component.select(target.id);
+        }
+        expect(component.packagingId).toBe(7);
+        expect(component.selectionError).toContain('six-decimal precision');
+        expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('does not treat an unknown option as an explicit no-packaging choice', () => {
+        component.packagingId = 7;
+        component.select(999);
+        expect(component.packagingId).toBe(7);
+        expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('does not reload options or close the inline editor when only purchase numbers change', () => {
+        component.adding = true;
+        component.ngOnChanges({ purchase: new SimpleChange(undefined, { quantity: 420, price: 0.018, quantityUnit: 'g' }, false) });
+        expect(component.adding).toBe(true);
+        expect(getItemPackaging).not.toHaveBeenCalled();
     });
 
     it('selects the preferred variant only for new purchases, never for explicitly loose items', async () => {
@@ -176,5 +240,37 @@ describe('PackagingSelectorComponent template', () => {
         expect(emit).toHaveBeenCalledWith(created);
         expect(fixture.nativeElement.querySelector('[role="region"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('button').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('restores the visible dropdown value after a rejected conversion and permits a lossless retry', async () => {
+        const data = TestBed.inject(CoinageDataService);
+        (data.getItemPackaging as jest.Mock).mockResolvedValue([
+            { ...variant, id: 7, name: 'Metered', quantityUnit: 'm3', measurements: [] },
+            { ...variant, id: 8, name: 'Metered', quantityUnit: 'ml', measurements: [] },
+        ]);
+        fixture.componentRef.setInput('packagingId', 7);
+        fixture.componentRef.setInput('purchase', { quantity: 1, price: 10.12, quantityUnit: 'm3' });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const select = fixture.debugElement.query(By.directive(NgSelectComponent)).componentInstance as NgSelectComponent;
+        const writeValue = jest.spyOn(select, 'writeValue');
+        const emit = jest.spyOn(component.packagingChange, 'emit');
+        select.writeValue(8);
+        component.select(8);
+        fixture.detectChanges();
+        expect(component.packagingId).toBe(7);
+        expect(writeValue).toHaveBeenLastCalledWith(7);
+        expect(fixture.nativeElement.querySelector('.ng-value-label').textContent).toContain('m³');
+        expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('six-decimal precision');
+        expect(emit).not.toHaveBeenCalled();
+
+        fixture.componentRef.setInput('purchase', { quantity: 1, price: 10, quantityUnit: 'm3' });
+        fixture.detectChanges();
+        component.select(8);
+        fixture.detectChanges();
+        expect(component.packagingId).toBe(8);
+        expect(component.selectionError).toBe('');
+        expect(emit).toHaveBeenCalledWith(expect.objectContaining({ id: 8 }));
     });
 });

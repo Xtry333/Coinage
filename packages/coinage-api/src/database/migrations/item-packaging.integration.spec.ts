@@ -80,6 +80,8 @@ integration('item packaging migration on PostgreSQL', () => {
         await new AddPackagingComposition1795176001000().up(runner);
         await new AddOptionalPackagingMeasurements1795900000000().up(runner);
         await new RetireLegacySizing1795996801000().up(runner);
+        // Keep this historical migration fixture readable by the current entity.
+        await runner.query('ALTER TABLE product_packaging ADD COLUMN quantity_unit VARCHAR(8)');
     });
 
     afterAll(async () => {

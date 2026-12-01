@@ -8,6 +8,8 @@ import {
     ItemPackagingInput,
     ItemPackagingSaveInput,
     legacyPackagingContents,
+    normalizeMeasurementUnit,
+    PACKAGING_QUANTITY_UNITS,
     PackagingMeasurement,
     validatePackagingMeasurements,
 } from '@app/interfaces';
@@ -25,6 +27,7 @@ export function toPackagingDTO(packaging: ItemPackaging): ItemPackagingDTO {
         id: packaging.id,
         itemId: packaging.itemId,
         name: packaging.name,
+        quantityUnit: packaging.quantityUnit ?? null,
         containedPackagingId: packaging.containedPackagingId ?? null,
         containedCount: packaging.containedCount ?? null,
         containedPackagingName: packaging.contents?.containedName ?? null,
@@ -69,6 +72,14 @@ export function validatePackaging(data: ItemPackagingInput): void {
     } catch (error) {
         throw new BadRequestException(error instanceof Error ? error.message : 'Invalid package measurements.');
     }
+    if (data.quantityUnit != null) {
+        if (typeof data.quantityUnit !== 'string' || !(PACKAGING_QUANTITY_UNITS as readonly string[]).includes(normalizeMeasurementUnit(data.quantityUnit))) {
+            throw new BadRequestException('Select a supported variable quantity unit.');
+        }
+        if (getPackagingMeasurements(data).length > 0 || data.containedPackagingId != null) {
+            throw new BadRequestException('Variable-quantity packaging cannot have fixed contents or containment.');
+        }
+    }
     if (data.barcode != null && (typeof data.barcode !== 'string' || data.barcode.length > 64)) {
         throw new BadRequestException('Barcode must be at most 64 characters.');
     }
@@ -112,7 +123,8 @@ export class ItemPackagingService {
     public async save(itemId: number, data: ItemPackagingSaveInput, replacedId?: number): Promise<ItemPackagingDTO> {
         validatePackaging(data);
         const measurements = getPackagingMeasurements(data);
-        const normalized: ItemPackagingInput = { ...data, measurements };
+        const quantityUnit = data.quantityUnit == null ? null : normalizeMeasurementUnit(data.quantityUnit);
+        const normalized: ItemPackagingInput = { ...data, measurements, quantityUnit };
         if (
             (data.correctExistingPackaging !== undefined && typeof data.correctExistingPackaging !== 'boolean') ||
             (data.acknowledgeHistoricalImpact !== undefined && typeof data.acknowledgeHistoricalImpact !== 'boolean')
@@ -129,6 +141,9 @@ export class ItemPackagingService {
             const previous = replacedId ? await repository.findOneBy({ id: replacedId, itemId }) : null;
             if (replacedId && (!previous || (previous.isArchived && !data.correctExistingPackaging))) {
                 throw new NotFoundException('Packaging variant not found or archived.');
+            }
+            if (previous && data.correctExistingPackaging && (previous.quantityUnit ?? null) !== quantityUnit) {
+                throw new BadRequestException('Changing the quantity unit requires a replacement package to preserve historical purchases.');
             }
             const variants = data.containedPackagingId != null || data.correctExistingPackaging ? await repository.find({ where: { itemId } }) : [];
             const byId = new Map<number, ItemPackagingInput & { id: number }>(variants.map((p) => [p.id, p]));
@@ -176,6 +191,7 @@ export class ItemPackagingService {
                     ...(data.correctExistingPackaging && previous ? { id: previous.id } : {}),
                     itemId,
                     name: data.name?.trim() || previous?.name || 'Package',
+                    quantityUnit,
                     containedPackagingId: data.containedPackagingId ?? null,
                     containedCount: data.containedCount ?? null,
                     barcode: data.barcode?.trim() || null,

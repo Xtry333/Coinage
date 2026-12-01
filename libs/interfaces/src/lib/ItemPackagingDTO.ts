@@ -50,6 +50,12 @@ export function calculatePackagingContents(
     path: ReadonlySet<number> = new Set(),
 ): PackagingContents {
     const id = packaging.containedPackagingId;
+    if (packaging.quantityUnit) {
+        if (path.size > 0) throw new Error('Variable-quantity packaging cannot be contained in another package.');
+        if (id != null || getPackagingMeasurements(packaging).length > 0) {
+            throw new Error('Variable-quantity packaging cannot have fixed contents or containment.');
+        }
+    }
     if (id == null) {
         const measurements = getPackagingMeasurements(packaging);
         return { ...legacyPackagingContents(measurements), measurements };

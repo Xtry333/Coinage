@@ -7,6 +7,7 @@ import {
     ItemPackagingInput,
     measurementUnitLabel,
     PACKAGING_MEASUREMENTS,
+    PACKAGING_QUANTITY_UNITS,
     PackagingContents,
     packagingLabel,
     PackagingMeasurementKind,
@@ -41,6 +42,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     public correctExistingPackaging = false;
     public measurementToAdd: PackagingMeasurementKind | '' = '';
     public readonly unitLabel = measurementUnitLabel;
+    public readonly quantityUnits = PACKAGING_QUANTITY_UNITS;
     public readonly formId = `packaging-form-${nextFormId++}`;
     public readonly label = packagingLabel;
     public readonly perItemLabel = packagingPerItemLabel;
@@ -90,6 +92,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.measurementToAdd = '';
         this.draft = {
             name: variant?.name || '',
+            quantityUnit: variant?.quantityUnit ?? null,
             containedPackagingId: variant?.containedPackagingId ?? null,
             containedCount: variant?.containedCount ?? null,
             measurements: variant && !variant.containedPackagingId ? getPackagingMeasurements(variant) : [],
@@ -111,6 +114,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         const byId = new Map(this.variants.map((p) => [p.id, p]));
         return this.variants
             .filter((p) => {
+                if (p.quantityUnit) return false;
                 if (p.isArchived && p.id !== this.draft?.containedPackagingId) return false;
                 if ((p.nestingDepth ?? 1) >= 32) return false;
                 const seen = new Set<number>();
@@ -129,6 +133,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         if (!this.draft) return;
         Object.assign(this.draft, {
             containedPackagingId: id ?? null,
+            quantityUnit: null,
             containedCount: id == null ? null : 1,
             measurements: [],
             weight: null,
@@ -139,12 +144,29 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         });
     }
 
+    public onQuantityUnitChanged(unit: string | null): void {
+        if (!this.draft) return;
+        this.draft.quantityUnit = unit;
+        if (unit) {
+            Object.assign(this.draft, {
+                measurements: [],
+                weight: null,
+                weightUnit: null,
+                volume: null,
+                volumeUnit: null,
+                itemCount: null,
+                containedPackagingId: null,
+                containedCount: null,
+            });
+        }
+    }
+
     public get availableMeasurements() {
         return PACKAGING_MEASUREMENTS.filter((definition) => !this.draft?.measurements?.some((measurement) => measurement.kind === definition.kind));
     }
 
     public addMeasurement(): void {
-        if (!this.draft || this.draft.containedPackagingId != null) return;
+        if (!this.draft || this.draft.containedPackagingId != null || this.draft.quantityUnit) return;
         const definition = this.availableMeasurements.find((entry) => entry.kind === this.measurementToAdd);
         if (!definition) return;
         this.draft.measurements = [...(this.draft.measurements ?? []), { kind: definition.kind, value: 0, unit: definition.units[0] }];
@@ -184,6 +206,16 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         const p = this.draft;
         if (!p) return false;
         if (!p.name?.trim() || p.name.trim().length > 64 || (p.barcode?.length ?? 0) > 64) return false;
+        const previous = this.variants.find((variant) => variant.id === this.replacedId);
+        if (this.correctExistingPackaging && (previous?.quantityUnit ?? null) !== (p.quantityUnit ?? null)) return false;
+        if (p.quantityUnit) {
+            return (
+                (this.quantityUnits as readonly string[]).includes(p.quantityUnit) &&
+                (p.measurements?.length ?? 0) === 0 &&
+                p.containedPackagingId == null &&
+                p.containedCount == null
+            );
+        }
         try {
             validatePackagingMeasurements(p.measurements ?? []);
         } catch {

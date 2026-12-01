@@ -2,7 +2,14 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/
 import { faBoxes, faEdit, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { Subject, takeUntil } from 'rxjs';
 
-import { CategoryDTO, formatPackagingMeasurement, ItemWithPackagingDTO, measurementUnitLabel, packagingStandardRates } from '@app/interfaces';
+import {
+    CategoryDTO,
+    formatPackagingMeasurement,
+    ItemWithPackagingDTO,
+    measurementUnitLabel,
+    packagingQuantityLabel,
+    purchaseStandardRates,
+} from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { CoinageDataService } from '../services/coinage.data-service';
@@ -72,6 +79,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     public PopupSide = PopupSide;
     public CoinageRoutes = CoinageRoutes;
     public EMPTY_CATEGORY = ItemsListTableComponent.EMPTY_CATEGORY;
+    public readonly unitLabel = measurementUnitLabel;
 
     private destroy$ = new Subject<void>();
 
@@ -302,7 +310,11 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
 
     public formatPackaging(item: ItemWithPackagingDTO): string {
         if (item.packagingName || item.packagingId) {
-            return [item.packagingName || 'Package', ...(item.packagingMeasurements ?? []).map(formatPackagingMeasurement)].join(' · ');
+            return [
+                item.packagingName || 'Package',
+                ...(item.packagingQuantityUnit ? [packagingQuantityLabel(item.packagingQuantityUnit)] : []),
+                ...(item.packagingMeasurements ?? []).map(formatPackagingMeasurement),
+            ].join(' · ');
         }
         return 'No packaging';
     }
@@ -314,7 +326,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     public calculateStandardPrices(item: ItemWithPackagingDTO): string {
         if (item.lastUnitPrice == null) return '—';
         return (
-            packagingStandardRates(item.lastUnitPrice, item.packagingMeasurements ?? [])
+            purchaseStandardRates(item.lastUnitPrice, { quantityUnit: item.packagingQuantityUnit, measurements: item.packagingMeasurements })
                 .map(
                     (rate) =>
                         `${this.formatCurrency(rate.value, item.lastUnitPriceCurrency || 'PLN')}/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`,

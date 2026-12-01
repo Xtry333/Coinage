@@ -70,6 +70,7 @@ integration('legacy sizing cleanup on PostgreSQL', () => {
                 VALUES (20, 1, 'Historical box', 1, 12), (30, 1, 'Historical pallet', 20, 10);
         `);
         await new AddOptionalPackagingMeasurements1795900000000().up(runner);
+        await runner.query('ALTER TABLE product_packaging ADD COLUMN quantity_unit VARCHAR(8)');
         // Simulate older clients still writing legacy data after the earlier migration.
         await runner.query(`
             UPDATE container SET name = 'Current bottle', volume = 750, volume_unit = ' ML ', item_count = NULL WHERE id = 7;

@@ -2,7 +2,16 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnI
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { NgSelectComponent } from '@ng-select/ng-select';
 
-import { CreateEditItemDTO, ItemPackagingDTO, ItemWithLastUsedPriceDTO, ShoppingListItem, roundMoney } from '@app/interfaces';
+import {
+    CreateEditItemDTO,
+    ItemPackagingDTO,
+    ItemWithLastUsedPriceDTO,
+    ShoppingListItem,
+    convertPackagingPurchase,
+    measurementUnitLabel,
+    packagingQuantityConversion,
+    roundMoney,
+} from '@app/interfaces';
 
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
@@ -16,6 +25,7 @@ import { NotificationService } from '../../services/notification.service';
 })
 export class ItemShoppingListComponent implements OnInit, OnChanges {
     public removeIcon = faTrash;
+    public readonly unitLabel = measurementUnitLabel;
     public allItems: ItemWithLastUsedPriceDTO[] = [];
     public searchableItems: ItemWithLastUsedPriceDTO[] = this.allItems;
     public itemsLoading = true;
@@ -104,6 +114,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             item?.tags ?? [],
             this.selectedItem.packagingId,
         );
+        shoppingItem.packagingQuantityUnit = this.selectedItem.packagingQuantityUnit;
         this.itemList.push(shoppingItem);
         this.emitItemListChanges();
         this.itemSelect?.first.handleClearClick();
@@ -111,6 +122,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         this.selectedItem.amount = 1;
         this.selectedItem.setDiscount = 0;
         this.selectedItem.packagingId = undefined;
+        this.selectedItem.packagingQuantityUnit = null;
     }
 
     public onRemoveItemFromList(item: ShoppingListItem): void {
@@ -134,17 +146,48 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
     }
 
     public onPackagingChanged(item: ShoppingListItem, packaging: ItemPackagingDTO | null): void {
-        item.packagingId = packaging?.id ?? null;
+        if (!packaging) {
+            item.packagingId = null;
+            if (this.itemList.includes(item)) this.itemListChanged.emit(this.itemList);
+            return;
+        }
+        const from = item.packagingQuantityUnit;
+        const to = packaging.quantityUnit ?? null;
+        if (from && to && from !== to) {
+            const factor = packagingQuantityConversion(from, to);
+            if (factor != null) {
+                const converted = convertPackagingPurchase({ quantity: item.amount, price: item.price, quantityUnit: from }, to);
+                if (!converted) {
+                    this.notificationService.push({
+                        title: 'Error',
+                        message: 'Cannot convert this rate with six-decimal precision without changing the rate or total. Keep the current unit.',
+                    });
+                    return;
+                }
+                item.amount = converted.quantity;
+                item.price = converted.price;
+            } else {
+                this.notificationService.push({ title: 'Quantity basis changed', message: 'Check the quantity and unit price for the new unit.' });
+            }
+        } else if (from !== to && (from || to)) {
+            // Catalog prices have no package basis; never reuse a per-package price as a per-kg rate.
+            if (item === this.selectedItem) item.price = 0;
+            else this.notificationService.push({ title: 'Quantity basis changed', message: 'Check the quantity and unit price for the new unit.' });
+        }
+        item.packagingId = packaging.id;
+        item.packagingQuantityUnit = to;
         if (this.itemList.includes(item)) this.itemListChanged.emit(this.itemList);
     }
 
     public onItemSelected(selected?: { id: number }): void {
         this.selectedItem.packagingId = undefined;
+        this.selectedItem.packagingQuantityUnit = null;
+        this.selectedItem.price = 0;
         if (!selected) {
             return;
         }
         const item = this.allItems.find((item) => item.id === selected.id);
-        if (item && item.lastUnitPrice !== null) {
+        if (item && item.lastUnitPrice !== null && !item.lastPackagingQuantityUnit) {
             this.selectedItem.price = item.lastUnitPrice;
         }
     }

@@ -2,16 +2,19 @@ import { ManyToOne, ViewColumn, ViewEntity } from 'typeorm';
 
 import type { PackagingMeasurement } from '@app/interfaces';
 
-import { ITEMS_WITH_PACKAGING_V1 } from '../../../database/sql/items-with-packaging-v1';
+import { ITEMS_WITH_PACKAGING_V2 } from '../../../database/sql/items-with-packaging-v2';
 import { Item } from '../Item.entity';
 import { ItemPackaging } from '../ItemPackaging.entity';
 import { ItemPackagingContents } from './ItemPackagingContents.view';
 
 @ViewEntity({
-    expression: ITEMS_WITH_PACKAGING_V1,
+    expression: ITEMS_WITH_PACKAGING_V2,
     dependsOn: [Item, ItemPackaging, ItemPackagingContents],
 })
 export class ItemsWithPackaging {
+    @ViewColumn()
+    public quantityUnit!: string | null;
+
     @ViewColumn()
     public packagingId!: number;
     @ViewColumn()

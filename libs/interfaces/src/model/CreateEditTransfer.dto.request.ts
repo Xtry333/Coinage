@@ -4,6 +4,9 @@ import { IsArray, IsDate, IsInt, IsNotIn, IsNumber, IsOptional, IsString, Min, V
 import { TagDTO } from '../lib/TagDTO.response';
 
 export class ShoppingListItem {
+    /** Draft numeric quantity/rate basis, retained across clearing for reselection. The API resolves the stored unit from packagingId. */
+    public packagingQuantityUnit?: string | null;
+
     @IsOptional()
     @IsInt()
     @Min(1)

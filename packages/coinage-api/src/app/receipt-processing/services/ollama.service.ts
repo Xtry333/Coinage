@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { getEntityMatchPrompt, getReceiptExtractionPromptPolish } from './prompts.model';
 import { Category } from '../../entities/Category.entity';
+import { getEntityMatchPrompt, getReceiptExtractionPromptPolish } from './prompts.model';
 
 export interface OllamaExtractedData {
     date?: string | null;
     amount?: number | null;
     contractor?: string | null;
     description?: string | null;
-    items?: Array<{ name: string; price: number; quantity?: number }>;
+    items?: Array<{ name: string; price: number; quantity?: number; quantityUnit?: string | null }>;
     confidence?: number;
 }
 

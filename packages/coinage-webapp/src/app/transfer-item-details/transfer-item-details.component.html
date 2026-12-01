@@ -55,6 +55,9 @@
                                                         <span class="text-gray-400">—</span>
                                                     }
                                                 }
+                                                @if (c.quantityUnit) {
+                                                    <span class="text-xs text-gray-600">{{ quantityLabel(c.quantityUnit) }}</span>
+                                                }
                                                 @for (measurement of c.measurements ?? []; track measurement.kind) {
                                                     <span class="text-xs text-gray-600">{{ measurementLabel(measurement) }}</span>
                                                 }

@@ -13,6 +13,7 @@ interface ItemWithLastUsedPriceDBObject {
     kind_code: string;
     name: string;
     last_unit_price: number | null;
+    last_quantity_unit?: string | null;
     last_used_date: Date | null;
     category_id: number;
     tags: TagDTO[];
@@ -47,7 +48,7 @@ export class ItemDao extends BaseDao {
                 FROM transfer_item AS ti
                 JOIN transfer AS t ON t.id = ti.transfer_id
             )
-            SELECT i.*, lti.date AS last_used_date, lti.unit_price AS last_unit_price,
+            SELECT i.*, lti.date AS last_used_date, lti.unit_price AS last_unit_price, p.quantity_unit AS last_quantity_unit,
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'color', t.color) ORDER BY t.name, t.id)
                     FROM item_tag it JOIN tag t ON t.id = it.tag_id
@@ -55,11 +56,12 @@ export class ItemDao extends BaseDao {
                 ), '[]'::jsonb) AS tags
             FROM item i
             LEFT JOIN latest_transfer_item lti ON i.id = lti.item_id AND rn = 1
+            LEFT JOIN product_packaging p ON p.id = lti.packaging_id
             WHERE NOT i.is_archived
             ORDER BY i.name;
           `);
-        return result.map(
-            (item) =>
+        return result.map((item) =>
+            Object.assign(
                 new ItemWithLastUsedPriceDTO(
                     item.id,
                     this.formatItemName(item),
@@ -69,6 +71,8 @@ export class ItemDao extends BaseDao {
                     item.tags,
                     item.kind_code,
                 ),
+                { lastPackagingQuantityUnit: item.last_quantity_unit ?? null },
+            ),
         );
     }
 

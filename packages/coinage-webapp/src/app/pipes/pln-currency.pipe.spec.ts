@@ -12,6 +12,12 @@ describe('PlnCurrencyPipe', () => {
         expect(pipe.transform(0)).toEqual('0,00 ' + pipe.CURRENCY_SYMBOL);
     });
 
+    it('can show precise variable-unit rates without rounding fractional cents away', () => {
+        expect(pipe.transform(0.018, true, 6)).toBe('0,018 zł');
+        expect(pipe.transform(18, true, 6)).toBe('18 zł');
+        expect(pipe.transform(-0.018, false, 6)).toBe('-0,018');
+    });
+
     it('formats negative values with a minus sign', () => {
         expect(pipe.transform(-100.5)).toEqual('-100,50 ' + pipe.CURRENCY_SYMBOL);
     });

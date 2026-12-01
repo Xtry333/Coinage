@@ -186,6 +186,27 @@ describe('ReceiptNormalizationService', () => {
         expect(service).toBeDefined();
     });
 
+    it('matches an explicit weighed quantity to a compatible variable package, not a fixed bag size', async () => {
+        itemDao.getAll.mockResolvedValue([makeItem(10, 'Apples')]);
+        const weighed = Object.assign(makeItemPackagingPair(10, 11, 'Loose'), { quantityUnit: 'kg' });
+        itemsWithPackagingDao.getPackagingForItem.mockResolvedValue([weighed, makeItemPackagingPair(10, 12, '500g bag', { weight: 500, weightUnit: 'g' })]);
+        const result = await service.normalize({ items: [{ name: 'Apples', quantity: 420, quantityUnit: 'g', price: 0.018 }] });
+        expect(result.items[0]).toMatchObject({
+            quantity: 420,
+            quantityUnit: 'g',
+            price: 0.018,
+            needsPackagingConfirmation: true,
+            suggestedPackaging: { packagingId: 11, quantityUnit: 'kg', measurements: [] },
+        });
+    });
+
+    it('requires an explicit decision rather than interpreting a purchased mass as fixed package contents', async () => {
+        itemDao.getAll.mockResolvedValue([makeItem(10, 'Apples')]);
+        itemsWithPackagingDao.getPackagingForItem.mockResolvedValue([makeItemPackagingPair(10, 12, '500g bag', { weight: 500, weightUnit: 'g' })]);
+        const result = await service.normalize({ items: [{ name: 'Apples', quantity: 0.5, quantityUnit: 'kg', price: 18 }] });
+        expect(result.items[0]).toMatchObject({ suggestedPackaging: null, needsPackagingConfirmation: true, quantity: 0.5, quantityUnit: 'kg' });
+    });
+
     // ─── Contractor resolution ────────────────────────────────────────────────
 
     describe('contractor resolution', () => {

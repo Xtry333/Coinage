@@ -2,7 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import { getPackagingMeasurements, NormalizedPackagingDTO, normalizeMeasurementUnit, PackagingMeasurement } from '@app/interfaces';
+import {
+    getPackagingMeasurements,
+    NormalizedPackagingDTO,
+    normalizeMeasurementUnit,
+    PACKAGING_QUANTITY_UNITS,
+    PackagingMeasurement,
+    packagingQuantityConversion,
+} from '@app/interfaces';
 
 import { CategoryDao } from '../../daos/category.dao';
 import { ContractorDao } from '../../daos/contractor.dao';
@@ -48,6 +55,7 @@ export interface NormalizedItem {
     categoryId: number | null;
     price: number;
     quantity: number;
+    quantityUnit?: string | null;
     /** Best guessed package, or null if we could not determine one. */
     suggestedPackaging: NormalizedPackagingDTO | null;
     /**
@@ -166,7 +174,7 @@ export class ReceiptNormalizationService {
     // ─── Item resolution ──────────────────────────────────────────────────────
 
     private async resolveItem(
-        extracted: { name: string; price: number; quantity?: number },
+        extracted: { name: string; price: number; quantity?: number; quantityUnit?: string | null },
         allItems: Item[],
         categories: Category[],
     ): Promise<NormalizedItem> {
@@ -179,6 +187,10 @@ export class ReceiptNormalizationService {
             price: extracted.price,
             quantity: extracted.quantity ?? 1,
         };
+        if (typeof extracted.quantityUnit === 'string') {
+            const unit = normalizeMeasurementUnit(extracted.quantityUnit);
+            if ((PACKAGING_QUANTITY_UNITS as readonly string[]).includes(unit)) base.quantityUnit = unit;
+        }
 
         // Resolve item identity
         const itemPool = allItems.map((i) => ({ id: i.id, name: this.formatItemLabel(i) }));
@@ -208,7 +220,8 @@ export class ReceiptNormalizationService {
             : {};
 
         // Select only the matched product's packaging variants.
-        const packagingResult = await this.resolvePackaging(extracted.name, extracted.price, resolvedItem);
+        const packagingResult = await this.resolvePackaging(extracted.name, extracted.price, resolvedItem, base.quantityUnit);
+        if (base.quantityUnit) packagingResult.needsPackagingConfirmation = true;
 
         return {
             ...base,
@@ -223,6 +236,7 @@ export class ReceiptNormalizationService {
         extractedName: string,
         extractedPrice: number,
         resolvedItem: Item | null,
+        quantityUnit?: string | null,
     ): Promise<Pick<NormalizedItem, 'suggestedPackaging' | 'availablePackaging' | 'packagingConfidence' | 'needsPackagingConfirmation'>> {
         if (resolvedItem !== null) {
             const historicalPairs = await this.itemsWithPackagingDao.getPackagingForItem(resolvedItem.id);
@@ -232,15 +246,19 @@ export class ReceiptNormalizationService {
                 return this.noPackagingSuggestion();
             }
 
-            const parsed = parsePackagingDimensions(extractedName);
-            const matchingPairs = parsed ? historicalPairs.filter((pair) => matchesDimensions(this.pairToSuggested(pair, null), parsed)) : historicalPairs;
+            // Explicit purchase units describe weighed/variable quantities, not a package's fixed size.
+            const parsed = quantityUnit ? null : parsePackagingDimensions(extractedName);
+            const matchingPairs = historicalPairs.filter((pair) => {
+                if (quantityUnit) return !!pair.quantityUnit && packagingQuantityConversion(quantityUnit, pair.quantityUnit) != null;
+                return parsed ? !pair.quantityUnit && matchesDimensions(this.pairToSuggested(pair, null), parsed) : true;
+            });
             if (matchingPairs.length === 1) {
                 const suggested = this.pairToSuggested(matchingPairs[0], null);
                 return {
                     suggestedPackaging: suggested,
                     availablePackaging: historicalPairs.map((pair) => this.pairToSuggested(pair, null)),
                     packagingConfidence: parsed ? 'dimension-match' : 'auto-single',
-                    needsPackagingConfirmation: parsed != null,
+                    needsPackagingConfirmation: parsed != null || !!matchingPairs[0].quantityUnit,
                 };
             }
 
@@ -248,10 +266,12 @@ export class ReceiptNormalizationService {
             const historical = await this.enrichWithLastPrices(resolvedItem.id, historicalPairs);
 
             // Explicit receipt contents take precedence over price and single-variant guesses.
-            const priceMatch = this.findByPriceProximity(
-                extractedPrice,
-                parsed ? historical.filter((entry) => matchesDimensions(entry.suggested, parsed)) : historical,
-            );
+            const priceMatch = quantityUnit
+                ? null
+                : this.findByPriceProximity(
+                      extractedPrice,
+                      historical.filter((entry) => !entry.suggested.quantityUnit && (!parsed || matchesDimensions(entry.suggested, parsed))),
+                  );
             if (priceMatch) {
                 this.logger.debug(
                     `Item "${resolvedItem.name}" packaging resolved by price proximity → "${priceMatch.suggested.name}" (lastPrice=${priceMatch.suggested.lastUnitPrice})`,
@@ -348,6 +368,7 @@ export class ReceiptNormalizationService {
             packagingId: pair.packagingId,
             name: pair.packagingName,
             measurements,
+            quantityUnit: pair.quantityUnit ?? null,
             lastUnitPrice,
         };
     }

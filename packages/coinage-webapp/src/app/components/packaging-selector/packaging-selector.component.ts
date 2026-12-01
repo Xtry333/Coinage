@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { NgSelectComponent } from '@ng-select/ng-select';
 
-import { ItemPackagingDTO, packagingLabel } from '@app/interfaces';
+import { convertPackagingPurchase, ItemPackagingDTO, packagingLabel, PackagingPurchase, packagingQuantityConversion } from '@app/interfaces';
 
 import { CoinageDataService } from '../../services/coinage.data-service';
 
@@ -15,17 +16,26 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
     @Input() public itemId?: number;
     @Input() public packagingId?: number | null;
     @Input() public autoSelectPreferred = false;
+    /** Receipt quantity basis: only compatible variable packages may be offered. */
+    @Input() public quantityUnit?: string | null;
+    /** Used to reject lossy conversions before changing the displayed selection. */
+    @Input() public purchase?: PackagingPurchase;
     @Output() public packagingChange = new EventEmitter<ItemPackagingDTO | null>();
+    @ViewChild(NgSelectComponent) private selectControl?: NgSelectComponent;
     public variants: (ItemPackagingDTO & { displayName: string })[] = [];
     public loading = false;
     public error = '';
+    public selectionError = '';
     public adding = false;
     private generation = 0;
 
     public constructor(private readonly data: CoinageDataService) {}
 
-    public ngOnChanges(): void {
+    public ngOnChanges(changes: SimpleChanges): void {
+        // Editing a quantity/rate should neither reload options nor close the editor.
+        if (!['itemId', 'packagingId', 'quantityUnit', 'autoSelectPreferred'].some((key) => changes[key])) return;
         this.adding = false;
+        this.selectionError = '';
         void this.load();
     }
 
@@ -45,6 +55,7 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
             if (generation !== this.generation) return;
             this.variants = variants
                 .filter((p) => !p.isArchived || p.id === this.packagingId)
+                .filter((p) => this.isCompatible(p))
                 .map((p) => ({ ...p, displayName: `${packagingLabel(p)}${p.isArchived ? ' (archived)' : p.isPreferred ? ' (preferred)' : ''}` }));
             if (this.packagingId === undefined) {
                 const selected = this.autoSelectPreferred ? this.variants.find((p) => p.isPreferred) : undefined;
@@ -57,16 +68,42 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
         }
     }
 
-    public select(id: number | null): void {
-        this.packagingId = id;
-        this.packagingChange.emit(this.variants.find((p) => p.id === id) ?? null);
+    public select(id: number | null | undefined): void {
+        const packaging = id == null ? null : this.variants.find((p) => p.id === id);
+        if (packaging === undefined || !this.canSelect(packaging)) return;
+        this.packagingId = packaging?.id ?? null;
+        this.packagingChange.emit(packaging);
     }
 
     public onCreated(packaging: ItemPackagingDTO): void {
         if (packaging.itemId !== this.itemId) return;
+        if (!this.canSelect(packaging)) return;
         this.packagingId = packaging.id;
         this.packagingChange.emit(packaging);
         this.adding = false;
         void this.load();
+    }
+
+    private isCompatible(packaging: ItemPackagingDTO): boolean {
+        return !this.quantityUnit || (!!packaging.quantityUnit && packagingQuantityConversion(this.quantityUnit, packaging.quantityUnit) != null);
+    }
+
+    private canSelect(packaging: ItemPackagingDTO | null): boolean {
+        this.selectionError = '';
+        if (packaging && !this.isCompatible(packaging)) {
+            this.selectionError = 'Select variable-quantity packaging with a compatible quantity unit.';
+        } else if (
+            packaging?.quantityUnit &&
+            this.purchase?.quantityUnit &&
+            packaging.quantityUnit !== this.purchase.quantityUnit &&
+            packagingQuantityConversion(this.purchase.quantityUnit, packaging.quantityUnit) != null &&
+            !convertPackagingPurchase(this.purchase, packaging.quantityUnit)
+        ) {
+            this.selectionError = 'Cannot convert this rate with six-decimal precision without changing the rate or total. Keep the current unit.';
+        }
+        if (!this.selectionError) return true;
+        // ng-select has already updated its internal value for a user selection.
+        this.selectControl?.writeValue(this.packagingId ?? null);
+        return false;
     }
 }

@@ -79,6 +79,8 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
             FROM item_packaging_contents WHERE id <> 50 ORDER BY id
         `);
         await new AddOptionalPackagingMeasurements1795900000000().up(runner);
+        // This suite tests the older migration while using the current API reader.
+        await runner.query('ALTER TABLE product_packaging ADD COLUMN quantity_unit VARCHAR(8)');
     });
 
     afterAll(async () => {

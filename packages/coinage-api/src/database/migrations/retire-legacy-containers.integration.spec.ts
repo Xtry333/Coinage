@@ -13,6 +13,7 @@ import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagi
 import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-AddOptionalPackagingMeasurements';
 import { RetireLegacySizing1795996801000 } from './1795996801000-RetireLegacySizing';
 import { RetireLegacyContainers1796083200000 } from './1796083200000-RetireLegacyContainers';
+import { AddVariablePackagingQuantity1796083201000 } from './1796083201000-AddVariablePackagingQuantity';
 
 const integration = process.env['COINAGE_PACKAGING_DB_TEST'] === '1' ? describe : describe.skip;
 
@@ -141,6 +142,7 @@ integration('final legacy container retirement on PostgreSQL', () => {
 
     it('supports real packaging readers, creation, corrections and purchase edits with no container table', async () => {
         await new RetireLegacyContainers1796083200000().up(runner);
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
         const isolated = {
             getRepository: runner.manager.getRepository.bind(runner.manager),
             transaction: runner.manager.transaction.bind(runner.manager),
@@ -176,6 +178,70 @@ integration('final legacy container retirement on PostgreSQL', () => {
         expect(listed.find((entry) => entry.id === 30)?.volume).toBe(72000);
         expect((await packaging.list(2)).find((entry) => entry.id === 40)?.measurements).toContainEqual({ kind: 'coverage', value: 1.44, unit: 'm2' });
         expect(listed.find((entry) => entry.id === 50)?.measurements).toEqual([]);
+    });
+
+    it('preserves fixed purchases and supports variable units, precise prices and history-safe replacements', async () => {
+        await new RetireLegacyContainers1796083200000().up(runner);
+        const purchasesBefore = await runner.query(
+            'SELECT id, quantity, unit_price::float8 AS price, total_set_price::float8 AS total FROM transfer_item ORDER BY id',
+        );
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
+        expect(await runner.query('SELECT id, quantity, unit_price::float8 AS price, total_set_price::float8 AS total FROM transfer_item ORDER BY id')).toEqual(
+            purchasesBefore,
+        );
+        const isolated = {
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as unknown as DataSource;
+        const packaging = new ItemPackagingService(isolated);
+        const dao = new TransferItemDao(runner.manager.getRepository(TransferItem));
+        const transfers = new TransferItemsService(dao, packaging);
+        const grams = await packaging.save(1, { name: 'Loose', quantityUnit: ' G ', measurements: [] });
+        expect(grams).toMatchObject({ quantityUnit: 'g', measurements: [], weight: null, itemCount: null });
+        const purchase = await transfers.save(
+            Object.assign(new TransferItem(), {
+                itemId: 1,
+                transferId: 1,
+                packagingId: grams.id,
+                quantity: 420,
+                unitPrice: 0.018,
+                totalSetPrice: 7.56,
+                totalSetDiscount: 0,
+            }),
+        );
+        expect(await dao.getById(purchase.id)).toMatchObject({ quantity: 420, unitPrice: 0.018, totalSetPrice: 7.56, packaging: { quantityUnit: 'g' } });
+        const current = await packaging.save(1, { name: 'Loose kg', quantityUnit: 'kg', measurements: [] }, grams.id);
+        expect(current.id).not.toBe(grams.id);
+        expect((await dao.getById(purchase.id)).packaging).toMatchObject({ id: grams.id, quantityUnit: 'g', isArchived: true });
+        const options = await runner.manager.getRepository(ItemsWithPackaging).find();
+        expect(options.find((entry) => entry.packagingId === current.id)?.quantityUnit).toBe('kg');
+        expect(options.some((entry) => entry.packagingId === grams.id)).toBe(false);
+        await expect(
+            packaging.save(
+                1,
+                {
+                    name: 'Changed basis',
+                    quantityUnit: 'kg',
+                    measurements: [],
+                    correctExistingPackaging: true,
+                    acknowledgeHistoricalImpact: true,
+                },
+                grams.id,
+            ),
+        ).rejects.toThrow('replacement');
+        await expect(packaging.save(1, { name: 'Invalid box', containedPackagingId: current.id, containedCount: 2 })).rejects.toThrow('cannot be contained');
+        for (const sql of [
+            `INSERT INTO product_packaging (item_id, name, quantity_unit) VALUES (1, 'Invalid', 'stone')`,
+            `INSERT INTO packaging_measurement (packaging_id, kind, value, unit) VALUES (${current.id}, 'mass', 500, 'g')`,
+            `INSERT INTO product_packaging (item_id, name, contained_packaging_id, contained_count) VALUES (1, 'Invalid', ${current.id}, 2)`,
+            `UPDATE product_packaging SET quantity_unit = 'kg' WHERE id = ${grams.id}`,
+            `UPDATE product_packaging SET quantity_unit = 'kg' WHERE id = 1`,
+        ]) {
+            await runner.query('SAVEPOINT invalid_variable_quantity');
+            await expect(runner.query(sql)).rejects.toThrow();
+            await runner.query('ROLLBACK TO SAVEPOINT invalid_variable_quantity');
+            await runner.query('RELEASE SAVEPOINT invalid_variable_quantity');
+        }
     });
 
     it.each([

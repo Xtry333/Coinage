@@ -247,6 +247,9 @@ export class ReceiptsController {
             packagingId: number | null;
         }> = [];
         for (const item of includedItems) {
+            if (item.quantityUnit != null && !item.packagingId) {
+                throw new BadRequestException('Select variable-quantity packaging or explicitly confirm no packaging before saving.');
+            }
             let itemId = item.itemId;
             let categoryId: number | null = null;
 
@@ -265,6 +268,11 @@ export class ReceiptsController {
             categoryId = dbItem.categoryId ?? (await this.categoryDao.getAll())[0]?.id ?? 1;
 
             const packaging = await this.packagingService.resolve(itemId, item.packagingId);
+            // The request's numbers must use the selected package's unit. Never
+            // silently relabel a per-kg price as a per-g price during confirmation.
+            if (item.quantityUnit != null && item.quantityUnit !== packaging?.quantityUnit) {
+                throw new BadRequestException('Confirm the quantity and unit price in the selected packaging unit.');
+            }
             resolvedItems.push({
                 itemId,
                 price: item.price,

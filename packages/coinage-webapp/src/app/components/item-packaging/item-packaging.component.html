@@ -109,6 +109,28 @@
                     />
                 </div>
                 <div class="space-y-1 sm:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700" [for]="formId + '-quantity-unit'">Purchase quantity basis</label>
+                    <select
+                        class="w-full rounded-md border border-gray-300 px-3 py-2"
+                        [ngModel]="draft.quantityUnit ?? null"
+                        [disabled]="correctExistingPackaging"
+                        [id]="formId + '-quantity-unit'"
+                        (ngModelChange)="onQuantityUnitChanged($event)"
+                        name="quantityUnit"
+                    >
+                        <option [ngValue]="null">Packages · fixed contents or unspecified size</option>
+                        @for (unit of quantityUnits; track unit) {
+                            <option [ngValue]="unit">Variable quantity · {{ unitLabel(unit) }}</option>
+                        }
+                    </select>
+                    <p class="text-xs text-gray-500">
+                        For weighed/bulk items, select a unit without entering a fixed size. Quantity and price are per selected unit.
+                    </p>
+                    @if (correctExistingPackaging) {
+                        <p class="text-xs text-amber-800">Changing the quantity basis requires a replacement, not a historical correction.</p>
+                    }
+                </div>
+                <div class="space-y-1 sm:col-span-2" [hidden]="!!draft.quantityUnit">
                     <label class="block text-sm font-medium text-gray-700" [for]="formId + '-contained'">Contained packaging (optional)</label>
                     <ng-select
                         [(ngModel)]="draft.containedPackagingId"
@@ -142,7 +164,7 @@
                         <p>{{ draftSummary || 'Choose a contained package and a positive integer count.' }}</p>
                     </div>
                 }
-                @if (!draft.containedPackagingId) {
+                @if (!draft.containedPackagingId && !draft.quantityUnit) {
                     <div class="space-y-3 sm:col-span-2">
                         <p class="text-sm font-medium text-gray-700">Measurements (optional)</p>
                         <p class="text-xs text-gray-500">Net contents of one package. Leave empty when no fixed measurements apply.</p>

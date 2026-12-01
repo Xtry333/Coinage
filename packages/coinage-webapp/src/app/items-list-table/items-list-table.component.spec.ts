@@ -85,6 +85,12 @@ describe('ItemsListTableComponent tag filtering', () => {
         expect(component.formatPackaging({ ...items[0], packagingId: null })).toBe('No packaging');
     });
 
+    it('shows variable package units and per-kg comparisons with no fixed contents', () => {
+        const weighed = { ...items[0], packagingId: 7, packagingName: 'Loose', packagingQuantityUnit: 'g', packagingMeasurements: [], lastUnitPrice: 0.018 };
+        expect(component.formatPackaging(weighed)).toBe('Loose · variable quantity · g');
+        expect(component.calculateStandardPrices(weighed)).toBe('18,00 zł/kg');
+    });
+
     it.each([[], undefined])('ignores stale size projections when measurements are unknown: %p', (packagingMeasurements) => {
         const stale: ItemWithPackagingDTO = {
             ...items[0],
