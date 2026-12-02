@@ -19,6 +19,7 @@ import { ItemDao } from '../daos/item.dao';
 import { TagDao } from '../daos/tag.dao';
 import { TransferItemDao } from '../daos/transferItem.dao';
 import { Item } from '../entities/Item.entity';
+import { TransferTypeEnum } from '../entities/Transfer.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 import { AuthGuard } from '../services/auth.guard';
 import { getTransferTags } from '../services/tag-mapper';
@@ -210,6 +211,12 @@ export class ItemsController {
             transferContractorName: transfer.contractor?.name ?? null,
             originAccountId: transfer.originAccountId,
             originAccountName: transfer.originAccount.name,
+            currencySymbol: transfer.currency?.symbol,
+            isPurchase:
+                transfer.type === TransferTypeEnum.OUTCOME &&
+                transfer.originAccount.userId !== transfer.targetAccount?.userId &&
+                !transfer.metadata?.refundTargetId &&
+                !transfer.isEthereal,
             date: transfer.date,
             receiptId: transfer.receiptId ?? null,
             quantity: transferItem.quantity,

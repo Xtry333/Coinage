@@ -28,7 +28,9 @@ import {
     ItemPackagingSaveInput,
     ItemWithLastUsedPriceDTO,
     ItemWithPackagingDTO,
+    MergePurchaseDTO,
     NewMonthlyUserStatsDTO,
+    PurchaseMergeTarget,
     ReceiptDTO,
     ReceiptDetailsDTO,
     ReceiptProcessingStatus,
@@ -179,6 +181,16 @@ export class CoinageDataService {
 
     public postCreateSaveTransfer(request: CreateEditTransferModelDTO): Observable<BaseResponseDTO> {
         return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/save`, request);
+    }
+
+    public getPurchaseMergeTargets(date: string, originAccountId: number): Observable<PurchaseMergeTarget[]> {
+        return this.http.get<PurchaseMergeTarget[]>(`${CoinageDataService.API_URL}transfer/merge-targets`, {
+            params: { date, originAccountId },
+        });
+    }
+
+    public postMergePurchase(transferId: number, request: MergePurchaseDTO): Observable<BaseResponseDTO> {
+        return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/merge-purchase`, request);
     }
 
     public postGranularSaveTransfer(request: GranularCreateEditTransferModelDTO): Observable<BaseResponseDTO> {

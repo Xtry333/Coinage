@@ -1,0 +1,272 @@
+<dialog
+    #dialog
+    class="fixed inset-0 m-auto max-h-[90dvh] w-11/12 overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-gray-950/50 sm:p-6"
+    [class.max-w-5xl]="!!editorDraft"
+    [class.max-w-xl]="!editorDraft"
+    (cancel)="cancel($event)"
+    aria-labelledby="quick-transfer-title"
+>
+    <header class="mb-4 flex items-start justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-semibold text-gray-900" id="quick-transfer-title" #title tabindex="-1">{{ editorDraft ? 'Add transfer · Full editor' : 'Add transfer' }}</h2>
+            @if (item) {
+                <p class="mt-1 text-sm font-medium text-gray-800">{{ item.itemName }}</p>
+                @if (item.categoryName) {
+                    <p class="text-sm text-gray-600">{{ item.categoryName }}</p>
+                }
+            }
+        </div>
+        <button class="rounded-md border border-gray-300 px-3 py-1 text-sm disabled:opacity-50" [disabled]="busy" (click)="cancel()" type="button">
+            Cancel
+        </button>
+    </header>
+
+    @if (editorDraft; as draft) {
+        <app-create-transfer [embedded]="true" [redirectAfterSave]="false" [initialData]="draft" (saveSuccess)="finish($event)"></app-create-transfer>
+    } @else if (loading) {
+        <p class="text-sm text-gray-600" role="status">Loading purchase details…</p>
+    } @else if (loadError) {
+        <p class="text-sm text-red-700" role="alert">Could not load purchase details.</p>
+        <button class="mt-2 text-sm text-blue-700 underline" (click)="load()" type="button">Retry</button>
+    } @else if (item?.isArchived) {
+        <p class="text-sm text-gray-700">This item is archived and cannot be added to new transfers.</p>
+    } @else {
+        <form class="space-y-4" #purchaseForm="ngForm" (ngSubmit)="save(purchaseForm)">
+            <fieldset class="space-y-4" [disabled]="saving">
+                @if (repeat; as previous) {
+                    <p class="rounded-md bg-gray-50 p-2 text-sm text-gray-700">
+                        Repeating {{ previous.packagingName || 'no packaging' }} · {{ previous.transferContractorName || 'No contractor' }} ·
+                        {{ previous.date | date }} · {{ previous.unitPrice | number: '1.0-6' }} {{ previous.currencySymbol
+                        }}{{ previous.packagingQuantityUnit ? '/' + unitLabel(previous.packagingQuantityUnit) : ' per package' }}
+                    </p>
+                }
+                <div class="space-y-2">
+                    <span class="block text-sm font-medium text-gray-700">Packaging</span>
+                    <app-packaging-selector
+                        #packagingSelector
+                        [itemId]="context.itemId"
+                        [packagingId]="packagingId"
+                        [allowArchivedSelection]="false"
+                        [purchase]="conversionPurchase"
+                        (variantsLoaded)="onVariantsLoaded($event, packagingSelector)"
+                        (packagingChange)="onPackagingChanged($event)"
+                    ></app-packaging-selector>
+                    @if (missingPackage) {
+                        <p class="text-sm text-amber-800" role="status">
+                            The original package is unavailable. Select an active package or explicitly choose no packaging.
+                        </p>
+                    }
+                    @if (packagingId === undefined && !packagingSelector.loading && !packagingSelector.error) {
+                        <button class="text-sm text-blue-700 underline" (click)="packagingSelector.select(null)" type="button">Use no packaging</button>
+                    }
+                    @if (packagingId === null) {
+                        <label class="flex items-start gap-2 text-sm text-amber-900">
+                            <input class="mt-0.5" [(ngModel)]="confirmedLoose" type="checkbox" name="confirmLoose" />
+                            Save without packaging. The recorded quantity will have no unit.
+                        </label>
+                    }
+                    @if (basisChanged && (quantity === null || price === null)) {
+                        <p class="text-sm text-amber-800" role="status">Check the quantity and enter a price for the new packaging.</p>
+                    }
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700" for="quick-transfer-quantity">
+                            {{ selectedUnit ? 'Quantity (' + unitLabel(selectedUnit) + ')' : hasPackage ? 'Packages' : 'Quantity' }}
+                        </label>
+                        <div class="flex items-center gap-1">
+                            @if (hasPackage && !selectedUnit) {
+                                <button class="rounded-md border border-gray-300 px-3 py-2" [disabled]="(quantity ?? 1) <= 1" (click)="changePackageCount(-1)" type="button" aria-label="Remove one package">−</button>
+                            }
+                            <input
+                                class="w-full min-w-0 rounded-md border border-gray-300 px-3 py-2"
+                                id="quick-transfer-quantity"
+                                #quantityInput="ngModel"
+                                [ngModel]="quantity"
+                                (ngModelChange)="editQuantity($event)"
+                                [numberPrecision]="quantityPrecision"
+                                [min]="quantityPrecision ? 0.000001 : 1"
+                                [disabled]="packagingId === undefined"
+                                type="text"
+                                inputmode="decimal"
+                                coinageNumber
+                                name="quantity"
+                                required
+                            />
+                            @if (hasPackage && !selectedUnit) {
+                                <button class="rounded-md border border-gray-300 px-3 py-2" (click)="changePackageCount(1)" type="button" aria-label="Add one package">+</button>
+                            }
+                        </div>
+                        @if (quantityInput.touched && quantityInput.invalid) {
+                            <p class="text-xs text-red-700">Enter a positive quantity in the selected purchase unit.</p>
+                        }
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700" for="quick-transfer-price">
+                            {{ selectedUnit ? 'Price per ' + unitLabel(selectedUnit) : hasPackage ? 'Price per package' : 'Unit price' }}
+                            @if (currency) {
+                                ({{ currency }})
+                            }
+                        </label>
+                        <input
+                            class="w-full rounded-md border border-gray-300 px-3 py-2"
+                            id="quick-transfer-price"
+                            #priceInput="ngModel"
+                            [ngModel]="price"
+                            [disabled]="packagingId === undefined"
+                            (ngModelChange)="editPrice($event)"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="6"
+                            name="price"
+                            required
+                        />
+                        @if (priceInput.touched && priceInput.invalid) {
+                            <p class="text-xs text-red-700">Enter a price with up to six decimal places, or enter 0 for a free purchase.</p>
+                        }
+                        @if (suggestion; as suggested) {
+                            @if (packagingId !== null || !suggested.source.packagingQuantityUnit) {
+                                <p class="text-xs text-gray-600">
+                                    Suggested from {{ suggested.source.transferContractorName || 'a purchase without a contractor' }} ·
+                                    {{ suggested.source.date | date }} · {{ suggested.source.unitPrice | number: '1.0-6' }} {{ suggested.source.currencySymbol
+                                    }}{{ suggested.source.packagingQuantityUnit ? '/' + unitLabel(suggested.source.packagingQuantityUnit) : '' }}
+                                </p>
+                            }
+                        }
+                        @if (confirmRate) {
+                            <p class="text-xs text-amber-900">
+                                {{ suggestion?.price === 0 ? 'Confirm that this purchase is free.' : 'Review the entered price for this account and contractor.' }}
+                                <button class="text-blue-700 underline" (click)="confirmRate = false" type="button">Keep this price</button>
+                            </p>
+                        }
+                    </div>
+                </div>
+                <div class="space-y-1">
+                    <label class="block text-sm font-medium text-gray-700" for="quick-transfer-account">Paid from</label>
+                    <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-account" [ngModel]="accountId" (ngModelChange)="changeAccount($event)" name="account" required>
+                        <option [ngValue]="undefined">Select an account</option>
+                        @for (account of accounts; track account.id) {
+                            <option [ngValue]="account.id">{{ account.name }}{{ account.currency ? ' · ' + account.currency.symbol : '' }}</option>
+                        }
+                    </select>
+                    @if (accounts.length === 0) {
+                        <p class="text-xs text-amber-900">No active payment accounts are available.</p>
+                    }
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="space-y-1">
+                        @if (mergeTarget) {
+                            <span class="block text-sm font-medium text-gray-700">Contractor</span>
+                            <p class="px-3 py-2 text-sm text-gray-700">{{ mergeTarget.contractorName || 'Unspecified' }}</p>
+                        } @else {
+                            <label class="block text-sm font-medium text-gray-700" for="quick-transfer-contractor">Contractor</label>
+                            <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-contractor" [ngModel]="contractorId" (ngModelChange)="changeContractor($event)" name="contractor">
+                                <option [ngValue]="null">Unspecified</option>
+                                @for (contractor of contractors; track contractor.id) {
+                                    <option [ngValue]="contractor.id">{{ contractor.name }}</option>
+                                }
+                            </select>
+                        }
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700" for="quick-transfer-date">Purchase date</label>
+                        <input class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-date" [ngModel]="date" (ngModelChange)="changeDate($event)" type="date" name="date" required />
+                    </div>
+                </div>
+                <div class="space-y-1">
+                    <label class="block text-sm font-medium text-gray-700" for="quick-transfer-merge">Save to</label>
+                    <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-merge" [ngModel]="mergeTarget?.id ?? null" (ngModelChange)="changeMergeTarget($event)" name="mergeTarget">
+                        <option [ngValue]="null">New transfer</option>
+                        @for (target of mergeTargets; track target.id) {
+                            <option [ngValue]="target.id">
+                                {{ target.name }}{{ target.contractorName ? ' · ' + target.contractorName : '' }} ·
+                                {{ target.amount | number: '1.2-2' }} {{ target.currencySymbol }}
+                            </option>
+                        }
+                    </select>
+                    @if (loadingMergeTargets) {
+                        <p class="text-xs text-gray-600" role="status">Looking for transfers on this date…</p>
+                    } @else if (mergeTargetsError) {
+                        <p class="text-xs text-red-700">
+                            Could not load same-day transfers.
+                            <button class="text-blue-700 underline" (click)="loadMergeTargets()" type="button">Retry</button>
+                        </p>
+                    } @else if (!accountId || !date) {
+                        <p class="text-xs text-gray-600">Choose a payment account and date to find existing transfers.</p>
+                    } @else if (mergeTargets.length === 0) {
+                        <p class="text-xs text-gray-600">No eligible transfers on this date for this account.</p>
+                    } @else {
+                        <p class="text-xs text-gray-600">
+                            {{ mergeTarget ? 'This purchase uses the selected transfer’s category and contractor.' : 'Choose a same-day transfer to merge this purchase.' }}
+                        </p>
+                    }
+                </div>
+                <details class="space-y-3 rounded-md border border-gray-200 p-3" [open]="!mergeTarget && !item?.categoryId">
+                    <summary class="cursor-pointer text-sm font-medium text-gray-800">Additional details</summary>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="space-y-1">
+                            <label class="block text-sm font-medium text-gray-700" for="quick-transfer-discount">Discount{{ currency ? ' (' + currency + ')' : '' }}</label>
+                            <input class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-discount" #discountInput="ngModel" [(ngModel)]="discount" type="text" inputmode="decimal" coinageNumber numberPrecision="2" min="0" name="discount" />
+                            @if (discountInput.invalid) {
+                                <p class="text-xs text-red-700">Enter a nonnegative discount with up to two decimals.</p>
+                            }
+                        </div>
+                        @if (!mergeTarget) {
+                            <div class="space-y-1">
+                                <label class="block text-sm font-medium text-gray-700" for="quick-transfer-category">Category</label>
+                                <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-category" [(ngModel)]="categoryId" name="category" required>
+                                    <option [ngValue]="undefined">Select a category</option>
+                                    @for (category of categories; track category.id) {
+                                        <option [ngValue]="category.id">{{ category.name }}</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                    </div>
+                    @if (!mergeTarget) {
+                        <div class="space-y-1">
+                            <label class="block text-sm font-medium text-gray-700" for="quick-transfer-name">Name</label>
+                            <input class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-name" [(ngModel)]="name" name="name" required />
+                        </div>
+                        <div class="space-y-1">
+                            <label class="block text-sm font-medium text-gray-700" for="quick-transfer-description">Description (optional)</label>
+                            <textarea class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-description" [(ngModel)]="description" rows="2" name="description"></textarea>
+                        </div>
+                    }
+                    <div class="space-y-1">
+                        <label class="block text-sm font-medium text-gray-700" for="quick-transfer-tags">Transfer tags</label>
+                        <app-tag-selector [(tagIds)]="tagIds" [disabled]="saving" inputId="quick-transfer-tags"></app-tag-selector>
+                        <p class="text-xs text-gray-600">Item tags are inherited automatically.</p>
+                    </div>
+                </details>
+            </fieldset>
+            @if ((total ?? 0) < 0) {
+                <p class="text-sm text-red-700" role="alert">A purchase cannot have a negative total. Use the refund workflow for returns.</p>
+            }
+            @if (saveError) {
+                <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
+                @if (mergeTarget) {
+                    <button class="text-sm text-blue-700 underline" [disabled]="saving" (click)="loadMergeTargets()" type="button">Refresh transfers</button>
+                }
+            }
+            <footer class="flex flex-wrap items-end justify-between gap-3 border-t border-gray-200 pt-4">
+                <div aria-live="polite">
+                    <p class="text-sm text-gray-600">{{ mergeTarget ? 'Amount to add' : 'Total amount' }}</p>
+                    <p class="text-lg font-semibold">{{ total === null ? '—' : (total | number: '1.2-2') }} {{ currency }}</p>
+                    @if (mergedTotal !== null) {
+                        <p class="text-sm text-gray-600">Transfer total after merge: {{ mergedTotal | number: '1.2-2' }} {{ currency }}</p>
+                    }
+                </div>
+                <button class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50" [disabled]="!canContinue || purchaseForm.invalid || total === null || total < 0" type="submit">
+                    {{ saving ? 'Saving…' : mergeTarget ? 'Merge into transfer' : 'Save transfer' }}
+                </button>
+                @if (!mergeTarget) {
+                    <button class="w-full text-right text-sm text-blue-700 underline disabled:text-gray-500" [disabled]="!canHandOff(purchaseForm)" (click)="continueInEditor(purchaseForm)" type="button">
+                        Continue in full editor
+                    </button>
+                }
+            </footer>
+        </form>
+    }
+</dialog>

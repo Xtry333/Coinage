@@ -119,13 +119,17 @@ describe('transfer names and optional descriptions', () => {
         });
     });
 
-    it('defaults new transfers to no description', async () => {
+    it.each([
+        [undefined, null],
+        ['   ', null],
+        ['  First line.\nSecond line.  ', '  First line.\nSecond line.  '],
+    ])('accepts an optional description when creating a transfer: %p', async (description, expected) => {
         const { controller, transfers } = setup();
         await controller.saveTransferObject(
             new User(),
-            new CreateEditTransferModelDTO(undefined, 'Shopping', 10, 2, null, 1, new Date(), null, [], null, undefined, 'Not editable during creation'),
+            new CreateEditTransferModelDTO(undefined, 'Shopping', 10, 2, null, 1, new Date(), null, [], null, undefined, description),
         );
-        expect(transfers.saveTransfer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Shopping', description: null }));
+        expect(transfers.saveTransfer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Shopping', description: expected }));
     });
 });
 

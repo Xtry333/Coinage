@@ -14,6 +14,7 @@ import {
     PackagingMeasurement,
     PackagingMeasurementKind,
     packagingPerItemLabel,
+    TransferWithItemDetailsDTO,
     validatePackagingMeasurements,
 } from '@app/interfaces';
 
@@ -36,6 +37,9 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     @Input() public itemId!: number;
     @Input() public readonly = false;
     @Input() public startAdding = false;
+    @Input() public allowPurchases = false;
+    @Input() public lastPurchases: Record<number, TransferWithItemDetailsDTO> = {};
+    @Output() public purchase = new EventEmitter<number>();
     @Output() public saved = new EventEmitter<ItemPackagingDTO>();
     @Output() public deleted = new EventEmitter<ItemPackagingDTO>();
 

@@ -23,6 +23,7 @@ import { CoreModule } from './core/core.module';
 import { NumberInputDirective } from './core/directives/number-input.directive';
 import { CreateEditTransferComponent } from './create-edit-transfer/create-edit-transfer.component';
 import { ItemShoppingListComponent } from './create-edit-transfer/item-shopping-list/item-shopping-list.component';
+import { QuickAddTransferComponent } from './create-edit-transfer/quick-add-transfer/quick-add-transfer.component';
 import { ItemizedTransfersModule } from './create-multiple-transfers/itemized-transfer.module';
 import { ChatComponent } from './demo/chat/chat.component';
 import { EditItemComponent } from './edit-item/edit-item.component';
@@ -91,6 +92,7 @@ Chart.register(zoomPlugin);
         SpinnerComponent,
         CategoryManagerComponent,
         CreateEditTransferComponent,
+        QuickAddTransferComponent,
         EditItemComponent,
         CategoryListItemComponent,
         TransfersTableComponent,

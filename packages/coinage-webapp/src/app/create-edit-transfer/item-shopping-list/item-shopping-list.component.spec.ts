@@ -11,12 +11,13 @@ import { ItemShoppingListComponent } from './item-shopping-list.component';
 describe('ItemShoppingListComponent', () => {
     let component: ItemShoppingListComponent;
     let fixture: ComponentFixture<ItemShoppingListComponent>;
-    let data: { getAllItems: jest.Mock; postCreateItem: jest.Mock };
+    let data: { getAllItems: jest.Mock; getItemDetails: jest.Mock; postCreateItem: jest.Mock };
     let notifications: { push: jest.Mock };
 
     beforeEach(async () => {
         data = {
             getAllItems: jest.fn().mockResolvedValue([]),
+            getItemDetails: jest.fn().mockResolvedValue({ transfersWithItems: [] }),
             postCreateItem: jest.fn().mockResolvedValue({ insertedId: 13 }),
         };
         notifications = { push: jest.fn() };
@@ -152,10 +153,54 @@ describe('ItemShoppingListComponent', () => {
         expect(item).toMatchObject({ packagingId: 9, packagingQuantityUnit: 'g', amount: 420, price: 0.018, totalPrice: 7.56 });
     });
 
+    it('preserves the converted rate on a populated draft even when the new package has a different rate in history', async () => {
+        const kg = { id: 8, quantityUnit: 'kg' } as ItemPackagingDTO;
+        const g = { id: 9, quantityUnit: 'g' } as ItemPackagingDTO;
+        const purchase = { isPurchase: true, currencySymbol: 'PLN', date: new Date(), transferId: 3, transferContractorId: null };
+        data.getItemDetails.mockResolvedValue({
+            transfersWithItems: [
+                { ...purchase, transferItemId: 1, packagingId: kg.id, packagingQuantityUnit: 'kg', unitPrice: 18 },
+                { ...purchase, transferItemId: 2, packagingId: g.id, packagingQuantityUnit: 'g', unitPrice: 0.02 },
+            ],
+        });
+        component.currency = 'PLN';
+        component.onItemSelected({ id: 12 });
+        component.onPackagingChanged(component.selectedItem, kg);
+        component.onVariantsLoaded([kg, g]);
+        await fixture.whenStable();
+        expect(component.selectedItem.price).toBe(18);
+
+        component.editSelectedQuantity(0.42);
+        component.onPackagingChanged(component.selectedItem, g);
+        component.onVariantsLoaded([kg, g]);
+        expect(component.selectedItem).toMatchObject({ amount: 420, price: 0.018, packagingId: g.id, packagingQuantityUnit: 'g' });
+        expect(component.selectedSuggestion?.source.packagingId).toBe(kg.id);
+    });
+
+    it('requires confirmation before saving a fixed-package rate without packaging', () => {
+        const item = new ShoppingListItem(12, 'Apples', 2, 5, 10, 0, 5, null, [], 7);
+        component.itemList = [item];
+        component.onPackagingChanged(item, null);
+        expect(component.valid).toBe(false);
+        component.confirmLoose(item);
+        expect(component.valid).toBe(true);
+    });
+
+    it('does not convert edits made after clearing a measured package as if they were still measured', () => {
+        const item = Object.assign(new ShoppingListItem(12, 'Apples', 0.42, 18, 7.56, 1, 5, null, [], 7), { packagingQuantityUnit: 'kg' });
+        component.itemList = [item];
+        component.onPackagingChanged(item, null);
+        item.price = 8;
+        component.onItemPriceChanged(item);
+        expect(item.packagingQuantityUnit).toBeNull();
+        component.onPackagingChanged(item, { id: 8, quantityUnit: 'g' } as ItemPackagingDTO);
+        expect(item).toMatchObject({ packagingId: 8, packagingQuantityUnit: 'g', amount: null, price: null, setDiscount: 1 });
+    });
+
     it('does not reuse an unknown per-package catalog price as a variable per-kg rate', () => {
         component.selectedItem.price = 3.5;
         component.onPackagingChanged(component.selectedItem, { id: 9, quantityUnit: 'kg' } as ItemPackagingDTO);
-        expect(component.selectedItem).toMatchObject({ packagingQuantityUnit: 'kg', price: 0 });
+        expect(component.selectedItem).toMatchObject({ packagingQuantityUnit: 'kg', price: null, amount: null });
     });
 
     it.each([false, true])('rejects a lossy conversion without changing an existing or new line (new: %s)', (isNew) => {
@@ -181,18 +226,18 @@ describe('ItemShoppingListComponent', () => {
         expect(notifications.push).not.toHaveBeenCalled();
     });
 
-    it('does not default a catalog variable rate before a purchase package has been selected', () => {
+    it('leaves the price blank when catalog pricing does not identify a package and currency', () => {
         component.allItems = [
             Object.assign(new ItemWithLastUsedPriceDTO(12, 'Apples', null, 18, 5), { lastPackagingQuantityUnit: 'kg' }),
             new ItemWithLastUsedPriceDTO(13, 'Bag', null, 3.5, 5),
         ];
         component.selectedItem.price = 99;
         component.onItemSelected({ id: 12 });
-        expect(component.selectedItem.price).toBe(0);
+        expect(component.selectedItem.price).toBeNull();
         component.onItemSelected({ id: 13 });
-        expect(component.selectedItem.price).toBe(3.5);
+        expect(component.selectedItem.price).toBeNull();
         component.onItemSelected();
-        expect(component.selectedItem.price).toBe(0);
+        expect(component.selectedItem.price).toBeNull();
     });
 
     it('edits a negative price on an ordinary product and emits its signed total', async () => {

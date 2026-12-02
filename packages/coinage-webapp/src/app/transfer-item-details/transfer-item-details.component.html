@@ -3,6 +3,16 @@
         <div class="space-y-6">
             <!-- Item Details -->
             <app-section header="Item Details">
+                <div class="mb-4 flex flex-wrap gap-2">
+                    @if (!item.isArchived) {
+                        <button class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700" (click)="openQuickAdd()" type="button">
+                            + Add transfer
+                        </button>
+                    }
+                    <a class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50" [routerLink]="CoinageRoutes.EditItemPage.getUrl({ id: item.id })">
+                        Edit item
+                    </a>
+                </div>
                 <dl class="space-y-4">
                     @if (item.brand) {
                         <div class="flex items-start justify-between">
@@ -78,20 +88,11 @@
             }
 
             <app-section header="Available packaging">
-                <app-item-packaging [itemId]="item.id" [readonly]="true"></app-item-packaging>
-            </app-section>
-
-            <app-section>
-                <a
-                    class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
-                    [routerLink]="CoinageRoutes.EditItemPage.getUrl({ id: item.id })"
-                >
-                    Edit
-                </a>
+                <app-item-packaging [itemId]="item.id" [readonly]="true" [allowPurchases]="!item.isArchived" [lastPurchases]="lastPurchases" (purchase)="openQuickAdd($event)"></app-item-packaging>
             </app-section>
 
             <!-- Transfers with Item Table -->
-            <app-transfer-items-table [header]="'Transfers with Item'" [transfersWithItem]="item.transfersWithItems" [item]="item"></app-transfer-items-table>
+            <app-transfer-items-table [header]="'Transfers with Item'" [transfersWithItem]="item.transfersWithItems" [item]="item" [allowRepeat]="!item.isArchived" (repeatPurchase)="openQuickAdd(undefined, $event)"></app-transfer-items-table>
 
             <p class="mt-4 text-xs text-gray-500">
                 Created: <time [dateTime]="item.createdDate.toJSON()">{{ item.createdDate | date }}</time>
@@ -100,4 +101,7 @@
             </p>
         </div>
     </div>
+}
+@if (quickAdd; as context) {
+    <app-quick-add-transfer [context]="context" (dismissed)="quickAdd = undefined" (saved)="refreshAfterPurchase()"></app-quick-add-transfer>
 }

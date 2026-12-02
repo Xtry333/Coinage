@@ -125,6 +125,14 @@ describe('PackagingSelectorComponent', () => {
         expect(emit).not.toHaveBeenCalled();
     });
 
+    it('does not select an archived correction for a new purchase', () => {
+        component.allowArchivedSelection = false;
+        component.onCreated({ ...variant, isArchived: true });
+
+        expect(component.selectionError).toContain('active packaging');
+        expect(emit).not.toHaveBeenCalled();
+    });
+
     it('does not guess between two sizes without preferred auto-selection', async () => {
         await component.load();
         expect(emit).not.toHaveBeenCalled();

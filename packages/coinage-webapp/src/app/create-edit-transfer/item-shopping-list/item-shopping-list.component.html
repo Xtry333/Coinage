@@ -22,15 +22,19 @@
             <div class="item-input-price">
                 <label class="block text-sm font-medium text-gray-700" for="itemPrice"
                     >Unit price
-                    @if (selectedItem.packagingQuantityUnit) {
+                    @if (selectedItem.packagingId !== null && selectedItem.packagingQuantityUnit) {
                         / {{ unitLabel(selectedItem.packagingQuantityUnit) }}
+                    }
+                    @if (currency) {
+                        ({{ currency }})
                     }
                 </label>
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemPrice"
                     #newItemNumber
-                    [(ngModel)]="selectedItem.price"
+                    [ngModel]="selectedItem.price"
+                    (ngModelChange)="editSelectedPrice($event)"
                     name="itemPrice"
                     type="text"
                     inputmode="decimal"
@@ -39,11 +43,24 @@
                     required
                     placeholder="0.00"
                 />
+                @if (selectedSuggestion; as suggested) {
+                    <p class="text-xs text-gray-600">
+                        Suggested from {{ suggested.source.transferContractorName || 'a purchase without a contractor' }} ·
+                        {{ suggested.source.date | date }} · {{ suggested.source.unitPrice | number: '1.0-6' }} {{ suggested.source.currencySymbol
+                        }}{{ suggested.source.packagingQuantityUnit ? '/' + unitLabel(suggested.source.packagingQuantityUnit) : '' }}
+                    </p>
+                }
+                @if (rateNeedsReview(selectedItem)) {
+                    <p class="text-xs text-amber-900">
+                        Review the price for this account and contractor.
+                        <button class="text-blue-700 underline" (click)="confirmPrice(selectedItem)" type="button">Keep this price</button>
+                    </p>
+                }
             </div>
             <div class="item-input-amount">
                 <label class="block text-sm font-medium text-gray-700" for="itemAmount"
                     >Amount
-                    @if (selectedItem.packagingQuantityUnit) {
+                    @if (selectedItem.packagingId !== null && selectedItem.packagingQuantityUnit) {
                         ({{ unitLabel(selectedItem.packagingQuantityUnit) }})
                     }
                 </label>
@@ -51,7 +68,8 @@
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemAmount"
                     #newItemNumber
-                    [(ngModel)]="selectedItem.amount"
+                    [ngModel]="selectedItem.amount"
+                    (ngModelChange)="editSelectedQuantity($event)"
                     name="itemAmount"
                     type="text"
                     inputmode="decimal"
@@ -63,7 +81,7 @@
                 />
             </div>
             <div class="item-input-discount">
-                <label class="block text-sm font-medium text-gray-700" for="itemSetDiscount">Total set discount (PLN)</label>
+                <label class="block text-sm font-medium text-gray-700" for="itemSetDiscount">Total set discount{{ currency ? ' (' + currency + ')' : '' }}</label>
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemSetDiscount"
@@ -85,15 +103,16 @@
                     [itemId]="selectedItem.id"
                     [packagingId]="selectedItem.packagingId"
                     [autoSelectPreferred]="true"
-                    [purchase]="
-                        selectedItem.amount !== null && selectedItem.price !== null
-                            ? { quantity: selectedItem.amount, price: selectedItem.price, quantityUnit: selectedItem.packagingQuantityUnit }
-                            : undefined
-                    "
+                    [allowArchivedSelection]="false"
+                    [purchase]="conversionPurchase(selectedItem)"
                     (packagingChange)="onPackagingChanged(selectedItem, $event)"
+                    (variantsLoaded)="onVariantsLoaded($event)"
                 ></app-packaging-selector>
-                @if (selectedItem.packagingId === null && selectedItem.packagingQuantityUnit) {
-                    <p class="text-xs text-amber-800">No packaging selected: saving this loose purchase will omit its quantity unit.</p>
+                @if (needsLooseConfirmation(selectedItem)) {
+                    <p class="text-xs text-amber-800">
+                        {{ selectedItem.packagingQuantityUnit ? 'Saving without packaging will omit the quantity unit.' : 'This rate will be saved without packaging.' }}
+                        <button class="text-blue-700 underline" (click)="confirmLoose(selectedItem)" type="button">Confirm no packaging</button>
+                    </p>
                 }
             </div>
         </div>
@@ -120,7 +139,7 @@
                                     class="quantity-input"
                                     #lineQuantity="ngModel"
                                     [(ngModel)]="item.amount"
-                                    [attr.aria-label]="item.packagingQuantityUnit ? 'Quantity in ' + unitLabel(item.packagingQuantityUnit) : 'Quantity'"
+                                    [attr.aria-label]="item.packagingId !== null && item.packagingQuantityUnit ? 'Quantity in ' + unitLabel(item.packagingQuantityUnit) : 'Quantity'"
                                     (ngModelChange)="onItemQuantityChanged(item, lineQuantity)"
                                     type="text"
                                     inputmode="decimal"
@@ -130,7 +149,7 @@
                                     required
                                     placeholder="Qty"
                                 />
-                                @if (item.packagingQuantityUnit) {
+                                @if (item.packagingId !== null && item.packagingQuantityUnit) {
                                     <span>{{ unitLabel(item.packagingQuantityUnit) }}</span>
                                 }
                                 <span class="multiply-symbol">×</span>
@@ -139,7 +158,7 @@
                                     class="price-input"
                                     #linePrice="ngModel"
                                     [(ngModel)]="item.price"
-                                    [attr.aria-label]="item.packagingQuantityUnit ? 'Price per ' + unitLabel(item.packagingQuantityUnit) : 'Unit price'"
+                                    [attr.aria-label]="item.packagingId !== null && item.packagingQuantityUnit ? 'Price per ' + unitLabel(item.packagingQuantityUnit) : 'Unit price'"
                                     (ngModelChange)="onItemPriceChanged(item, linePrice)"
                                     type="text"
                                     inputmode="decimal"
@@ -160,27 +179,33 @@
                                     numberPrecision="2"
                                     min="0"
                                     placeholder="0.00"
-                                    aria-label="Total set discount (PLN)"
+                                    [attr.aria-label]="'Total set discount' + (currency ? ' (' + currency + ')' : '')"
                                     title="Discount for the whole line, not per unit"
                                 />
                                 <span class="equals-symbol">=</span>
                                 <span class="total-price">{{
-                                    item.totalPrice === null ? '—' : (item.totalPrice - (item.setDiscount ?? 0) | plnCurrency)
+                                    item.totalPrice === null ? '—' : (item.totalPrice - (item.setDiscount ?? 0) | appCurrency: (currency ?? 'PLN'))
                                 }}</span>
                             </div>
                             <div class="container-selection">
                                 <app-packaging-selector
                                     [itemId]="item.id"
                                     [packagingId]="item.packagingId"
-                                    [purchase]="
-                                        item.amount !== null && item.price !== null
-                                            ? { quantity: item.amount, price: item.price, quantityUnit: item.packagingQuantityUnit }
-                                            : undefined
-                                    "
+                                    [allowArchivedSelection]="!!item.transferItemId"
+                                    [purchase]="conversionPurchase(item)"
                                     (packagingChange)="onPackagingChanged(item, $event)"
                                 ></app-packaging-selector>
-                                @if (item.packagingId === null && item.packagingQuantityUnit) {
-                                    <p class="text-xs text-amber-800">No packaging selected: saving this loose purchase will omit its quantity unit.</p>
+                                @if (needsLooseConfirmation(item)) {
+                                    <p class="text-xs text-amber-800">
+                                        {{ item.packagingQuantityUnit ? 'Saving without packaging will omit the quantity unit.' : 'This rate will be saved without packaging.' }}
+                                        <button class="text-blue-700 underline" (click)="confirmLoose(item)" type="button">Confirm no packaging</button>
+                                    </p>
+                                }
+                                @if (rateNeedsReview(item)) {
+                                    <p class="text-xs text-amber-900">
+                                        Review the price for this account and contractor.
+                                        <button class="text-blue-700 underline" (click)="confirmPrice(item)" type="button">Keep this price</button>
+                                    </p>
                                 }
                             </div>
                         </div>

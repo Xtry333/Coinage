@@ -31,6 +31,8 @@ export class TransferWithItemDetailsDTO {
     public transferContractorName!: string | null;
     public originAccountId!: number;
     public originAccountName!: string;
+    public currencySymbol?: string;
+    public isPurchase?: boolean;
     public totalPrice?: number;
     public setDiscount?: number;
     public receiptId!: number | null;

@@ -70,7 +70,7 @@ describe('TransferItemDetailsComponent', () => {
     it('links to the dedicated edit page while displaying item tags read-only', () => {
         const editLink: HTMLAnchorElement = fixture.nativeElement.querySelector('a');
         expect(editLink.getAttribute('href')).toBe('/item/edit/12');
-        expect(editLink.textContent?.trim()).toBe('Edit');
+        expect(editLink.textContent?.trim()).toBe('Edit item');
         expect(fixture.nativeElement.querySelector('app-tag-badges')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('app-tag-selector')).toBeNull();
         expect(fixture.nativeElement.textContent).toContain('Available for new transfers');

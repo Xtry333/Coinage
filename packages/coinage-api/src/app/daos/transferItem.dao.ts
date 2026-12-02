@@ -50,7 +50,9 @@ export class TransferItemDao extends BaseDao {
             order: {
                 transfer: {
                     date: 'DESC',
+                    id: 'DESC',
                 },
+                id: 'DESC',
             },
         });
         return item;

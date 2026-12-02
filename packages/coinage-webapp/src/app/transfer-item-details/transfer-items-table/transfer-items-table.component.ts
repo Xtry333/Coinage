@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { faReceipt, IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
 import {
@@ -8,6 +8,7 @@ import {
     packagingQuantityLabel,
     packagingQuantitySummary,
     purchaseStandardRates,
+    roundMoney,
     TransferWithItemDetailsDTO,
 } from '@app/interfaces';
 
@@ -51,6 +52,8 @@ export class TransferItemsTableComponent {
     @Input() public header?: string;
     @Input() public transfersWithItem: TransferWithItemDetailsDTO[] = [];
     @Input() public item?: ItemDetailsDTO;
+    @Input() public allowRepeat = false;
+    @Output() public repeatPurchase = new EventEmitter<number>();
     @Input() public showFilters?: boolean = false;
     @Input() public showSummary?: boolean = true;
     @Input() public showReceiptIcon?: boolean = true;
@@ -83,9 +86,10 @@ export class TransferItemsTableComponent {
     }
 
     public getStandardPrice(details: TransferWithItemDetailsDTO): string {
+        const currency = details.currencySymbol && details.currencySymbol !== 'PLN' ? details.currencySymbol : 'zł';
         return (
             purchaseStandardRates(details.unitPrice, { quantityUnit: details.packagingQuantityUnit, measurements: details.packagingMeasurements })
-                .map((rate) => `${rate.value.toFixed(3)} zł/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`)
+                .map((rate) => `${rate.value.toFixed(3)} ${currency}/${rate.unit === 'l' ? 'L' : measurementUnitLabel(rate.unit)}`)
                 .join(' · ') || '—'
         );
     }
@@ -117,10 +121,13 @@ export class TransferItemsTableComponent {
         return this.transfersWithItem.length;
     }
 
-    public get totalPrice(): number {
-        return this.transfersWithItem.reduce(
-            (acc, transferItem) => acc + (transferItem.totalPrice ?? transferItem.quantity * transferItem.unitPrice) - (transferItem.setDiscount ?? 0),
-            0,
-        );
+    public get totalsByCurrency(): [string, number][] {
+        const totals = new Map<string, number>();
+        for (const line of this.transfersWithItem) {
+            const currency = line.currencySymbol ?? 'PLN';
+            const net = roundMoney((line.totalPrice ?? roundMoney(line.quantity * line.unitPrice)) - (line.setDiscount ?? 0));
+            totals.set(currency, roundMoney((totals.get(currency) ?? 0) + net));
+        }
+        return [...totals];
     }
 }

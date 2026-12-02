@@ -17,6 +17,7 @@ import { ItemDao } from '../daos/item.dao';
 import { ReceiptDao } from '../daos/receipt.dao';
 import { TagDao } from '../daos/tag.dao';
 import { TransferDao } from '../daos/transfer.dao';
+import { TransferItemDao } from '../daos/transferItem.dao';
 import { Account } from '../entities/Account.entity';
 import { Category, TransferTypeEnum } from '../entities/Category.entity';
 import { Item } from '../entities/Item.entity';
@@ -60,9 +61,12 @@ describe('signed items across transfer and receipt endpoints', () => {
         receipts.save.mockImplementation(async (value) => value);
         items.getById.mockResolvedValue(item);
         itemsService.getByIds.mockResolvedValue([item]);
+        tags.getByIds.mockResolvedValue([]);
         packaging.resolve.mockResolvedValue(null);
         transferItems.getTransferItems.mockResolvedValue([]);
         transferItems.save.mockImplementation(async (line) => line);
+        const newLinePreparation = new TransferItemsService(createSpyFromClass(TransferItemDao), packaging);
+        transferItems.prepareNewLine.mockImplementation((line) => newLinePreparation.prepareNewLine(line));
         transferDao.save.mockImplementation(async (value) => {
             value.id ??= saved.size + 1;
             value.originAccount ??= value.originAccountId === 17 ? external : account;
@@ -288,7 +292,43 @@ describe('signed items across transfer and receipt endpoints', () => {
         }
         const transfer = [...context.saved.values()][0];
         expect(transfer).toMatchObject({ amount: 2, originAccountId: 1, targetAccountId: 17, metadata: {} });
-        expect(context.transferItems.save).toHaveBeenCalledWith(expect.objectContaining({ unitPrice: -0.5, totalSetPrice: -3, quantity: 6 }));
+        const signedLine = expect.objectContaining({ unitPrice: -0.5, totalSetPrice: -3, quantity: 6 });
+        if (mode === 'full') {
+            expect(transfer.transferItems).toEqual([expect.objectContaining({ unitPrice: 5 }), signedLine]);
+            expect(context.transferItems.save).not.toHaveBeenCalled();
+        } else {
+            expect(context.transferItems.save).toHaveBeenCalledWith(signedLine);
+        }
+    });
+
+    it.each([
+        [true, 18, 'active packaging'],
+        [false, 0.0000001, 'six decimal places'],
+    ])('validates new transfer lines before persisting a transfer (archived: %s)', async (isArchived, price, error) => {
+        const context = setup();
+        context.packaging.resolve.mockResolvedValue(Object.assign(new ItemPackaging(), { id: 11, itemId: 10, quantityUnit: 'kg', isArchived }));
+        const line = new ShoppingListItem(10, 'Product', 1, price, price, 0, 2, null, [], 11);
+        line.packagingQuantityUnit = 'kg';
+        await expect(
+            context.transferController.saveTransferObject(
+                context.user,
+                new CreateEditTransferModelDTO(undefined, 'Shopping', 5, 2, null, 1, new Date(), null, [line], 17),
+            ),
+        ).rejects.toThrow(error);
+        expect(context.transferDao.save).not.toHaveBeenCalled();
+    });
+
+    it('recomputes the purchase cost before merging, without using the item category or previous line ID', async () => {
+        const context = setup();
+        context.itemsService.getById.mockResolvedValue(context.item);
+        const item = new ShoppingListItem(10, 'Product', 0.42, 18, 123, 0.5, null, 92);
+        const request = { date: '2026-11-27', originAccountId: 1, currencySymbol: 'PLN', item };
+        expect(await context.transferController.mergePurchase(7, 45, request)).toEqual({ insertedId: 45 });
+        expect(context.transferDao.mergePurchase).toHaveBeenCalledWith(
+            7, 45, request, expect.objectContaining({ itemId: 10, totalSetPrice: 7.56, totalSetDiscount: 0.5 }), [],
+        );
+        expect(context.transferDao.mergePurchase.mock.calls[0][3].id).toBeUndefined();
+        expect(context.transferDao.save).not.toHaveBeenCalled();
     });
 
     it('refunds the entire positive transfer using reversed accounts, currency and owner', async () => {

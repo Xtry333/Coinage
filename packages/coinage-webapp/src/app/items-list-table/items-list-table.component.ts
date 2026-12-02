@@ -12,6 +12,7 @@ import {
 } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
+import { QuickAddTransferContext } from '../create-edit-transfer/quick-add-transfer/quick-add-transfer.component';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { FilterOption, FilterType, OnFilterEvent, PopupSide, TableFilterComponent } from '../transfers-table/table-filter/table-filter.component';
 
@@ -65,6 +66,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
     public showFilters = true;
     public showArchived = false;
     public isAnyFilterApplied = false;
+    public quickAdd?: QuickAddTransferContext;
 
     public filter: ItemTableFilterFields = {};
     public optionsForCheckboxFilters: ItemsOptionsForCheckboxFilters = {
@@ -110,6 +112,15 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
                     console.error('Failed to load items:', error);
                 },
             });
+    }
+
+    public refreshAfterPurchase(): void {
+        this.quickAdd = undefined;
+        this.loadItems();
+    }
+
+    public openQuickAdd(item: ItemWithPackagingDTO): void {
+        if (!item.isArchived) this.quickAdd = { itemId: item.id, packagingId: item.lastUsedDate ? item.packagingId : undefined };
     }
 
     private setupFilterOptions(): void {

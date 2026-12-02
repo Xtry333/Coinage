@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnInit, Output, QueryList, ViewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, QueryList, SimpleChanges, ViewChildren } from '@angular/core';
 import { NgModel } from '@angular/forms';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { NgSelectComponent } from '@ng-select/ng-select';
@@ -12,18 +12,16 @@ import {
     packagingQuantityConversion,
     roundMoney,
     ShoppingListItem,
+    TransferWithItemDetailsDTO,
 } from '@app/interfaces';
 
 import { isValidNumber, NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
+import { PurchaseDefaultsService, PurchasePriceSuggestion } from '../purchase-defaults.service';
+import { isCompleteTransferItem, ShoppingItemDraft, transferItemsTotal } from '../transfer-draft';
 
-export type ShoppingItemDraft = Omit<ShoppingListItem, 'amount' | 'price' | 'totalPrice' | 'setDiscount'> & {
-    amount: number | null;
-    price: number | null;
-    totalPrice: number | null;
-    setDiscount: number | null | undefined;
-};
+export type { ShoppingItemDraft } from '../transfer-draft';
 
 @Component({
     selector: 'app-item-shopping-list',
@@ -32,46 +30,59 @@ export type ShoppingItemDraft = Omit<ShoppingListItem, 'amount' | 'price' | 'tot
     changeDetection: ChangeDetectionStrategy.Eager,
     standalone: false,
 })
-export class ItemShoppingListComponent implements OnInit, OnChanges {
+export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
     public removeIcon = faTrash;
     public readonly unitLabel = measurementUnitLabel;
     public allItems: ItemWithLastUsedPriceDTO[] = [];
     public searchableItems: ItemWithLastUsedPriceDTO[] = this.allItems;
     public itemsLoading = true;
+    public selectedSuggestion?: PurchasePriceSuggestion;
 
     @ViewChildren('itemSelect') private itemSelect?: QueryList<NgSelectComponent>;
     @ViewChildren('newItemNumber', { read: NumberInputDirective }) private newItemNumbers?: QueryList<NumberInputDirective>;
     private readonly controlsByItem = new WeakMap<ShoppingItemDraft, Set<NgModel>>();
+    private readonly staleRates = new WeakSet<ShoppingItemDraft>();
+    private purchases: TransferWithItemDetailsDTO[] = [];
+    private variants?: ItemPackagingDTO[];
+    private preserveSelectedPrice = false;
+    private historyVersion = 0;
 
     @Input() public selectedCategoryId: number | null = null;
-    @Input() public preselectedItems: ShoppingListItem[] = [];
+    @Input() public preselectedItems: ShoppingItemDraft[] = [];
     @Input() public shouldOverrideTotalCostOnChange: boolean = true;
+    @Input() public currency?: string;
+    @Input() public contractorId?: number | null;
 
     @Output() public itemListChanged = new EventEmitter<ShoppingListItem[]>();
     @Output() public totalCostChanged = new EventEmitter<number>();
 
-    public selectedItem: ShoppingItemDraft = new ShoppingListItem(undefined, '', 1, 0, 0, 0, 0, null);
+    public selectedItem: ShoppingItemDraft = { ...new ShoppingListItem(undefined, '', 1, 0, 0, 0, 0, null), price: null };
     public itemList: ShoppingItemDraft[] = [];
 
     public constructor(
         private readonly coinageDataService: CoinageDataService,
         private readonly notificationService: NotificationService,
+        private readonly purchaseDefaults: PurchaseDefaultsService,
     ) {}
 
     public ngOnInit(): void {
         this.loadItems();
     }
 
-    public ngOnChanges(): void {
-        this.itemList = this.preselectedItems ?? [];
+    public ngOnChanges(changes?: SimpleChanges): void {
+        if (!changes || changes['preselectedItems']) this.itemList = this.preselectedItems ?? [];
+        if (changes?.['currency'] || changes?.['contractorId']) this.suggestSelectedPrice();
         this.filterItems();
+    }
+
+    public ngOnDestroy(): void {
+        this.historyVersion++;
     }
 
     public loadItems(): void {
         this.coinageDataService
             .getAllItems()
             .then((items) => {
-                console.log(items);
                 this.allItems = items;
                 this.filterItems();
             })
@@ -114,7 +125,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         if (!this.canAddItem) return;
         const { amount, price } = this.selectedItem;
         if (!isValidNumber(amount, 6, 0) || !isValidNumber(price, 6)) return;
-        console.log(this.selectedItem);
         const item = this.allItems.find((item) => item.id === this.selectedItem.id);
         const shoppingItem = new ShoppingListItem(
             item?.id,
@@ -129,14 +139,11 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             this.selectedItem.packagingId,
         );
         shoppingItem.packagingQuantityUnit = this.selectedItem.packagingQuantityUnit;
+        Object.assign(shoppingItem, { confirmedLoose: this.selectedItem.confirmedLoose });
         this.itemList.push(shoppingItem);
         this.emitItemListChanges();
         this.itemSelect?.first.handleClearClick();
-        this.selectedItem.price = 0;
-        this.selectedItem.amount = 1;
-        this.selectedItem.setDiscount = 0;
-        this.selectedItem.packagingId = undefined;
-        this.selectedItem.packagingQuantityUnit = null;
+        this.onItemSelected();
     }
 
     public onRemoveItemFromList(item: ShoppingItemDraft): void {
@@ -145,12 +152,14 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
     }
 
     public onItemQuantityChanged(item: ShoppingItemDraft, control?: NgModel): void {
+        this.discardRetainedUnit(item);
         this.trackControl(item, control);
         item.totalPrice = isValidNumber(item.amount, 6, 0) && isValidNumber(item.price, 6) ? roundMoney(item.amount * item.price) : null;
         this.emitItemListChanges();
     }
 
     public onItemPriceChanged(item: ShoppingItemDraft, control?: NgModel): void {
+        this.staleRates.delete(item);
         this.onItemQuantityChanged(item, control);
     }
 
@@ -167,51 +176,143 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
     }
 
     public onPackagingChanged(item: ShoppingItemDraft, packaging: ItemPackagingDTO | null): void {
+        if (item.packagingId === (packaging?.id ?? null)) return;
         if (!packaging) {
             item.packagingId = null;
+            item.confirmedLoose = false;
+            if (item === this.selectedItem && !item.packagingQuantityUnit) this.suggestSelectedPrice();
             if (this.itemList.includes(item)) this.emitItemListChanges();
             return;
         }
         const from = item.packagingQuantityUnit;
         const to = packaging.quantityUnit ?? null;
-        if (!isValidNumber(item.amount, 6, 0) || !isValidNumber(item.price, 6)) return;
-        if (from && to && from !== to) {
-            const factor = packagingQuantityConversion(from, to);
-            if (factor != null) {
-                const converted = convertPackagingPurchase({ quantity: item.amount, price: item.price, quantityUnit: from }, to);
-                if (!converted) {
+        if (from && to && (from === to || packagingQuantityConversion(from, to) != null)) {
+            if (from !== to) {
+                const converted = convertPackagingPurchase({ quantity: item.amount ?? 0, price: item.price ?? 0, quantityUnit: from }, to);
+                if (!converted || !isValidNumber(converted.quantity, 6, 0)) {
                     this.notificationService.push({
                         title: 'Error',
-                        message: 'Cannot convert this rate with six-decimal precision without changing the rate or total. Keep the current unit.',
+                        message: 'Cannot convert this purchase with six-decimal precision without changing the quantity, rate or total.',
                     });
                     return;
                 }
-                item.amount = converted.quantity;
-                item.price = converted.price;
-            } else {
-                this.notificationService.push({ title: 'Quantity basis changed', message: 'Check the quantity and unit price for the new unit.' });
+                if (item.amount !== null) item.amount = converted.quantity;
+                if (item.price !== null) item.price = converted.price;
             }
-        } else if (from !== to && (from || to)) {
-            // Catalog prices have no package basis; never reuse a per-package price as a per-kg rate.
-            if (item === this.selectedItem) item.price = 0;
-            else this.notificationService.push({ title: 'Quantity basis changed', message: 'Check the quantity and unit price for the new unit.' });
+            if (item === this.selectedItem && item.price !== null) {
+                this.preserveSelectedPrice = true;
+                if (this.selectedSuggestion) this.selectedSuggestion = { ...this.selectedSuggestion, price: item.price };
+            }
+        } else {
+            // A different fixed package is a different price basis, even with no measurements.
+            if (from !== to) item.amount = null;
+            item.price = null;
+            this.staleRates.delete(item);
+            if (item === this.selectedItem) this.preserveSelectedPrice = false;
         }
+        item.confirmedLoose = false;
         item.packagingId = packaging.id;
         item.packagingQuantityUnit = to;
-        if (this.itemList.includes(item)) this.emitItemListChanges();
+        if (item === this.selectedItem) this.suggestSelectedPrice();
+        else this.onItemQuantityChanged(item);
     }
 
     public onItemSelected(selected?: { id: number }): void {
+        const version = ++this.historyVersion;
+        this.purchases = [];
+        this.variants = undefined;
+        this.staleRates.delete(this.selectedItem);
+        this.preserveSelectedPrice = false;
+        this.selectedSuggestion = undefined;
+        this.selectedItem.id = selected?.id;
+        this.selectedItem.amount = 1;
+        this.selectedItem.setDiscount = 0;
         this.selectedItem.packagingId = undefined;
         this.selectedItem.packagingQuantityUnit = null;
-        this.selectedItem.price = 0;
-        if (!selected) {
-            return;
+        this.selectedItem.confirmedLoose = false;
+        this.selectedItem.price = null;
+        if (selected) void this.loadPurchaseHistory(selected.id, version);
+    }
+
+    private async loadPurchaseHistory(id: number, version: number): Promise<void> {
+        try {
+            const item = await this.coinageDataService.getItemDetails(id);
+            if (version !== this.historyVersion) return;
+            this.purchases = this.purchaseDefaults.purchases(item.transfersWithItems);
+            this.suggestSelectedPrice();
+        } catch {
+            // The editor can still take a manually entered rate.
         }
-        const item = this.allItems.find((item) => item.id === selected.id);
-        if (item && item.lastUnitPrice !== null && !item.lastPackagingQuantityUnit) {
-            this.selectedItem.price = item.lastUnitPrice;
+    }
+
+    public onVariantsLoaded(variants: ItemPackagingDTO[]): void {
+        this.variants = variants.filter((variant) => !variant.isArchived);
+        this.suggestSelectedPrice();
+    }
+
+    private suggestSelectedPrice(): void {
+        if (!this.variants || this.preserveSelectedPrice) return;
+        const { packagingId, packagingQuantityUnit } = this.selectedItem;
+        this.selectedSuggestion = this.purchaseDefaults.suggestPrice(this.purchases, this.variants, {
+            packagingId: packagingId ?? null,
+            quantityUnit: packagingQuantityUnit,
+            currency: this.currency,
+            contractorId: this.contractorId,
+        });
+        this.selectedItem.price = this.selectedSuggestion?.price ?? null;
+    }
+
+    public markEnteredRatesForReview(): void {
+        if (this.preserveSelectedPrice && this.selectedItem.price !== null) this.staleRates.add(this.selectedItem);
+        for (const item of this.itemList) {
+            if (!item.transferItemId && item.price !== null) this.staleRates.add(item);
         }
+    }
+
+    public rateNeedsReview(item: ShoppingItemDraft): boolean {
+        return this.staleRates.has(item);
+    }
+
+    public editSelectedPrice(price: number | null): void {
+        this.discardRetainedUnit(this.selectedItem);
+        this.selectedItem.price = price;
+        this.preserveSelectedPrice = price !== null;
+        this.selectedSuggestion = undefined;
+        this.staleRates.delete(this.selectedItem);
+    }
+
+    public editSelectedQuantity(quantity: number | null): void {
+        this.discardRetainedUnit(this.selectedItem);
+        this.selectedItem.amount = quantity;
+    }
+
+    private discardRetainedUnit(item: ShoppingItemDraft): void {
+        if (item.packagingId !== null || !item.packagingQuantityUnit) return;
+        item.packagingQuantityUnit = null;
+        item.confirmedLoose = false;
+        if (item === this.selectedItem) {
+            this.selectedSuggestion = undefined;
+            this.preserveSelectedPrice = item.price !== null;
+        }
+    }
+
+    public confirmPrice(item: ShoppingItemDraft): void {
+        this.staleRates.delete(item);
+        if (this.itemList.includes(item)) this.emitItemListChanges();
+    }
+
+    public needsLooseConfirmation(item: ShoppingItemDraft): boolean {
+        return item.packagingId === null && (item.confirmedLoose === false || (!!item.packagingQuantityUnit && !item.confirmedLoose));
+    }
+
+    public confirmLoose(item: ShoppingItemDraft): void {
+        item.confirmedLoose = true;
+        if (this.itemList.includes(item)) this.emitItemListChanges();
+    }
+
+    public conversionPurchase(item: ShoppingItemDraft) {
+        if (!item.packagingQuantityUnit) return undefined;
+        return { quantity: item.amount ?? 0, price: item.price ?? 0, quantityUnit: item.packagingQuantityUnit };
     }
 
     public get valid(): boolean {
@@ -224,16 +325,17 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
             isValidNumber(this.selectedItem.price, 6) &&
             isValidNumber(this.selectedItem.setDiscount ?? 0, 2, 0) &&
             Number.isFinite(this.selectedItem.amount * this.selectedItem.price) &&
+            !this.needsLooseConfirmation(this.selectedItem) &&
+            !this.rateNeedsReview(this.selectedItem) &&
             (this.newItemNumbers?.toArray().every((input) => input.valid) ?? true)
         );
     }
 
     private isValidItem(item: ShoppingItemDraft): item is ShoppingListItem {
         return (
-            isValidNumber(item.amount, 6, 0) &&
-            isValidNumber(item.price, 6) &&
-            isValidNumber(item.totalPrice, 2) &&
-            isValidNumber(item.setDiscount ?? 0, 2, 0) &&
+            isCompleteTransferItem(item) &&
+            !this.needsLooseConfirmation(item) &&
+            !this.rateNeedsReview(item) &&
             !Array.from(this.controlsByItem.get(item) ?? []).some((control) => control.invalid)
         );
     }
@@ -244,8 +346,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges {
         // Only a genuinely empty discount defaults to zero; malformed text stays invalid.
         items.forEach((item) => (item.setDiscount = item.setDiscount ?? 0));
         if (this.shouldOverrideTotalCostOnChange) {
-            const totalCost = Number(items.reduce((acc, curr) => acc + curr.totalPrice - (curr.setDiscount ?? 0), 0).toFixed(2));
-            this.totalCostChanged.emit(totalCost);
+            this.totalCostChanged.emit(transferItemsTotal(items));
         }
         this.itemListChanged.emit(items);
     }

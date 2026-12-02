@@ -30,6 +30,7 @@ export * from './model/CreateEditItem.dto.request';
 export * from './model/CreateEditTransfer.dto.request';
 export * from './model/CreateMultipleTransfers.dto.request';
 export * from './model/ItemDetails.dto.response';
+export * from './model/MergePurchase.dto';
 export * from './model/TransferDetails.dto.response';
 
 export * from './model/PartialDate';

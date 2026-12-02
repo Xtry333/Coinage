@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { NgForm } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { NgSelectComponent } from '@ng-select/ng-select';
 import * as Rx from 'rxjs';
 import { finalize } from 'rxjs/operators';
@@ -9,7 +9,6 @@ import {
     AccountDTO,
     CategoryDTO,
     ContractorDTO,
-    CreateEditTransferModelDTO,
     GranularCreateEditTransferModelDTO,
     GranularTransferItemChanges,
     ShoppingListItem,
@@ -26,19 +25,10 @@ import { CoinageStorageService } from '../core/services/storage-service/coinage-
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 import { ItemShoppingListComponent } from './item-shopping-list/item-shopping-list.component';
+import { TransferCreationService, transferSaveError } from './transfer-creation.service';
+import { isCompleteTransferItem, localDateInputValue, NewTransferObject, ShoppingItemDraft, transferItemsTotal } from './transfer-draft';
 
-export interface NewTransferObject {
-    name: string;
-    description?: string | null;
-    amount: number;
-    date: string;
-    categoryId?: number;
-    contractorId?: number | null;
-    originAccountId?: number;
-    targetAccountId?: number | null;
-    items?: ShoppingListItem[];
-    tagIds?: number[];
-}
+export type { NewTransferObject } from './transfer-draft';
 
 @Component({
     selector: 'app-create-transfer',
@@ -60,8 +50,9 @@ export class CreateEditTransferComponent implements OnInit {
     public transferDTO?: TransferDetailsDTO;
     public transferId!: number;
 
-    public itemsInTransfer: ShoppingListItem[] = [];
+    public itemsInTransfer: ShoppingItemDraft[] = [];
     public originalItemsInTransfer: ShoppingListItem[] = [];
+    public saving = false;
 
     public shouldDisplayShoppingList = false;
     public shouldOverrideTotalCostOnChange = true;
@@ -73,28 +64,30 @@ export class CreateEditTransferComponent implements OnInit {
     private contractorSelect?: QueryList<NgSelectComponent>;
 
     @Input() public redirectAfterSave = true;
-    @Input() public selectedTransferInputs!: Omit<NewTransferObject, 'amount'> & { amount: number | null };
+    @Input() public embedded = false;
+    @Input() public selectedTransferInputs!: Omit<NewTransferObject, 'items'>;
     @Input() public initialData?: NewTransferObject;
 
-    @Output() public saveSuccess = new EventEmitter<void>();
+    @Output() public saveSuccess = new EventEmitter<number>();
     @ViewChild(NgForm) private transferForm?: NgForm;
     @ViewChild(ItemShoppingListComponent) private shoppingList?: ItemShoppingListComponent;
 
     public constructor(
         private readonly route: ActivatedRoute,
-        private readonly router: Router,
         private readonly navigator: NavigatorService,
         private readonly coinageData: CoinageDataService,
         private readonly notificationService: NotificationService,
         private readonly coinageLocalStorageService: CoinageStorageService,
+        private readonly transferCreation: TransferCreationService,
     ) {}
 
     public ngOnInit(): void {
         this.showPage = false;
         this.clearInputData();
-        this.route.params.subscribe((params) => {
-            const id = parseInt(params['id']);
-            if (id) {
+        if (!this.embedded && !this.initialData) {
+            this.route.params.subscribe((params) => {
+                const id = parseInt(params['id']);
+                if (!id) return;
                 this.transferId = id;
                 this.coinageData.getTransferDetails(id).then((transfer) => {
                     this.transferDTO = transfer;
@@ -103,7 +96,6 @@ export class CreateEditTransferComponent implements OnInit {
                     this.shouldDisplayShoppingList = transfer.items.length > 0;
                     this.editMode = true;
                     this.shouldOverrideTotalCostOnChange = false;
-                    console.log(transfer);
                     this.selectedTransferInputs = {
                         amount: transfer.amount,
                         categoryId: transfer.categoryId,
@@ -117,23 +109,8 @@ export class CreateEditTransferComponent implements OnInit {
                     };
                     this.includeTransferAccounts();
                 });
-            } else if (this.initialData) {
-                this.selectedTransferInputs = {
-                    name: this.initialData.name || '',
-                    amount: this.initialData.amount || 0,
-                    date: this.initialData.date || this.todayInputFormat,
-                    categoryId: this.initialData.categoryId,
-                    contractorId: this.initialData.contractorId,
-                    originAccountId: this.initialData.originAccountId ?? this.coinageLocalStorageService.getNumber('lastUsedAccountId'),
-                    targetAccountId: this.initialData.targetAccountId,
-                    tagIds: [...new Set(this.initialData.tagIds ?? [])],
-                };
-                if (this.initialData.items && this.initialData.items.length > 0) {
-                    this.itemsInTransfer = [...this.initialData.items];
-                    this.shouldDisplayShoppingList = true;
-                }
-            }
-        });
+            });
+        }
         Rx.zip(this.coinageData.getCategoryList(), this.coinageData.getContractorList(), this.coinageData.getAllAvailableAccounts())
             .pipe(
                 finalize(() => {
@@ -149,19 +126,22 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public onClickSaveTransfer(): void {
+        if (this.saving) return;
         const amount = this.selectedTransferInputs.amount;
-        if (!isValidNumber(amount, 2, 0)) {
+        if (!isValidNumber(amount, 2, 0) || this.hasNegativePurchaseSubtotal) {
             this.notificationService.error('Transfer amount must be zero or positive. Use an explicit refund for returns.');
             return;
         }
-        if (this.transferForm?.invalid || !this.areItemsValid) {
+        const items = this.itemsInTransfer;
+        if (this.transferForm?.invalid || !this.areItemsValid || !items.every(isCompleteTransferItem)) {
             this.transferForm?.form.markAllAsTouched();
             this.notificationService.error('Correct invalid fields before saving.');
             return;
         }
+        this.saving = true;
         if (this.editMode && this.transferId) {
             // Use granular saving for existing transfers
-            const itemChanges = this.calculateItemChanges();
+            const itemChanges = this.calculateItemChanges(items);
             const granularTransfer = new GranularCreateEditTransferModelDTO(
                 this.transferId,
                 this.selectedTransferInputs.name,
@@ -176,50 +156,38 @@ export class CreateEditTransferComponent implements OnInit {
                 [...new Set(this.selectedTransferInputs.tagIds ?? [])],
                 this.selectedTransferInputs.description ?? null,
             );
-            console.log('Granular save:', granularTransfer);
-            this.coinageData.postGranularSaveTransfer(granularTransfer).subscribe((result) => {
-                this.handleSaveResult(result, granularTransfer.categoryId, granularTransfer.name);
-            });
+            this.coinageData
+                .postGranularSaveTransfer(granularTransfer)
+                .pipe(finalize(() => (this.saving = false)))
+                .subscribe({
+                    next: (result) => {
+                        if (result.error) this.notificationService.error(result.error);
+                        if (!result.insertedId) return;
+                        this.notificationService.push({
+                            title: 'Transfer Saved',
+                            message: granularTransfer.name ?? 'Saved Transfer',
+                            linkTo: CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }),
+                        });
+                        this.handleSaveSuccess(result.insertedId);
+                    },
+                    error: (error) => this.notificationService.error(transferSaveError(error)),
+                });
         } else {
-            // Use regular saving for new transfers
-            const newTransfer = new CreateEditTransferModelDTO(
-                this.transferId,
-                this.selectedTransferInputs.name,
-                amount,
-                this.selectedTransferInputs.categoryId ?? 0,
-                this.selectedTransferInputs.contractorId ?? null,
-                this.selectedTransferInputs.originAccountId ?? 0,
-                new Date(this.selectedTransferInputs.date),
-                this.transferDTO?.receipt?.id ?? null,
-                this.itemsInTransfer,
-                this.selectedTransferInputs.targetAccountId ?? null,
-                [...new Set(this.selectedTransferInputs.tagIds ?? [])],
-            );
-            console.log('Regular save:', newTransfer);
-            this.coinageData.postCreateSaveTransfer(newTransfer).subscribe((result) => {
-                this.handleSaveResult(result, newTransfer.categoryId, newTransfer.name);
-            });
+            this.transferCreation
+                .create(this.selectedTransferInputs, amount, items)
+                .pipe(finalize(() => (this.saving = false)))
+                .subscribe({
+                    next: (id) => this.handleSaveSuccess(id),
+                    error: (error) => this.notificationService.error(transferSaveError(error)),
+                });
         }
-        this.coinageLocalStorageService.setNumber('lastUsedAccountId', this.selectedTransferInputs.originAccountId);
     }
 
-    private handleSaveResult(result: any, categoryId: number, name?: string): void {
-        console.log(result);
-        const cat = this.categories.find((c) => c.id === categoryId);
-        if (result.error) {
-            this.notificationService.error(`Error saving transfer:\n${result.error}`);
-        }
-        if (result.insertedId && cat) {
-            this.saveSuccess.emit();
-            this.notificationService.push({
-                title: `Transfer ${this.editMode ? 'Saved' : 'Added'}`,
-                message: name ?? this.categories.find((c) => c.id === categoryId)?.name ?? 'Saved Transfer',
-                linkTo: CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }),
-            });
-            this.clearInputData();
-        }
-        if (this.redirectAfterSave && result.insertedId) {
-            this.navigator.goTo(CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }));
+    private handleSaveSuccess(id: number): void {
+        this.clearInputData();
+        this.saveSuccess.emit(id);
+        if (this.redirectAfterSave) {
+            this.navigator.goTo(CoinageRoutes.TransferDetailsPage.getUrl({ id }));
         }
     }
 
@@ -269,30 +237,34 @@ export class CreateEditTransferComponent implements OnInit {
         }
     }
 
+    public changeOriginAccount(id: number | undefined): void {
+        if (this.selectedTransferInputs.originAccountId === id) return;
+        this.selectedTransferInputs.originAccountId = id;
+        this.shoppingList?.markEnteredRatesForReview();
+    }
+
+    public changeContractor(id: number | null): void {
+        if ((this.selectedTransferInputs.contractorId ?? null) === id) return;
+        this.selectedTransferInputs.contractorId = id;
+        this.shoppingList?.markEnteredRatesForReview();
+    }
+
     public get todayInputFormat(): string {
-        const today = new Date().toLocaleDateString().split('.');
-        return [today[2], today[1], today[0].padStart(2, '0')].join('-');
+        return localDateInputValue();
     }
 
     public clearInputData(): void {
         if (this.initialData && !this.editMode) {
+            const { items, ...fields } = this.initialData;
             this.selectedTransferInputs = {
-                name: this.initialData.name || '',
-                amount: this.initialData.amount || 0,
+                ...fields,
                 date: this.initialData.date || this.todayInputFormat,
-                categoryId: this.initialData.categoryId,
-                contractorId: this.initialData.contractorId,
-                originAccountId: this.initialData.originAccountId ?? this.coinageLocalStorageService.getNumber('lastUsedAccountId'),
-                targetAccountId: this.initialData.targetAccountId,
+                originAccountId: fields.originAccountId ?? (this.embedded ? undefined : this.coinageLocalStorageService.getNumber('lastUsedAccountId')),
                 tagIds: [...new Set(this.initialData.tagIds ?? [])],
             };
-            if (this.initialData.items && this.initialData.items.length > 0) {
-                this.itemsInTransfer = [...this.initialData.items];
-                this.shouldDisplayShoppingList = true;
-            } else {
-                this.itemsInTransfer = [];
-                this.shouldDisplayShoppingList = false;
-            }
+            this.itemsInTransfer = items?.map((item) => ({ ...item, tags: (item.tags ?? []).map((tag) => ({ ...tag })) })) ?? [];
+            this.shouldDisplayShoppingList = this.itemsInTransfer.length > 0;
+            return;
         } else {
             this.selectedTransferInputs = {
                 name: '',
@@ -326,24 +298,23 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public get signedItemsTotal(): number {
-        return Number(this.itemsInTransfer.reduce((sum, item) => sum + item.totalPrice - (item.setDiscount ?? 0), 0).toFixed(2));
+        return transferItemsTotal(this.itemsInTransfer);
+    }
+
+    public get currency(): string | undefined {
+        return this.accounts.find((account) => account.id === this.selectedTransferInputs.originAccountId)?.currency?.symbol;
     }
 
     public get isTransferAmountValid(): boolean {
-        return isValidNumber(this.selectedTransferInputs?.amount, 2, 0);
+        return isValidNumber(this.selectedTransferInputs?.amount, 2, 0) && !this.hasNegativePurchaseSubtotal;
+    }
+
+    private get hasNegativePurchaseSubtotal(): boolean {
+        return this.embedded && !!this.initialData && this.signedItemsTotal < 0;
     }
 
     public get areItemsValid(): boolean {
-        return (
-            (this.shoppingList?.valid ?? true) &&
-            this.itemsInTransfer.every(
-                (item) =>
-                    isValidNumber(item.amount, 6, 0) &&
-                    isValidNumber(item.price, 6) &&
-                    isValidNumber(item.totalPrice, 2) &&
-                    isValidNumber(item.setDiscount ?? 0, 2, 0),
-            )
-        );
+        return (this.shoppingList?.valid ?? true) && this.itemsInTransfer.every(isCompleteTransferItem);
     }
 
     public onItemListChanged(items: ShoppingListItem[]): void {
@@ -393,7 +364,7 @@ export class CreateEditTransferComponent implements OnInit {
         });
     }
 
-    private calculateItemChanges(): GranularTransferItemChanges {
+    private calculateItemChanges(items: ShoppingListItem[]): GranularTransferItemChanges {
         const addedItems: ShoppingListItem[] = [];
         const editedItems: ShoppingListItem[] = [];
         const removedItemIds: number[] = [];
@@ -410,27 +381,23 @@ export class CreateEditTransferComponent implements OnInit {
         });
 
         // Map current items by their transferItemId
-        this.itemsInTransfer.forEach((item) => {
+        items.forEach((item) => {
             if (item.transferItemId) {
                 currentItemsMap.set(item.transferItemId, item);
             }
         });
 
         // Find added items (no transferItemId or transferItemId not in original)
-        this.itemsInTransfer.forEach((item) => {
+        items.forEach((item) => {
             if (!item.transferItemId || !originalItemsMap.has(item.transferItemId)) {
                 addedItems.push(item);
             }
         });
 
         // Find edited items (transferItemId exists in both, but data changed)
-        this.itemsInTransfer.forEach((item) => {
-            if (item.transferItemId && originalItemsMap.has(item.transferItemId)) {
-                const original = originalItemsMap.get(item.transferItemId)!;
-                if (this.hasItemChanged(original, item)) {
-                    editedItems.push(item);
-                }
-            }
+        items.forEach((item) => {
+            const original = item.transferItemId ? originalItemsMap.get(item.transferItemId) : undefined;
+            if (original && this.hasItemChanged(original, item)) editedItems.push(item);
         });
 
         // Find removed items (transferItemId in original but not in current)

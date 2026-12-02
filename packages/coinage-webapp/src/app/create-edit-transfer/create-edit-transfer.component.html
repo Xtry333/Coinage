@@ -11,7 +11,7 @@
                             [(ngModel)]="selectedTransferInputs.name"
                             name="name"
                             type="text"
-                            minlength="3"
+                            [minlength]="initialData ? 1 : 3"
                             required
                             placeholder="Enter transfer name"
                         />
@@ -38,7 +38,7 @@
                             </p>
                         }
                         @if (shouldDisplayShoppingList) {
-                            <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | plnCurrency }}</p>
+                            <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | appCurrency: (currency ?? 'PLN') }}</p>
                             <div class="flex items-center">
                                 <input
                                     class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
@@ -74,7 +74,8 @@
                         <label class="block text-sm font-medium text-gray-700" for="contractor">Contractor</label>
                         <ng-select
                             #contractorSelect
-                            [(ngModel)]="selectedTransferInputs.contractorId"
+                            [ngModel]="selectedTransferInputs.contractorId"
+                            (ngModelChange)="changeContractor($event)"
                             [clearable]="true"
                             [editableSearchTerm]="true"
                             [items]="contractors"
@@ -90,7 +91,9 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="originAccount">Origin account</label>
                         <ng-select
-                            [(ngModel)]="selectedTransferInputs.originAccountId"
+                            [ngModel]="selectedTransferInputs.originAccountId"
+                            (ngModelChange)="changeOriginAccount($event)"
+                            [required]="embedded && !!initialData"
                             [clearable]="false"
                             [editableSearchTerm]="true"
                             [items]="accounts"
@@ -143,7 +146,7 @@
                     </div>
                 </div>
 
-                @if (editMode) {
+                @if (editMode || initialData) {
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="description">Description</label>
                         <textarea
@@ -162,7 +165,7 @@
                 <div class="flex flex-wrap gap-3 border-t border-gray-200 pt-6">
                     <button
                         class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
-                        [disabled]="transferForm.invalid || !isTransferAmountValid || !areItemsValid"
+                        [disabled]="saving || transferForm.invalid || !isTransferAmountValid || !areItemsValid"
                         type="submit"
                     >
                         @if (editMode) {
@@ -174,6 +177,7 @@
                     @if (!editMode) {
                         <button
                             class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                            [disabled]="saving"
                             (click)="clearInputData()"
                             type="button"
                         >
@@ -234,6 +238,8 @@
                 <app-item-shopping-list
                     [selectedCategoryId]="selectedTransferInputs.categoryId ?? null"
                     [preselectedItems]="itemsInTransfer"
+                    [currency]="currency"
+                    [contractorId]="selectedTransferInputs.contractorId"
                     [shouldOverrideTotalCostOnChange]="shouldOverrideTotalCostOnChange"
                     (totalCostChanged)="onTotalCostChanged($event)"
                     (itemListChanged)="onItemListChanged($event)"

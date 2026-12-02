@@ -1,15 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, DeleteResult, Equal, FindOptionsWhere, ILike, In, InsertResult, LessThanOrEqual, Raw, Repository } from 'typeorm';
 
-import { GetFilteredTransfersRequest, Range, TransferType } from '@app/interfaces';
+import { GetFilteredTransfersRequest, PurchaseMergeQuery, Range, roundMoney, TransferType } from '@app/interfaces';
 
 import { BaseDao } from './base.dao';
 import { transferTagExistsCondition } from './tag-search';
 import { Tag } from '../entities/Tag.entity';
-import { Transfer } from '../entities/Transfer.entity';
+import { Transfer, TransferTypeEnum } from '../entities/Transfer.entity';
+import { TransferItem } from '../entities/TransferItem.entity';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
-import { prepareTransferForSave } from '../services/transfers/transfer-amount';
+import { assertNonnegativeTransferAmount, prepareTransferForSave } from '../services/transfers/transfer-amount';
 import { Writeable } from '../types/Writeable.type';
 
 type KeysOfType<O, T> = {
@@ -174,6 +175,58 @@ export class TransferDao extends BaseDao {
         return transfers;
     }
 
+    public async getPurchaseMergeTargets(userId: number, query: PurchaseMergeQuery): Promise<Transfer[]> {
+        return this.purchaseMergeTargetsQuery(this.transferRepository, userId, query).orderBy('transfer.id', 'DESC').getMany();
+    }
+
+    public async mergePurchase(
+        userId: number,
+        transferId: number,
+        context: PurchaseMergeQuery & { currencySymbol: string },
+        line: TransferItem,
+        tagIds: number[],
+    ): Promise<void> {
+        const net = roundMoney(line.totalSetPrice - line.totalSetDiscount);
+        assertNonnegativeTransferAmount(net);
+        await this.transferRepository.manager.transaction(async (manager) => {
+            const transfers = manager.getRepository(Transfer);
+            const target = await this.purchaseMergeTargetsQuery(transfers, userId, context)
+                .andWhere('transfer.id = :transferId', { transferId })
+                .andWhere('currency.symbol = :currencySymbol', { currencySymbol: context.currencySymbol })
+                .setLock('pessimistic_write', undefined, ['transfer'])
+                .getOne();
+            if (!target) throw new ConflictException('This transfer is no longer available to merge. Choose another transfer or save a new one.');
+
+            await transfers.update(target.id, { amount: roundMoney(target.amount + net), editedDate: new Date() });
+            await manager.getRepository(TransferItem).insert({ ...line, transferId: target.id });
+
+            if (tagIds.length > 0) {
+                const tags = transfers.createQueryBuilder().relation(Transfer, 'tags').of(target.id);
+                const assignedIds = new Set((await tags.loadMany<Tag>()).map((tag) => tag.id));
+                const missingIds = tagIds.filter((id) => !assignedIds.has(id));
+                if (missingIds.length > 0) await tags.add(missingIds);
+            }
+        });
+    }
+
+    private purchaseMergeTargetsQuery(transfers: Repository<Transfer>, userId: number, { date, originAccountId }: PurchaseMergeQuery) {
+        return transfers
+            .createQueryBuilder('transfer')
+            .innerJoinAndSelect('transfer.currency', 'currency')
+            .leftJoinAndSelect('transfer.contractor', 'contractor')
+            .select(['transfer.id', 'transfer.name', 'transfer.amount', 'transfer.contractorId', 'currency.symbol', 'contractor.id', 'contractor.name'])
+            .innerJoin('transfer.originAccount', 'payment')
+            .innerJoin('payment.currency', 'paymentCurrency', 'paymentCurrency.symbol = currency.symbol')
+            .innerJoin('transfer.targetAccount', 'destination')
+            .where('transfer.date = :date', { date })
+            .andWhere('transfer.originAccountId = :originAccountId', { originAccountId })
+            .andWhere('payment.userId = :userId', { userId })
+            .andWhere('payment.isActive AND NOT payment.isArchived AND NOT payment.isContractorAccount')
+            .andWhere('destination.userId IS DISTINCT FROM :userId')
+            .andWhere('transfer.type = :type AND NOT transfer.isEthereal', { type: TransferTypeEnum.OUTCOME })
+            .andWhere(`NOT (transfer.metadata ?| ARRAY['refundTargetId', 'refundedBy'])`);
+    }
+
     public async getByCategory(categoryId: number) {
         const transfers = await this.transferRepository.find({
             where: { categoryId: Equal(categoryId) },
@@ -190,7 +243,19 @@ export class TransferDao extends BaseDao {
     public async save(transfer: Writeable<Transfer>): Promise<Transfer> {
         prepareTransferForSave(transfer);
         transfer.editedDate = new Date();
-        return await this.transferRepository.save(transfer);
+        if (transfer.id !== undefined || !transfer.transferItems?.length) {
+            return this.transferRepository.save(transfer);
+        }
+
+        // The cascade does not populate the required foreign key for items on a new transfer.
+        const { transferItems, ...fields } = transfer;
+        const saved = await this.transferRepository.manager.transaction(async (manager) => {
+            const parent = await manager.getRepository(Transfer).save(fields);
+            const items = transferItems.map((item) => ({ ...item, transferId: parent.id }));
+            await manager.getRepository(TransferItem).insert(items);
+            return Object.assign(parent, { transferItems: items });
+        });
+        return Object.assign(transfer, saved);
     }
 
     public async setTags(id: number, tags: Tag[]): Promise<void> {

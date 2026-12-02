@@ -1,7 +1,9 @@
 <div class="space-y-4">
-    <p class="text-sm text-gray-600">
-        Give each package its own name and add only the measurements that matter. A box can also contain another package, such as 24 × Can.
-    </p>
+    @if (!readonly) {
+        <p class="text-sm text-gray-600">
+            Give each package its own name and add only the measurements that matter. A box can also contain another package, such as 24 × Can.
+        </p>
+    }
     @if (loading) {
         <p class="text-sm text-gray-500">Loading packaging…</p>
     } @else if (error) {
@@ -26,7 +28,16 @@
                             @if (perItemLabel(variant); as each) {
                                 <p class="text-xs text-gray-500">Per item: {{ each }}</p>
                             }
+                            @if (lastPurchases[variant.id]; as purchase) {
+                                <p class="text-xs text-gray-500">
+                                    Last price: {{ purchase.unitPrice | number: '1.2-6' }} {{ purchase.currencySymbol
+                                    }}{{ purchase.packagingQuantityUnit ? '/' + unitLabel(purchase.packagingQuantityUnit) : '' }}
+                                </p>
+                            }
                         </div>
+                        @if (allowPurchases && !variant.isArchived) {
+                            <button class="rounded-md border border-gray-300 px-3 py-1 text-sm font-medium text-blue-700 hover:bg-gray-50" (click)="purchase.emit(variant.id)" type="button" [attr.aria-label]="'Add transfer for ' + label(variant)">+ Add</button>
+                        }
                         @if (!readonly) {
                             <div class="flex flex-wrap gap-3 text-sm">
                                 <button class="text-blue-600 disabled:opacity-50" [disabled]="saving" (click)="start(variant, true)" type="button">

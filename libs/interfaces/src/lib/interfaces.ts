@@ -8,6 +8,10 @@ export interface Message {
 export interface AccountDTO {
     id: number;
     name: string;
+    currency?: { symbol: string };
+    isActive?: boolean;
+    isArchived?: boolean;
+    isContractorAccount?: boolean;
 }
 
 export interface CategoryPathDTO {

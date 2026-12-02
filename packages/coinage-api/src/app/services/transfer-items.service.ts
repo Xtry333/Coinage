@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+
+import { roundMoney, ShoppingListItem } from '@app/interfaces';
 
 import { TransferItemDao } from '../daos/transferItem.dao';
 import { TransferItem } from '../entities/TransferItem.entity';
@@ -11,7 +13,26 @@ export class TransferItemsService {
         private readonly packagingService: ItemPackagingService,
     ) {}
 
+    public async prepareNewLine(item: ShoppingListItem & { id: number }): Promise<TransferItem> {
+        this.validateRate(item.price);
+        const packaging = await this.packagingService.resolve(item.id, item.packagingId);
+        if (packaging?.isArchived) throw new BadRequestException('Select active packaging or explicitly choose no packaging.');
+        if (packaging && item.packagingQuantityUnit !== undefined && (packaging.quantityUnit ?? null) !== item.packagingQuantityUnit) {
+            throw new BadRequestException('The price basis does not match the selected packaging.');
+        }
+
+        const line = new TransferItem();
+        line.itemId = item.id;
+        line.quantity = item.amount;
+        line.unitPrice = item.price;
+        line.packagingId = packaging?.id ?? null;
+        line.totalSetPrice = roundMoney(item.totalPrice ?? item.amount * item.price);
+        line.totalSetDiscount = roundMoney(item.setDiscount ?? 0);
+        return line;
+    }
+
     public async save(item: TransferItem): Promise<TransferItem> {
+        this.validateRate(item.unitPrice);
         try {
             Logger.log(`Saving transfer item ${item.id}`, 'TransferItemsService');
             let entity: TransferItem;
@@ -36,6 +57,12 @@ export class TransferItemsService {
         } catch (e) {
             Logger.error(e, 'TransferItemsService');
             throw e;
+        }
+    }
+
+    private validateRate(price: number): void {
+        if (!Number.isFinite(price) || Number(price.toFixed(6)) !== price) {
+            throw new BadRequestException('Unit price must have at most six decimal places.');
         }
     }
 

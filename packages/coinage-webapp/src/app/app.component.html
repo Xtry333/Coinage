@@ -31,7 +31,7 @@
 <!-- Modals and notifications -->
 <app-modal [isDisplayed]="isTrinketDisplayed" (hideModalEvent)="hideTrinketModal()">
     <div>
-        <app-create-transfer [redirectAfterSave]="false" (saveSuccess)="hideTrinketModal(); forceDashboardRefresh()"></app-create-transfer>
+        <app-create-transfer [embedded]="true" [redirectAfterSave]="false" (saveSuccess)="hideTrinketModal(); forceDashboardRefresh()"></app-create-transfer>
     </div>
 </app-modal>
 

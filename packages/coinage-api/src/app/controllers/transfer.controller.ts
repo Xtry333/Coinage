@@ -1,13 +1,17 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 
 import {
     BaseResponseDTO,
     CreateEditTransferModelDTO,
     CreateMultipleTransfersDTO,
     GranularCreateEditTransferModelDTO,
+    MergePurchaseDTO,
+    PurchaseMergeQuery,
+    PurchaseMergeTarget,
     ReceiptDTO,
     RefundTransferDTO,
     roundMoney,
+    ShoppingListItem,
     SplitTransferDTO,
     TransferDetailsDTO,
     TransferDTO,
@@ -55,6 +59,39 @@ export class TransferController {
         private readonly transferItemsService: TransferItemsService,
         private readonly tagDao: TagDao,
     ) {}
+
+    @Get('merge-targets')
+    public async getPurchaseMergeTargets(@RequestingUser('id') userId: number, @Query() query: PurchaseMergeQuery): Promise<PurchaseMergeTarget[]> {
+        const transfers = await this.transferDao.getPurchaseMergeTargets(userId, query);
+        return transfers.map((transfer) => ({
+            id: transfer.id,
+            name: transfer.name,
+            amount: transfer.amount,
+            currencySymbol: transfer.currency.symbol,
+            contractorId: transfer.contractorId,
+            contractorName: transfer.contractor?.name ?? null,
+        }));
+    }
+
+    @Post(':transferId/merge-purchase')
+    public async mergePurchase(
+        @RequestingUser('id') userId: number,
+        @Param('transferId', ParseIntPipe) transferId: number,
+        @Body() request: MergePurchaseDTO,
+    ): Promise<BaseResponseDTO> {
+        const { item } = request;
+        if (item.id == null || item.amount <= 0) throw new BadRequestException('Select a catalog item and enter a positive quantity.');
+        const catalogItem = await this.itemsService.getById(item.id);
+        if (catalogItem.isArchived) throw new BadRequestException('New purchases require an active catalog item.');
+        const line = await this.transferItemsService.prepareNewLine({
+            ...item,
+            id: item.id,
+            totalPrice: roundMoney(item.amount * item.price),
+        });
+        const tags = await this.tagDao.getByIds(request.tagIds ?? []);
+        await this.transferDao.mergePurchase(userId, transferId, request, line, tags.map((tag) => tag.id));
+        return { insertedId: transferId };
+    }
 
     @Get(':transferId/details')
     public async getTransferDetails(@Param('transferId') transferId: number): Promise<TransferDetailsDTO> {
@@ -296,7 +333,7 @@ export class TransferController {
         }
 
         entity.name = transfer.name === undefined ? category?.name : transfer.name.trim();
-        if (transfer.id !== undefined && transfer.description !== undefined) {
+        if (transfer.description !== undefined) {
             entity.description = transfer.description?.trim() ? transfer.description : null;
         }
         entity.amount = transfer.amount;
@@ -335,6 +372,18 @@ export class TransferController {
                 console.error('Could not set metadata for transfer on', entity.date);
                 console.error(e);
             }
+        }
+
+        if (transfer.id === undefined) {
+            const lines = transfer.items.filter((item): item is ShoppingListItem & { id: number } => item.id !== undefined);
+            if (lines.length > 0) {
+                const items = await this.itemsService.getByIds([...new Set(lines.map((line) => line.id))]);
+                const activeIds = new Set(items.filter((item) => !item.isArchived).map((item) => item.id));
+                if (lines.some((line) => !activeIds.has(line.id))) throw new BadRequestException('New transfers require active catalog items.');
+                entity.transferItems = await Promise.all(lines.map((line) => this.transferItemsService.prepareNewLine(line)));
+            }
+            const inserted = await this.transfersService.saveTransfer(entity);
+            return { insertedId: inserted.id };
         }
 
         const inserted = await this.transfersService.saveTransfer(entity);
