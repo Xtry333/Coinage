@@ -2,7 +2,6 @@
     "cli": {
         "packageManager": "yarn"
     },
-    "extends": "nx/presets/npm.json",
     "pluginsConfig": {
         "@nx/js": {
             "analyzeSourceFiles": true,
