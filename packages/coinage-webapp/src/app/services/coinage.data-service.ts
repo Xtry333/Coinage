@@ -231,7 +231,7 @@ export class CoinageDataService {
         return lastValueFrom(replacedId ? this.http.put<ItemPackagingDTO>(`${url}/${replacedId}`, input) : this.http.post<ItemPackagingDTO>(url, input));
     }
 
-    public setItemPackagingState(itemId: number, id: number, action: 'prefer' | 'archive'): Promise<BaseResponseDTO> {
+    public setItemPackagingState(itemId: number, id: number, action: 'prefer' | 'archive' | 'unarchive'): Promise<BaseResponseDTO> {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}items/${itemId}/packaging/${id}/${action}`, {}));
     }
 

@@ -42,6 +42,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     @Output() public purchase = new EventEmitter<number>();
     @Output() public saved = new EventEmitter<ItemPackagingDTO>();
     @Output() public deleted = new EventEmitter<ItemPackagingDTO>();
+    @Output() public optionsRefreshed = new EventEmitter<ItemPackagingDTO[]>();
 
     public variants: ItemPackagingDTO[] = [];
     public loading = true;
@@ -82,7 +83,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         this.context++;
     }
 
-    public async load(): Promise<void> {
+    public async load(notifyOptions = false): Promise<void> {
         const generation = ++this.generation;
         this.loading = true;
         this.error = '';
@@ -90,6 +91,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
             const variants = await this.data.getItemPackaging(this.itemId);
             if (generation !== this.generation) return;
             this.variants = variants;
+            if (notifyOptions) this.optionsRefreshed.emit(variants);
         } catch {
             if (generation === this.generation) this.error = 'Could not load packaging. Please retry.';
         } finally {
@@ -293,14 +295,14 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         }
     }
 
-    public async setState(variant: ItemPackagingDTO, action: 'prefer' | 'archive'): Promise<void> {
-        if (this.saving) return;
+    public async setState(variant: ItemPackagingDTO, action: 'prefer' | 'archive' | 'unarchive'): Promise<void> {
+        if (this.readonly || this.saving || this.loading || this.error || variant.itemId !== this.itemId) return;
         const context = this.context;
         this.saving = true;
         try {
             await this.data.setItemPackagingState(this.itemId, variant.id, action);
             if (context !== this.context) return;
-            await this.load();
+            await this.load(action === 'unarchive');
         } catch {
             if (context === this.context) this.notifications.error('Could not update packaging.');
         } finally {

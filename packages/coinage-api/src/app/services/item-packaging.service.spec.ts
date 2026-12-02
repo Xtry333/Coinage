@@ -391,6 +391,28 @@ describe('ItemPackagingService', () => {
         expect((await service.list(10)).find((p) => p.id === first.id)?.isArchived).toBe(true);
     });
 
+    it('unarchives a historical package in place without replacing the preferred package', async () => {
+        const original = await service.save(10, { ...input, isPreferred: true });
+        const replacement = await service.save(10, { ...input, volume: 500 }, original.id);
+        usedIds.add(original.id);
+        items.update.mockClear();
+
+        await expect(service.setState(20, original.id, 'unarchive')).rejects.toThrow('Packaging variant not found');
+        await service.setState(10, original.id, 'unarchive');
+
+        expect(await service.list(10)).toEqual([
+            { ...original, isPreferred: false, isArchived: false, canDelete: false },
+            { ...replacement, canDelete: true },
+        ]);
+        expect(items.update).toHaveBeenCalledTimes(1);
+        expect(items.update).toHaveBeenCalledWith({ id: 10 }, { editedDate: expect.any(Date) });
+
+        await service.setState(10, original.id, 'unarchive');
+        await service.setState(10, replacement.id, 'unarchive');
+        expect(variants.find((variant) => variant.id === replacement.id)?.isPreferred).toBe(true);
+        expect(items.update).toHaveBeenCalledTimes(1);
+    });
+
     it('does not let one product edit, prefer, or assign another product’s variant', async () => {
         const variant = await service.save(20, input);
         await expect(service.save(10, input, variant.id)).rejects.toThrow('not found');

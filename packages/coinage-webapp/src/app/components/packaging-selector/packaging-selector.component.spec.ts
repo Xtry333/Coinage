@@ -290,6 +290,24 @@ describe('PackagingSelectorComponent template', () => {
         expect(emitted).toHaveBeenCalledWith(null);
     });
 
+    it('offers a newly unarchived size without changing the selection or closing the inline editor', () => {
+        fixture.nativeElement.querySelector('button').click();
+        fixture.detectChanges();
+        const editor = fixture.debugElement.query(By.css('app-item-packaging'));
+        const selection = jest.spyOn(component.packagingChange, 'emit');
+        const variantsLoaded = jest.spyOn(component.variantsLoaded, 'emit');
+        const restored = { ...variant, id: 9, name: 'Restored size', isPreferred: false };
+
+        editor.triggerEventHandler('optionsRefreshed', [variant, restored]);
+        fixture.detectChanges();
+
+        expect(component.variants.map((option) => option.id)).toEqual([variant.id, restored.id]);
+        expect(variantsLoaded).toHaveBeenCalledWith(component.variants);
+        expect(component.packagingId).toBe(variant.id);
+        expect(selection).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('app-item-packaging')).toBe(editor.nativeElement);
+    });
+
     it('keeps the editor mounted when the parent reflects a deleted selection', async () => {
         fixture.nativeElement.querySelector('button').click();
         fixture.detectChanges();

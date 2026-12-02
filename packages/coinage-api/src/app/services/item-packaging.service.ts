@@ -220,13 +220,18 @@ export class ItemPackagingService {
         });
     }
 
-    public async setState(itemId: number, id: number, action: 'prefer' | 'archive'): Promise<void> {
+    public async setState(itemId: number, id: number, action: 'prefer' | 'archive' | 'unarchive'): Promise<void> {
         await this.dataSource.transaction(async (manager) => {
             await this.lockItem(manager, itemId);
             const repository = manager.getRepository(ItemPackaging);
             const variant = await repository.findOneBy({ id, itemId });
-            if (!variant || variant.isArchived) throw new NotFoundException('Active packaging variant not found.');
-            if (action === 'prefer') {
+            if (action === 'unarchive') {
+                if (!variant) throw new NotFoundException('Packaging variant not found.');
+                if (!variant.isArchived) return;
+                await repository.update(id, { isArchived: false, isPreferred: false });
+            } else if (!variant || variant.isArchived) {
+                throw new NotFoundException('Active packaging variant not found.');
+            } else if (action === 'prefer') {
                 await repository.update({ itemId, isPreferred: true }, { isPreferred: false });
                 await repository.update(id, { isPreferred: true });
             } else {

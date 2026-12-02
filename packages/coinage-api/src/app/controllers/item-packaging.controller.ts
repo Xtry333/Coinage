@@ -37,6 +37,12 @@ export class ItemPackagingController {
         return { insertedId: id };
     }
 
+    @Post(':id/unarchive')
+    public async unarchive(@Param('itemId', ParseIntPipe) itemId: number, @Param('id', ParseIntPipe) id: number) {
+        await this.packaging.setState(itemId, id, 'unarchive');
+        return { insertedId: id };
+    }
+
     @Delete(':id')
     public async delete(@Param('itemId', ParseIntPipe) itemId: number, @Param('id', ParseIntPipe) id: number) {
         await this.packaging.delete(itemId, id);

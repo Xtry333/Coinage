@@ -62,10 +62,7 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
         try {
             const variants = await this.data.getItemPackaging(this.itemId);
             if (generation !== this.generation) return;
-            this.variants = variants
-                .filter((p) => !p.isArchived || (this.allowArchivedSelection && p.id === this.packagingId))
-                .filter((p) => this.isCompatible(p))
-                .map((p) => ({ ...p, displayName: `${packagingLabel(p)}${p.isArchived ? ' (archived)' : p.isPreferred ? ' (preferred)' : ''}` }));
+            this.variants = this.packagingOptions(variants);
             if (this.packagingId === undefined) {
                 const selected = this.autoSelectPreferred ? this.variants.find((p) => p.isPreferred) : undefined;
                 if (selected) this.select(selected.id);
@@ -76,6 +73,11 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
         } finally {
             if (generation === this.generation) this.loading = false;
         }
+    }
+
+    public onEditorOptionsRefreshed(variants: ItemPackagingDTO[]): void {
+        this.variants = this.packagingOptions(variants);
+        this.variantsLoaded.emit(this.variants);
     }
 
     public select(id: number | null | undefined): void {
@@ -101,6 +103,13 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
         if (packaging.itemId !== this.itemId) return;
         this.variants = this.variants.filter((variant) => variant.id !== packaging.id);
         if (this.packagingId === packaging.id) this.select(null);
+    }
+
+    private packagingOptions(variants: ItemPackagingDTO[]) {
+        return variants
+            .filter((p) => !p.isArchived || (this.allowArchivedSelection && p.id === this.packagingId))
+            .filter((p) => this.isCompatible(p))
+            .map((p) => ({ ...p, displayName: `${packagingLabel(p)}${p.isArchived ? ' (archived)' : p.isPreferred ? ' (preferred)' : ''}` }));
     }
 
     private isCompatible(packaging: ItemPackagingDTO): boolean {

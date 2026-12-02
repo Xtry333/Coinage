@@ -352,6 +352,31 @@ describe('ItemPackagingComponent', () => {
         ]);
     });
 
+    it('shows Unarchive between Correct archived package and Delete and returns the package to the active list', async () => {
+        const restored = { ...variant, isPreferred: false };
+        component.variants = [{ ...restored, isArchived: true }];
+        data.getItemPackaging.mockResolvedValue([restored]);
+        const changeState = jest.spyOn(component, 'setState');
+        const options = jest.spyOn(component.optionsRefreshed, 'emit');
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent).not.toContain('Unarchive');
+        fixture.nativeElement.querySelector('input[type="checkbox"]').click();
+        fixture.detectChanges();
+        const row: HTMLElement = fixture.nativeElement.querySelector('li');
+        const actions = Array.from(row.querySelectorAll('button'));
+        expect(actions.map((button) => button.textContent?.trim())).toEqual(['Correct archived package', 'Unarchive', 'Delete']);
+        actions[1].click();
+        await changeState.mock.results[0].value;
+        fixture.detectChanges();
+
+        expect(data.setItemPackagingState).toHaveBeenCalledWith(10, variant.id, 'unarchive');
+        expect(options).toHaveBeenCalledWith([restored]);
+        expect(fixture.nativeElement.textContent).not.toContain('Unarchive');
+        expect(fixture.nativeElement.textContent).not.toContain('Archived · kept for past purchases');
+        expect(fixture.nativeElement.textContent).toContain('Can · 330 ml · 1 per pack');
+    });
+
     it('shows a Delete text button only for unused active and archived packages', () => {
         component.variants = [
             variant,
