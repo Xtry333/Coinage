@@ -73,9 +73,16 @@
                                             Set preferred
                                         </button>
                                     }
-                                    <button class="text-gray-600 disabled:opacity-50" [disabled]="saving" (click)="setState(variant, 'archive')" type="button">
-                                        Archive
-                                    </button>
+                                    @if (!variant.canDelete) {
+                                        <button
+                                            class="text-gray-600 disabled:opacity-50"
+                                            [disabled]="saving"
+                                            (click)="setState(variant, 'archive')"
+                                            type="button"
+                                        >
+                                            Archive
+                                        </button>
+                                    }
                                 }
                                 @if (variant.canDelete) {
                                     <button

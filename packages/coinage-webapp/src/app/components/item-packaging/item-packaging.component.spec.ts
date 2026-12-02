@@ -377,7 +377,7 @@ describe('ItemPackagingComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('Can · 330 ml · 1 per pack');
     });
 
-    it('shows a Delete text button only for unused active and archived packages', () => {
+    it('offers Delete for unused packages and Archive for other active packages', () => {
         component.variants = [
             variant,
             { ...variant, id: 4, name: 'Used', canDelete: false },
@@ -386,6 +386,12 @@ describe('ItemPackagingComponent', () => {
         ];
         component.showArchived = true;
         fixture.detectChanges();
+        const rows: NodeListOf<HTMLLIElement> = fixture.nativeElement.querySelectorAll('li');
+        const removalActions = Array.from(rows, (row) =>
+            Array.from(row.querySelectorAll('button'), (button) => button.textContent?.trim()).filter((text) => text === 'Archive' || text === 'Delete'),
+        );
+        expect(removalActions).toEqual([['Delete'], ['Archive'], ['Archive'], ['Delete']]);
+
         const buttons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('button[aria-label^="Delete packaging "]');
         expect(buttons).toHaveLength(2);
         expect(Array.from(buttons).every((button) => button.textContent?.trim() === 'Delete' && button.type === 'button')).toBe(true);
