@@ -223,6 +223,10 @@ export class CoinageDataService {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}items/${itemId}/packaging/${id}/${action}`, {}));
     }
 
+    public deleteItemPackaging(itemId: number, id: number): Promise<BaseResponseDTO> {
+        return lastValueFrom(this.http.delete<BaseResponseDTO>(`${CoinageDataService.API_URL}items/${itemId}/packaging/${id}`));
+    }
+
     public deleteTransfer(transferId: number): Observable<boolean> {
         return this.http.delete<boolean>(`${CoinageDataService.API_URL}transfer/${transferId}`);
     }

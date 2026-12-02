@@ -37,7 +37,7 @@
     @if (itemId && !loading && !error) {
         @if (adding) {
             <div class="border-t border-gray-200 pt-3" role="region" aria-label="Packaging editor">
-                <app-item-packaging [itemId]="itemId" [startAdding]="true" (saved)="onCreated($event)"></app-item-packaging>
+                <app-item-packaging [itemId]="itemId" [startAdding]="true" (saved)="onCreated($event)" (deleted)="onDeleted($event)"></app-item-packaging>
             </div>
         }
     }

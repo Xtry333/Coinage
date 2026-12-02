@@ -28,12 +28,23 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
     public selectionError = '';
     public adding = false;
     private generation = 0;
+    private deletedSelectionId?: number;
 
     public constructor(private readonly data: CoinageDataService) {}
 
     public ngOnChanges(changes: SimpleChanges): void {
         // Editing a quantity/rate should neither reload options nor close the editor.
-        if (!['itemId', 'packagingId', 'quantityUnit', 'autoSelectPreferred'].some((key) => changes[key])) return;
+        const contextChanged = ['itemId', 'quantityUnit', 'autoSelectPreferred'].some((key) => changes[key]);
+        const selectionChange = changes['packagingId'];
+        if (!contextChanged && !selectionChange) return;
+        const reflectsDeletedSelection =
+            !contextChanged &&
+            this.deletedSelectionId !== undefined &&
+            selectionChange?.previousValue === this.deletedSelectionId &&
+            selectionChange?.currentValue === null;
+        this.deletedSelectionId = undefined;
+        // The deleted option is already removed; reloading would destroy the editor's draft.
+        if (reflectsDeletedSelection) return;
         this.adding = false;
         this.selectionError = '';
         void this.load();
@@ -82,6 +93,15 @@ export class PackagingSelectorComponent implements OnChanges, OnDestroy {
         this.packagingChange.emit(packaging);
         this.adding = false;
         void this.load();
+    }
+
+    public onDeleted(packaging: ItemPackagingDTO): void {
+        if (packaging.itemId !== this.itemId) return;
+        this.variants = this.variants.filter((variant) => variant.id !== packaging.id);
+        if (this.packagingId === packaging.id) {
+            this.deletedSelectionId = packaging.id;
+            this.select(null);
+        }
     }
 
     private isCompatible(packaging: ItemPackagingDTO): boolean {

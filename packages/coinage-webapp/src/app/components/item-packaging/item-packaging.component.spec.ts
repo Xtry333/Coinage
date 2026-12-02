@@ -21,6 +21,7 @@ const variant: ItemPackagingDTO = {
     barcode: null,
     isPreferred: true,
     isArchived: false,
+    canDelete: true,
 };
 
 describe('ItemPackagingComponent', () => {
@@ -30,6 +31,7 @@ describe('ItemPackagingComponent', () => {
         getItemPackaging: jest.Mock;
         saveItemPackaging: jest.Mock;
         setItemPackagingState: jest.Mock;
+        deleteItemPackaging: jest.Mock;
     };
     let notifications: { push: jest.Mock; error: jest.Mock };
 
@@ -49,6 +51,7 @@ describe('ItemPackagingComponent', () => {
             getItemPackaging: jest.fn().mockResolvedValue([variant]),
             saveItemPackaging: jest.fn().mockResolvedValue({ ...variant, id: 4, volume: 500 }),
             setItemPackagingState: jest.fn().mockResolvedValue({ insertedId: 3 }),
+            deleteItemPackaging: jest.fn().mockResolvedValue({ message: 'Packaging deleted.' }),
         };
         notifications = { push: jest.fn(), error: jest.fn() };
         await TestBed.configureTestingModule({
@@ -66,6 +69,8 @@ describe('ItemPackagingComponent', () => {
         await component.load();
         fixture.detectChanges();
     });
+
+    afterEach(() => jest.restoreAllMocks());
 
     it('shows available sizes without relying on any purchase history', () => {
         expect(fixture.nativeElement.textContent).toContain('Can · 330 ml · 1 per pack');
@@ -313,6 +318,122 @@ describe('ItemPackagingComponent', () => {
         ]);
     });
 
+    it('shows a Delete text button only for unused active and archived packages', () => {
+        component.variants = [
+            variant,
+            { ...variant, id: 4, name: 'Used', canDelete: false },
+            { ...variant, id: 5, name: 'Unknown usage', canDelete: undefined },
+            { ...variant, id: 6, name: 'Unused archived', isArchived: true },
+        ];
+        component.showArchived = true;
+        fixture.detectChanges();
+        const buttons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('button[aria-label^="Delete packaging "]');
+        expect(buttons).toHaveLength(2);
+        expect(Array.from(buttons).every((button) => button.textContent?.trim() === 'Delete' && button.type === 'button')).toBe(true);
+        expect(buttons[0].getAttribute('aria-label')).toContain('Can');
+        expect(buttons[1].getAttribute('aria-label')).toContain('Unused archived');
+    });
+
+    it('confirms deletion, removes the package from the list and notifies the parent', async () => {
+        const confirmation = jest.spyOn(window, 'confirm').mockReturnValue(true);
+        const emitted = jest.spyOn(component.deleted, 'emit');
+        const deletion = jest.spyOn(component, 'deleteVariant');
+        data.getItemPackaging.mockResolvedValue([]);
+
+        fixture.nativeElement.querySelector('button[aria-label^="Delete packaging "]').click();
+        await deletion.mock.results[0].value;
+        fixture.detectChanges();
+
+        expect(confirmation).toHaveBeenCalledWith(expect.stringContaining('This cannot be undone.'));
+        expect(data.deleteItemPackaging).toHaveBeenCalledWith(10, 3);
+        expect(component.variants).toEqual([]);
+        expect(emitted).toHaveBeenCalledWith(variant);
+        expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ title: 'Packaging Deleted' }));
+        expect(component.saving).toBe(false);
+    });
+
+    it('does not delete a package when confirmation is cancelled', async () => {
+        jest.spyOn(window, 'confirm').mockReturnValue(false);
+        const emitted = jest.spyOn(component.deleted, 'emit');
+        await component.deleteVariant(variant);
+        expect(data.deleteItemPackaging).not.toHaveBeenCalled();
+        expect(component.variants).toEqual([variant]);
+        expect(emitted).not.toHaveBeenCalled();
+    });
+
+    it.each([false, undefined])('does not request deletion when eligibility is %p', async (canDelete) => {
+        const confirmation = jest.spyOn(window, 'confirm').mockReturnValue(true);
+        await component.deleteVariant({ ...variant, canDelete });
+        expect(confirmation).not.toHaveBeenCalled();
+        expect(data.deleteItemPackaging).not.toHaveBeenCalled();
+    });
+
+    it('refreshes stale eligibility after a rejected deletion without losing the edit draft', async () => {
+        jest.spyOn(window, 'confirm').mockReturnValue(true);
+        component.start(variant, true);
+        const draft = component.draft;
+        const emitted = jest.spyOn(component.deleted, 'emit');
+        data.deleteItemPackaging.mockRejectedValue(new Error('Package is now in use'));
+        data.getItemPackaging.mockResolvedValue([{ ...variant, canDelete: false }]);
+
+        await component.deleteVariant(variant);
+        fixture.detectChanges();
+
+        expect(notifications.error).toHaveBeenCalledWith(expect.stringContaining('may now be in use'));
+        expect(component.draft).toBe(draft);
+        expect(component.variants).toHaveLength(1);
+        expect(fixture.nativeElement.querySelector('button[aria-label^="Delete packaging "]')).toBeNull();
+        expect(emitted).not.toHaveBeenCalled();
+        expect(component.saving).toBe(false);
+    });
+
+    it('closes the deleted package’s editor and clears draft containment references', async () => {
+        jest.spyOn(window, 'confirm').mockReturnValue(true);
+        component.start(variant, true);
+        data.getItemPackaging.mockResolvedValue([]);
+        await component.deleteVariant(variant);
+        expect(component.draft).toBeUndefined();
+        expect(component.replacedId).toBeUndefined();
+
+        component.variants = [variant];
+        component.start();
+        currentDraft().name = 'Draft box';
+        component.onContainedPackagingChanged(variant.id);
+        await component.deleteVariant(variant);
+        expect(currentDraft()).toMatchObject({ name: 'Draft box', containedPackagingId: null, containedCount: null });
+    });
+
+    it('blocks duplicate deletion requests while saving', async () => {
+        jest.spyOn(window, 'confirm').mockReturnValue(true);
+        let finish!: (value: { message: string }) => void;
+        data.deleteItemPackaging.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        const pending = component.deleteVariant(variant);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('button[aria-label^="Delete packaging "]').disabled).toBe(true);
+        await component.deleteVariant(variant);
+        expect(data.deleteItemPackaging).toHaveBeenCalledTimes(1);
+        finish({ message: 'Packaging deleted.' });
+        await pending;
+        expect(component.saving).toBe(false);
+    });
+
+    it('ignores a completed deletion after switching products', async () => {
+        jest.spyOn(window, 'confirm').mockReturnValue(true);
+        let finish!: (value: { message: string }) => void;
+        data.deleteItemPackaging.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+        const emitted = jest.spyOn(component.deleted, 'emit');
+        const pending = component.deleteVariant(variant);
+        component.itemId = 20;
+        data.getItemPackaging.mockResolvedValue([]);
+        component.ngOnChanges();
+        component.draft = { name: 'New product draft' };
+        finish({ message: 'Packaging deleted.' });
+        await pending;
+        expect(emitted).not.toHaveBeenCalled();
+        expect(notifications.push).not.toHaveBeenCalled();
+        expect(component.draft?.name).toBe('New product draft');
+    });
+
     it('shows read-only packaging without edit actions', () => {
         component.readonly = true;
         fixture.detectChanges();
@@ -320,6 +441,7 @@ describe('ItemPackagingComponent', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Correct archived package');
         expect(fixture.nativeElement.textContent).not.toContain('Add packaging variant');
         expect(fixture.nativeElement.textContent).not.toContain('Manage shared / legacy containers');
+        expect(fixture.nativeElement.querySelector('button[aria-label^="Delete packaging "]')).toBeNull();
     });
 
     it('previews and saves a named 24-can box with no manually stored total', async () => {

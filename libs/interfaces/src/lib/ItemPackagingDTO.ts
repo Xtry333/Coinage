@@ -37,6 +37,8 @@ export interface ItemPackagingDTO extends ItemPackagingInput {
     itemId: number;
     isPreferred: boolean;
     isArchived: boolean;
+    /** Present in packaging listings; false when referenced by purchases or other packages. */
+    canDelete?: boolean;
     containedPackagingName?: string | null;
     nestingDepth?: number;
 }

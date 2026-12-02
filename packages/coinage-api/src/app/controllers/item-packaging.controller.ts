@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
 
 import { ItemPackagingSaveInput } from '@app/interfaces';
 
@@ -35,5 +35,11 @@ export class ItemPackagingController {
     public async archive(@Param('itemId', ParseIntPipe) itemId: number, @Param('id', ParseIntPipe) id: number) {
         await this.packaging.setState(itemId, id, 'archive');
         return { insertedId: id };
+    }
+
+    @Delete(':id')
+    public async delete(@Param('itemId', ParseIntPipe) itemId: number, @Param('id', ParseIntPipe) id: number) {
+        await this.packaging.delete(itemId, id);
+        return { message: 'Packaging deleted.' };
     }
 }

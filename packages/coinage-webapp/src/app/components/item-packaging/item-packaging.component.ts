@@ -31,6 +31,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     @Input() public readonly = false;
     @Input() public startAdding = false;
     @Output() public saved = new EventEmitter<ItemPackagingDTO>();
+    @Output() public deleted = new EventEmitter<ItemPackagingDTO>();
 
     public variants: ItemPackagingDTO[] = [];
     public loading = true;
@@ -274,6 +275,36 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
             await this.load();
         } catch {
             if (context === this.context) this.notifications.error('Could not update packaging.');
+        } finally {
+            this.saving = false;
+        }
+    }
+
+    public async deleteVariant(variant: ItemPackagingDTO): Promise<void> {
+        if (this.readonly || this.saving || this.loading || this.error || variant.itemId !== this.itemId || variant.canDelete !== true) return;
+        if (!confirm(`Delete packaging "${packagingLabel(variant)}"? This cannot be undone.`)) return;
+        const context = this.context;
+        this.saving = true;
+        try {
+            const result = await this.data.deleteItemPackaging(this.itemId, variant.id);
+            if (result.error) throw new Error(result.error);
+            if (context !== this.context) return;
+            if (this.replacedId === variant.id) {
+                this.draft = undefined;
+                this.replacedId = undefined;
+                this.correctExistingPackaging = false;
+                this.measurementToAdd = '';
+            } else if (this.draft?.containedPackagingId === variant.id) {
+                this.onContainedPackagingChanged(null);
+            }
+            await this.load();
+            if (context !== this.context) return;
+            this.notifications.push({ title: 'Packaging Deleted', message: packagingLabel(variant) });
+            this.deleted.emit(variant);
+        } catch {
+            if (context !== this.context) return;
+            this.notifications.error('Could not delete packaging. It may now be in use.');
+            await this.load();
         } finally {
             this.saving = false;
         }

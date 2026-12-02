@@ -39,7 +39,7 @@ integration('final legacy container retirement on PostgreSQL', () => {
         await runner.query(`SET LOCAL search_path TO "${schema}"`);
         await runner.query(`
             CREATE TABLE item (
-                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), category_id INT,
+                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), description TEXT, category_id INT,
                 kind_code VARCHAR(32) DEFAULT 'PRODUCT', is_archived BOOLEAN NOT NULL DEFAULT FALSE,
                 container_size DOUBLE PRECISION, container_size_unit VARCHAR(16),
                 created_date TIMESTAMP DEFAULT NOW(), edited_date TIMESTAMP DEFAULT NOW()
@@ -178,6 +178,80 @@ integration('final legacy container retirement on PostgreSQL', () => {
         expect(listed.find((entry) => entry.id === 30)?.volume).toBe(72000);
         expect((await packaging.list(2)).find((entry) => entry.id === 40)?.measurements).toContainEqual({ kind: 'coverage', value: 1.44, unit: 'm2' });
         expect(listed.find((entry) => entry.id === 50)?.measurements).toEqual([]);
+    });
+
+    it('marks direct purchases and contained packages as in use, including archived versions', async () => {
+        await new RetireLegacyContainers1796083200000().up(runner);
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
+        const packaging = new ItemPackagingService({
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as unknown as DataSource);
+        const unused = await packaging.save(1, { name: 'Unused bottle', measurements: [] });
+        const listed = await packaging.list(1);
+        expect(listed.find((entry) => entry.id === unused.id)?.canDelete).toBe(true);
+        for (const id of [1, 20, 30, 50]) {
+            expect(listed.find((entry) => entry.id === id)?.canDelete).toBe(false);
+            await expect(packaging.delete(1, id)).rejects.toMatchObject({ status: 409 });
+        }
+    });
+
+    it.each([false, true])('deletes only an unused package and its measurements (archived: %s)', async (archived) => {
+        await new RetireLegacyContainers1796083200000().up(runner);
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
+        const packaging = new ItemPackagingService({
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as unknown as DataSource);
+        const unused = await packaging.save(1, { name: 'Unused bottle', measurements: [{ kind: 'volume', value: 750, unit: 'ml' }] });
+        if (archived) await packaging.setState(1, unused.id, 'archive');
+        const purchases = await runner.query('SELECT * FROM transfer_item ORDER BY id');
+        const remaining = await runner.query('SELECT * FROM product_packaging WHERE id <> $1 ORDER BY id', [unused.id]);
+        await expect(packaging.delete(2, unused.id)).rejects.toMatchObject({ status: 404 });
+        await runner.query("UPDATE item SET edited_date = '2000-01-01' WHERE id = 1");
+
+        await packaging.delete(1, unused.id);
+
+        expect(await runner.query('SELECT * FROM product_packaging WHERE id = $1', [unused.id])).toEqual([]);
+        expect(await runner.query('SELECT * FROM packaging_measurement WHERE packaging_id = $1', [unused.id])).toEqual([]);
+        expect(await runner.query('SELECT * FROM product_packaging ORDER BY id')).toEqual(remaining);
+        expect(await runner.query('SELECT * FROM transfer_item ORDER BY id')).toEqual(purchases);
+        expect(await runner.query("SELECT edited_date > '2000-01-01' AS updated FROM item WHERE id = 1")).toEqual([{ updated: true }]);
+    });
+
+    it('keeps an unused inner package until its containing package is deleted', async () => {
+        await new RetireLegacyContainers1796083200000().up(runner);
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
+        const packaging = new ItemPackagingService({
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as unknown as DataSource);
+        const inner = await packaging.save(1, { name: 'Inner', measurements: [] });
+        const outer = await packaging.save(1, { name: 'Outer', containedPackagingId: inner.id, containedCount: 2, measurements: [] });
+        await packaging.setState(1, outer.id, 'archive');
+        expect((await packaging.list(1)).find((entry) => entry.id === inner.id)?.canDelete).toBe(false);
+        await expect(packaging.delete(1, inner.id)).rejects.toMatchObject({ status: 409 });
+        await packaging.delete(1, outer.id);
+        expect((await packaging.list(1)).find((entry) => entry.id === inner.id)?.canDelete).toBe(true);
+        await packaging.delete(1, inner.id);
+        expect(await runner.query('SELECT id FROM product_packaging WHERE id IN ($1, $2)', [inner.id, outer.id])).toEqual([]);
+    });
+
+    it('rejects deletion if a transfer starts referencing a previously unused package', async () => {
+        await new RetireLegacyContainers1796083200000().up(runner);
+        await new AddVariablePackagingQuantity1796083201000().up(runner);
+        const packaging = new ItemPackagingService({
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as unknown as DataSource);
+        const unused = await packaging.save(1, { name: 'New package', measurements: [] });
+        expect((await packaging.list(1)).find((entry) => entry.id === unused.id)?.canDelete).toBe(true);
+        await runner.query('INSERT INTO transfer_item (item_id, packaging_id, transfer_id) VALUES (1, $1, 1)', [unused.id]);
+
+        await expect(packaging.delete(1, unused.id)).rejects.toMatchObject({ status: 409 });
+
+        expect((await packaging.list(1)).find((entry) => entry.id === unused.id)?.canDelete).toBe(false);
+        expect(await runner.query('SELECT packaging_id FROM transfer_item WHERE packaging_id = $1', [unused.id])).toEqual([{ packaging_id: unused.id }]);
     });
 
     it('preserves fixed purchases and supports variable units, precise prices and history-safe replacements', async () => {

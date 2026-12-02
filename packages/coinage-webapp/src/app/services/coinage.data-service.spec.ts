@@ -30,6 +30,14 @@ describe('CoinageDataService', () => {
         expect(received).toHaveBeenCalledWith(rows);
     });
 
+    it('deletes packaging through the item-scoped endpoint', async () => {
+        const pending = service.deleteItemPackaging(10, 3);
+        const request = TestBed.inject(HttpTestingController).expectOne('/api/items/10/packaging/3');
+        expect(request.request.method).toBe('DELETE');
+        request.flush({ message: 'Packaging deleted.' });
+        expect(await pending).toEqual({ message: 'Packaging deleted.' });
+    });
+
     it.each([false, true])('saves package edits with historical correction options only when requested: %p', async (correcting) => {
         const input = {
             name: 'Can',

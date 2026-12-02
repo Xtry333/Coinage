@@ -150,6 +150,35 @@ describe('PackagingSelectorComponent', () => {
         expect(component.packagingId).toBe(9);
     });
 
+    it('clears a deleted draft selection without choosing another package or closing the editor', async () => {
+        await component.load();
+        component.packagingId = variant.id;
+        component.autoSelectPreferred = true;
+        component.adding = true;
+        component.onDeleted(variant);
+        expect(component.variants.map((entry) => entry.id)).toEqual([4]);
+        expect(component.packagingId).toBeNull();
+        expect(emit).toHaveBeenCalledWith(null);
+        expect(component.adding).toBe(true);
+    });
+
+    it('removes a deleted option without changing a different selection', async () => {
+        await component.load();
+        component.packagingId = 4;
+        component.onDeleted(variant);
+        expect(component.variants.map((entry) => entry.id)).toEqual([4]);
+        expect(component.packagingId).toBe(4);
+        expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('ignores deletion events for a previous product', async () => {
+        await component.load();
+        component.itemId = 20;
+        component.onDeleted(variant);
+        expect(component.variants).toHaveLength(2);
+        expect(emit).not.toHaveBeenCalled();
+    });
+
     it('ignores stale responses when switching products', async () => {
         let resolveFirst: (value: ItemPackagingDTO[]) => void = () => undefined;
         getItemPackaging.mockReturnValueOnce(new Promise<ItemPackagingDTO[]>((resolve) => (resolveFirst = resolve)));
@@ -240,6 +269,64 @@ describe('PackagingSelectorComponent template', () => {
         expect(emit).toHaveBeenCalledWith(created);
         expect(fixture.nativeElement.querySelector('[role="region"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('button').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('handles deletion events from the inline package editor', () => {
+        fixture.nativeElement.querySelector('button').click();
+        fixture.detectChanges();
+        const emitted = jest.spyOn(component.packagingChange, 'emit');
+        fixture.debugElement.query(By.css('app-item-packaging')).triggerEventHandler('deleted', variant);
+        fixture.detectChanges();
+        expect(component.packagingId).toBeNull();
+        expect(component.variants).toEqual([]);
+        expect(emitted).toHaveBeenCalledWith(null);
+    });
+
+    it('keeps the editor mounted when the parent reflects a deleted selection', async () => {
+        fixture.nativeElement.querySelector('button').click();
+        fixture.detectChanges();
+        const editor = fixture.nativeElement.querySelector('app-item-packaging');
+        const data = TestBed.inject(CoinageDataService);
+        (data.getItemPackaging as jest.Mock).mockClear();
+
+        fixture.debugElement.query(By.css('app-item-packaging')).triggerEventHandler('deleted', variant);
+        fixture.componentRef.setInput('packagingId', null);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(component.adding).toBe(true);
+        expect(fixture.nativeElement.querySelector('app-item-packaging')).toBe(editor);
+        expect(data.getItemPackaging).not.toHaveBeenCalled();
+    });
+
+    it('still closes the editor when deletion coincides with a product change', async () => {
+        fixture.nativeElement.querySelector('button').click();
+        fixture.detectChanges();
+        component.onDeleted(variant);
+        fixture.componentRef.setInput('packagingId', null);
+        fixture.componentRef.setInput('itemId', 20);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(component.adding).toBe(false);
+        expect(fixture.nativeElement.querySelector('app-item-packaging')).toBeNull();
+        expect(TestBed.inject(CoinageDataService).getItemPackaging).toHaveBeenLastCalledWith(20);
+    });
+
+    it('still reloads when the parent clears a selection without deletion', async () => {
+        fixture.nativeElement.querySelector('button').click();
+        fixture.detectChanges();
+        const data = TestBed.inject(CoinageDataService);
+        (data.getItemPackaging as jest.Mock).mockClear();
+        fixture.componentRef.setInput('packagingId', null);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(component.adding).toBe(false);
+        expect(data.getItemPackaging).toHaveBeenCalledWith(10);
     });
 
     it('restores the visible dropdown value after a rejected conversion and permits a lossless retry', async () => {

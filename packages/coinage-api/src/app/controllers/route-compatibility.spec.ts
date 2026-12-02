@@ -1,12 +1,13 @@
-import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { ConflictException, ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import controllers from './_index';
 import { CategoryDao } from '../daos/category.dao';
 import { ItemDao } from '../daos/item.dao';
 import { ReceiptDao } from '../daos/receipt.dao';
 import { AccountsService } from '../services/accounts/accounts.service';
 import { AuthGuard } from '../services/auth.guard';
+import { ItemPackagingService } from '../services/item-packaging.service';
+import controllers from './_index';
 
 describe('Express 5 route compatibility', () => {
     let app: INestApplication;
@@ -20,6 +21,7 @@ describe('Express 5 route compatibility', () => {
     const itemDao = { getAllWithLastUsedPrice: jest.fn().mockResolvedValue(items) };
     const receiptDao = { getAll: jest.fn().mockResolvedValue(receipts) };
     const categoryDao = { getTotalByCategoryMonth: jest.fn().mockResolvedValue(totals) };
+    const packaging = { delete: jest.fn().mockResolvedValue(undefined) };
     const canActivate = jest.fn((context: ExecutionContext) => {
         context.switchToHttp().getRequest().user = { id: 10 };
         return true;
@@ -33,6 +35,7 @@ describe('Express 5 route compatibility', () => {
                 if (token === ItemDao) return itemDao;
                 if (token === ReceiptDao) return receiptDao;
                 if (token === CategoryDao) return categoryDao;
+                if (token === ItemPackagingService) return packaging;
                 return {};
             })
             .overrideGuard(AuthGuard)
@@ -88,6 +91,32 @@ describe('Express 5 route compatibility', () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual(totals);
         expect(categoryDao.getTotalByCategoryMonth).toHaveBeenCalledWith(2026, 11, day, 10);
+    });
+
+    it('deletes packaging through its item-scoped endpoint', async () => {
+        const response = await fetch(`${baseUrl}/api/items/2/packaging/7`, { method: 'DELETE' });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ message: 'Packaging deleted.' });
+        expect(packaging.delete).toHaveBeenCalledWith(2, 7);
+    });
+
+    it('returns a conflict for a package that is in use', async () => {
+        packaging.delete.mockRejectedValueOnce(new ConflictException('Packaging is in use.'));
+        const response = await fetch(`${baseUrl}/api/items/2/packaging/7`, { method: 'DELETE' });
+        expect(response.status).toBe(409);
+    });
+
+    it.each(['items/invalid/packaging/7', 'items/2/packaging/invalid'])('rejects invalid packaging delete IDs: %s', async (path) => {
+        const response = await fetch(`${baseUrl}/api/${path}`, { method: 'DELETE' });
+        expect(response.status).toBe(400);
+        expect(packaging.delete).not.toHaveBeenCalled();
+    });
+
+    it('requires authentication before deleting packaging', async () => {
+        canActivate.mockReturnValueOnce(false);
+        const response = await fetch(`${baseUrl}/api/items/2/packaging/7`, { method: 'DELETE' });
+        expect(response.status).toBe(403);
+        expect(packaging.delete).not.toHaveBeenCalled();
     });
 
     it.each(['accountss', 'itemss', 'receiptss'])('does not match /api/%s/all', async (path) => {

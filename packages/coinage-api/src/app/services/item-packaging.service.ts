@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
 
 import {
     calculatePackagingContents,
@@ -108,7 +108,21 @@ export class ItemPackagingService {
             where: { itemId },
             order: { isArchived: 'ASC', isPreferred: 'DESC', id: 'ASC' },
         });
-        return variants.map(toPackagingDTO);
+        if (variants.length === 0) return [];
+        const references = await this.dataSource
+            .getRepository(TransferItem)
+            .createQueryBuilder('line')
+            .select('line.packagingId', 'packagingId')
+            .distinct(true)
+            .where('line.itemId = :itemId', { itemId })
+            .andWhere('line.packagingId IS NOT NULL')
+            .getRawMany<{ packagingId: number }>();
+        const usedIds = new Set(references.map((reference) => reference.packagingId));
+        const containedIds = new Set(variants.map((variant) => variant.containedPackagingId));
+        return variants.map((variant) => ({
+            ...toPackagingDTO(variant),
+            canDelete: !usedIds.has(variant.id) && !containedIds.has(variant.id),
+        }));
     }
 
     private async lockItem(manager: EntityManager, itemId: number): Promise<void> {
@@ -220,6 +234,28 @@ export class ItemPackagingService {
             }
             await this.updateItemEditedDate(manager, itemId);
         });
+    }
+
+    public async delete(itemId: number, id: number): Promise<void> {
+        const inUseMessage = 'Packaging is in use by a transfer or another package and cannot be deleted.';
+        try {
+            await this.dataSource.transaction(async (manager) => {
+                await this.lockItem(manager, itemId);
+                const repository = manager.getRepository(ItemPackaging);
+                if (!(await repository.findOneBy({ id, itemId }))) throw new NotFoundException('Packaging variant not found.');
+                const usedByTransfer = await manager.getRepository(TransferItem).exists({ where: { packagingId: id }, loadEagerRelations: false });
+                const usedByPackage = await repository.exists({ where: { containedPackagingId: id }, loadEagerRelations: false });
+                if (usedByTransfer || usedByPackage) throw new ConflictException(inUseMessage);
+                // Restrictive foreign keys also protect against references added after the checks.
+                await repository.delete({ id, itemId });
+                await this.updateItemEditedDate(manager, itemId);
+            });
+        } catch (error) {
+            if (error instanceof QueryFailedError && (error.driverError as { code?: string }).code === '23503') {
+                throw new ConflictException(inUseMessage);
+            }
+            throw error;
+        }
     }
 
     // Omission preserves an existing line's package; explicit null records a loose purchase.

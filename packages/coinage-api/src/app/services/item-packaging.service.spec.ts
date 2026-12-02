@@ -1,4 +1,5 @@
-import { DataSource } from 'typeorm';
+import { ConflictException } from '@nestjs/common';
+import { DataSource, QueryFailedError } from 'typeorm';
 
 import { calculatePackagingContents, ItemPackagingInput, ItemPackagingSaveInput, packagingLabel } from '@app/interfaces';
 
@@ -153,13 +154,18 @@ describe('ItemPackagingService', () => {
         create: jest.Mock;
         save: jest.Mock;
         update: jest.Mock;
+        exists: jest.Mock;
+        delete: jest.Mock;
     };
     let items: { findOne: jest.Mock; exists: jest.Mock; update: jest.Mock };
     let measurements: { delete: jest.Mock; create: jest.Mock; save: jest.Mock };
     let transaction: jest.Mock;
+    let usedIds: Set<number>;
+    let transferItems: { exists: jest.Mock; createQueryBuilder: jest.Mock };
 
     beforeEach(() => {
         variants = [];
+        usedIds = new Set();
         repository = {
             find: jest.fn(async ({ where }) => variants.filter((p) => Object.entries(where).every(([key, value]) => p[key as keyof ItemPackaging] === value))),
             findOneBy: jest.fn(
@@ -180,6 +186,12 @@ describe('ItemPackagingService', () => {
                     }
                 }
             }),
+            exists: jest.fn(async ({ where }) => variants.some((p) => Object.entries(where).every(([key, value]) => p[key as keyof ItemPackaging] === value))),
+            delete: jest.fn(async ({ id, itemId }) => {
+                const index = variants.findIndex((variant) => variant.id === id && variant.itemId === itemId);
+                if (index >= 0) variants.splice(index, 1);
+                return { affected: index >= 0 ? 1 : 0 };
+            }),
         };
         items = {
             findOne: jest.fn().mockResolvedValue({ id: 10 }),
@@ -191,8 +203,20 @@ describe('ItemPackagingService', () => {
             create: jest.fn((data) => Object.assign(new PackagingMeasurementEntity(), data)),
             save: jest.fn(async (data) => data),
         };
+        const usageQuery = {
+            select: jest.fn().mockReturnThis(),
+            distinct: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            getRawMany: jest.fn(async () => [...usedIds].map((packagingId) => ({ packagingId }))),
+        };
+        transferItems = {
+            exists: jest.fn(async ({ where }) => usedIds.has(where.packagingId)),
+            createQueryBuilder: jest.fn(() => usageQuery),
+        };
         const manager = {
-            getRepository: (entity: unknown) => (entity === Item ? items : entity === PackagingMeasurementEntity ? measurements : repository),
+            getRepository: (entity: unknown) =>
+                entity === Item ? items : entity === PackagingMeasurementEntity ? measurements : entity === TransferItem ? transferItems : repository,
         };
         transaction = jest.fn(async (callback) => callback(manager));
         service = new ItemPackagingService({ ...manager, transaction } as unknown as DataSource);
@@ -402,6 +426,91 @@ describe('ItemPackagingService', () => {
         const result = await service.list(10);
         expect(result.find((p) => p.id === can.id)?.name).toBe('Slim can');
         expect(result.find((p) => p.id === can.id)).not.toHaveProperty('containerName');
+    });
+
+    it('offers deletion only for variants without transfer or containing-package references, including archived references', async () => {
+        const used = await service.save(10, input);
+        const inner = await service.save(10, input);
+        const outer = await service.save(10, { name: 'Box', containedPackagingId: inner.id, containedCount: 2, measurements: [] });
+        const unused = await service.save(10, input);
+        usedIds.add(used.id);
+        await service.setState(10, outer.id, 'archive');
+        await service.setState(10, unused.id, 'archive');
+
+        const listed = await service.list(10);
+        expect(listed.find((variant) => variant.id === used.id)?.canDelete).toBe(false);
+        expect(listed.find((variant) => variant.id === inner.id)?.canDelete).toBe(false);
+        expect(listed.find((variant) => variant.id === outer.id)?.canDelete).toBe(true);
+        expect(listed.find((variant) => variant.id === unused.id)?.canDelete).toBe(true);
+        const query = transferItems.createQueryBuilder.mock.results[0].value;
+        expect(query.where).toHaveBeenCalledWith('line.itemId = :itemId', { itemId: 10 });
+        expect(query.distinct).toHaveBeenCalledWith(true);
+    });
+
+    it.each([false, true])('deletes an unused variant (archived: %s) and updates its item timestamp', async (archived) => {
+        const variant = await service.save(10, input);
+        if (archived) await service.setState(10, variant.id, 'archive');
+        items.update.mockClear();
+
+        await service.delete(10, variant.id);
+
+        expect(repository.delete).toHaveBeenCalledWith({ id: variant.id, itemId: 10 });
+        expect(variants).toEqual([]);
+        expect(items.update).toHaveBeenCalledWith({ id: 10 }, { editedDate: expect.any(Date) });
+    });
+
+    it('rechecks transfer usage at deletion time instead of trusting an earlier listing', async () => {
+        const variant = await service.save(10, input);
+        expect((await service.list(10))[0].canDelete).toBe(true);
+        usedIds.add(variant.id);
+        items.update.mockClear();
+
+        await expect(service.delete(10, variant.id)).rejects.toBeInstanceOf(ConflictException);
+
+        expect(repository.delete).not.toHaveBeenCalled();
+        expect(items.update).not.toHaveBeenCalled();
+        expect(variants).toHaveLength(1);
+        expect((await service.list(10))[0].canDelete).toBe(false);
+    });
+
+    it('retains contained packages until their containing packages have been removed', async () => {
+        const inner = await service.save(10, input);
+        const outer = await service.save(10, { name: 'Box', containedPackagingId: inner.id, containedCount: 2, measurements: [] });
+
+        await expect(service.delete(10, inner.id)).rejects.toBeInstanceOf(ConflictException);
+        expect(repository.delete).not.toHaveBeenCalled();
+        await service.delete(10, outer.id);
+        expect(variants.map((variant) => variant.id)).toEqual([inner.id]);
+        expect((await service.list(10))[0].canDelete).toBe(true);
+    });
+
+    it('rejects missing variants, other products and missing items without deleting anything', async () => {
+        const variant = await service.save(20, input);
+        await expect(service.delete(10, variant.id)).rejects.toThrow('Packaging variant not found');
+        await expect(service.delete(20, 999)).rejects.toThrow('Packaging variant not found');
+        items.findOne.mockResolvedValue(null);
+        await expect(service.delete(999, variant.id)).rejects.toThrow('Item not found');
+        expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it('translates a concurrent foreign-key reference into a conflict rather than an internal error', async () => {
+        const variant = await service.save(10, input);
+        repository.delete.mockRejectedValueOnce(
+            new QueryFailedError('DELETE FROM product_packaging', [], Object.assign(new Error('Referenced package'), { code: '23503' })),
+        );
+        items.update.mockClear();
+
+        await expect(service.delete(10, variant.id)).rejects.toBeInstanceOf(ConflictException);
+
+        expect(items.update).not.toHaveBeenCalled();
+        expect(variants).toHaveLength(1);
+    });
+
+    it('does not mask unrelated database failures as usage conflicts', async () => {
+        const variant = await service.save(10, input);
+        const error = new Error('Database unavailable');
+        repository.delete.mockRejectedValueOnce(error);
+        await expect(service.delete(10, variant.id)).rejects.toBe(error);
     });
 
     it('creates named boxes containing a specific can version and derives totals', async () => {

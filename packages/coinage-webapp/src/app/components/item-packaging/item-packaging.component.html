@@ -50,6 +50,17 @@
                                         Archive
                                     </button>
                                 }
+                                @if (variant.canDelete) {
+                                    <button
+                                        class="text-red-700 hover:underline disabled:opacity-50"
+                                        [disabled]="saving"
+                                        [attr.aria-label]="'Delete packaging ' + label(variant)"
+                                        (click)="deleteVariant(variant)"
+                                        type="button"
+                                    >
+                                        Delete
+                                    </button>
+                                }
                             </div>
                         }
                     </li>
