@@ -11,6 +11,7 @@ import {
     ViewChild,
     ViewChildren,
 } from '@angular/core';
+import { NgForm } from '@angular/forms';
 import { IconDefinition, faCaretDown, faCheck, faEdit, faFilter, faTimes } from '@fortawesome/free-solid-svg-icons';
 import { deepCopy } from 'deep-copy-ts';
 
@@ -56,6 +57,7 @@ export type OnDateRangeFilterEvent = {
 };
 
 export type OnFilterEvent = OnTextBoxFilterEvent | OnNumericRangeFilterEvent | OnDateRangeFilterEvent | OnMultiCheckboxFilterEvent;
+type FilterDraft = Exclude<OnFilterEvent, OnNumericRangeFilterEvent> | (Omit<OnNumericRangeFilterEvent, 'range'> & { range: Range<number | null | undefined> });
 
 export interface FilterOption {
     id: number;
@@ -95,6 +97,7 @@ export class TableFilterComponent implements OnInit {
 
     @ViewChild('tableFilterElement')
     private tableFilterElement!: ElementRef<HTMLInputElement>;
+    @ViewChild('filterForm') private filterForm?: NgForm;
 
     @Input() public popupSide = PopupSide.ToRight;
     @Input() public filterType = FilterType.TextBox;
@@ -112,7 +115,7 @@ export class TableFilterComponent implements OnInit {
 
     private touched = { from: false, to: false };
 
-    public filterValue: OnFilterEvent = TableFilterComponent.createEmptyFilterValue(this.filterType, this.filterName);
+    public filterValue: FilterDraft = TableFilterComponent.createEmptyFilterValue(this.filterType, this.filterName);
 
     public FilterType = FilterType;
 
@@ -172,7 +175,7 @@ export class TableFilterComponent implements OnInit {
         if (this.cachedFilterValue && this.cachedFilterValue.length > 0 && this.filterValue.filterType === FilterType.TextBox) {
             this.filterValue.value = this.cachedFilterValue;
         }
-        this.lastFilterValue = deepCopy(this.filterValue);
+        this.lastFilterValue = deepCopy(this.normalizedFilterValue);
 
         if (this.isFilterMultiCheckbox && this.filterOptions === undefined) {
             throw new Error('MultiCheckbox Filter must have filterOptions defined.');
@@ -213,6 +216,7 @@ export class TableFilterComponent implements OnInit {
     }
 
     public onPerformFilter(): void {
+        if (this.filterForm?.invalid) return;
         let success = true;
         switch (this.filterValue.filterType) {
             case FilterType.TextBox:
@@ -236,20 +240,28 @@ export class TableFilterComponent implements OnInit {
                 break;
         }
         if (success) {
-            this.lastFilterValue = deepCopy(this.filterValue);
-            this.filterEvent.emit(this.filterValue);
+            const value = this.normalizedFilterValue;
+            this.lastFilterValue = deepCopy(value);
+            this.filterEvent.emit(value);
             this.isPopupDisplayed = false;
         }
     }
 
+    private get normalizedFilterValue(): OnFilterEvent {
+        const value = this.filterValue;
+        return value.filterType === FilterType.NumericRange
+            ? { ...value, range: { from: value.range.from ?? undefined, to: value.range.to ?? undefined } }
+            : value;
+    }
+
     public onClear(): void {
         this.reset();
-        this.filterEvent.emit(this.filterValue);
+        this.filterEvent.emit(this.normalizedFilterValue);
     }
 
     public reset(): void {
         this.filterValue = TableFilterComponent.createEmptyFilterValue(this.filterType, this.filterName);
-        this.lastFilterValue = deepCopy(this.filterValue);
+        this.lastFilterValue = deepCopy(this.normalizedFilterValue);
         this.isPopupDisplayed = false;
         this.touched = { from: false, to: false };
         this.onClearOptionsSearchValue();
@@ -304,8 +316,8 @@ export class TableFilterComponent implements OnInit {
     }
 
     public onChangeFilterRangeFrom(): void {
-        if (this.filterValue.filterType === FilterType.NumericRange && this.filterValue.range.from !== undefined) {
-            if (!this.touched.from && (this.filterValue.range.to === undefined || this.filterValue.range.to < this.filterValue.range.from)) {
+        if (this.filterValue.filterType === FilterType.NumericRange && this.filterValue.range.from != null) {
+            if (!this.touched.from && (this.filterValue.range.to == null || this.filterValue.range.to < this.filterValue.range.from)) {
                 this.filterValue.range.to = this.filterValue.range.from ?? 0;
             }
         } else if (this.filterValue.filterType === FilterType.DateRange && this.filterValue.range.from !== undefined) {
@@ -317,8 +329,8 @@ export class TableFilterComponent implements OnInit {
     }
 
     public onChangeFilterRangeTo(): void {
-        if (this.filterValue.filterType === FilterType.NumericRange && this.filterValue.range.to !== undefined) {
-            if (this.filterValue.range.from === undefined || this.filterValue.range.from > this.filterValue.range.to) {
+        if (this.filterValue.filterType === FilterType.NumericRange && this.filterValue.range.to != null) {
+            if (this.filterValue.range.from == null || this.filterValue.range.from > this.filterValue.range.to) {
                 this.filterValue.range.from = this.filterValue.range.to ?? 0;
             }
         } else if (this.filterValue.filterType === FilterType.DateRange && this.filterValue.range.to !== undefined) {

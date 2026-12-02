@@ -167,7 +167,11 @@
                                         [itemId]="item.itemId"
                                         [packagingId]="item.packagingId"
                                         [quantityUnit]="item.quantityUnit"
-                                        [purchase]="item"
+                                        [purchase]="
+                                            item.price !== null && item.quantity !== null
+                                                ? { price: item.price, quantity: item.quantity, quantityUnit: item.quantityUnit }
+                                                : undefined
+                                        "
                                         (packagingChange)="onPackagingChanged(item, $event)"
                                     ></app-packaging-selector>
                                 }
@@ -188,10 +192,14 @@
                                 <input
                                     class="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-sm text-gray-700 focus:border-blue-300 focus:bg-white focus:ring-1 focus:ring-blue-300 focus:outline-none"
                                     [(ngModel)]="item.quantity"
+                                    [disabled]="!item.included"
                                     (ngModelChange)="onQtyChange(item)"
-                                    type="number"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
                                     min="0"
-                                    step="any"
+                                    required
                                 />
                                 @if (item.quantityUnit) {
                                     <span class="text-xs text-gray-500">{{ unitLabel(item.quantityUnit) }}</span>
@@ -203,9 +211,13 @@
                                 <input
                                     class="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-sm text-gray-700 focus:border-blue-300 focus:bg-white focus:ring-1 focus:ring-blue-300 focus:outline-none"
                                     [(ngModel)]="item.price"
+                                    [disabled]="!item.included"
                                     (ngModelChange)="onPriceChange(item)"
-                                    type="number"
-                                    step="any"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
+                                    required
                                 />
                                 @if (item.quantityUnit) {
                                     <span class="text-xs text-gray-500">/{{ unitLabel(item.quantityUnit) }}</span>
@@ -217,9 +229,13 @@
                                 <input
                                     class="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-right font-mono text-sm font-medium text-gray-900 focus:border-blue-300 focus:bg-white focus:ring-1 focus:ring-blue-300 focus:outline-none"
                                     [(ngModel)]="item._total"
+                                    [disabled]="!item.included"
                                     (ngModelChange)="onTotalChange(item)"
-                                    type="number"
-                                    step="0.01"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="2"
+                                    required
                                 />
                             </td>
                         </tr>
@@ -265,9 +281,14 @@
         @if (totalAmount < 0) {
             <p class="text-sm text-red-700" role="alert">Receipt transfers cannot have negative totals. Use an explicit refund for returns.</p>
         }
+        @if (hasInvalidItems) {
+            <p class="text-sm text-red-700" role="alert">
+                Correct invalid receipt numbers. Quantities must be nonnegative; quantities and rates allow up to six decimal places, totals two.
+            </p>
+        }
         <button
             class="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            [disabled]="isSubmitting || !selectedOriginAccountId || includedItems.length === 0 || totalAmount < 0 || hasUnconfirmedPackaging"
+            [disabled]="isSubmitting || !selectedOriginAccountId || includedItems.length === 0 || totalAmount < 0 || hasUnconfirmedPackaging || hasInvalidItems"
             (click)="onConfirm()"
             type="button"
         >

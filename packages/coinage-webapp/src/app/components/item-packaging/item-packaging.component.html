@@ -163,10 +163,12 @@
                             [(ngModel)]="draft.containedCount"
                             [id]="formId + '-contained-count'"
                             name="containedCount"
-                            type="number"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="0"
                             min="1"
                             max="2147483647"
-                            step="1"
                             required
                         />
                     </div>
@@ -191,9 +193,11 @@
                                         [id]="formId + '-measurement-' + measurement.kind"
                                         [name]="'measurement-' + measurement.kind"
                                         [attr.name]="'measurement-' + measurement.kind"
-                                        [step]="measurement.kind === 'count' ? '1' : 'any'"
-                                        [attr.max]="measurement.kind === 'count' ? 2147483647 : null"
-                                        type="number"
+                                        [numberPrecision]="measurement.kind === 'count' ? 0 : 6"
+                                        [max]="measurement.kind === 'count' ? 2147483647 : null"
+                                        type="text"
+                                        inputmode="decimal"
+                                        coinageNumber
                                         min="0"
                                         required
                                     />

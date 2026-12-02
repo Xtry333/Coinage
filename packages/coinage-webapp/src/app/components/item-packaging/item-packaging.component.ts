@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, ViewChild } from '@angular/core';
+import { NgForm } from '@angular/forms';
 
 import {
     calculatePackagingContents,
@@ -10,15 +11,20 @@ import {
     PACKAGING_QUANTITY_UNITS,
     PackagingContents,
     packagingLabel,
+    PackagingMeasurement,
     PackagingMeasurementKind,
     packagingPerItemLabel,
     validatePackagingMeasurements,
 } from '@app/interfaces';
 
+import { isValidNumber } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 
 let nextFormId = 0;
+type PackagingDraft = Omit<ItemPackagingInput, 'measurements'> & {
+    measurements?: (Omit<PackagingMeasurement, 'value'> & { value: number | null })[];
+};
 
 @Component({
     selector: 'app-item-packaging',
@@ -38,7 +44,8 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     public saving = false;
     public error = '';
     public showArchived = false;
-    public draft?: ItemPackagingInput;
+    public draft?: PackagingDraft;
+    @ViewChild('packagingForm') private packagingForm?: NgForm;
     public replacedId?: number;
     public correctExistingPackaging = false;
     public measurementToAdd: PackagingMeasurementKind | '' = '';
@@ -185,26 +192,42 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     }
 
     public get calculatedContents(): PackagingContents | undefined {
-        if (!this.draft) return undefined;
+        const draft = this.validatedDraft;
+        if (!draft) return undefined;
         try {
-            return calculatePackagingContents(this.draft, new Map(this.variants.map((p) => [p.id, p])));
+            return calculatePackagingContents(draft, new Map(this.variants.map((p) => [p.id, p])));
         } catch {
             return undefined;
         }
     }
 
     public get draftSummary(): string {
-        if (!this.draft || !this.calculatedContents) return '';
+        const draft = this.validatedDraft;
+        if (!draft || !this.calculatedContents) return '';
         const contained = this.variants.find((p) => p.id === this.draft?.containedPackagingId);
-        return packagingLabel({ ...this.draft, ...this.calculatedContents, containedPackagingName: contained?.name });
+        return packagingLabel({ ...draft, ...this.calculatedContents, containedPackagingName: contained?.name });
     }
 
     public get draftPerItem(): string {
-        return this.draft && this.calculatedContents ? packagingPerItemLabel({ ...this.draft, ...this.calculatedContents }) : '';
+        const draft = this.validatedDraft;
+        return draft && this.calculatedContents ? packagingPerItemLabel({ ...draft, ...this.calculatedContents }) : '';
+    }
+
+    private get validatedDraft(): ItemPackagingInput | undefined {
+        const draft = this.draft;
+        if (!draft) return undefined;
+        if (draft.containedCount != null && !isValidNumber(draft.containedCount, 0, 1, 2147483647)) return undefined;
+        const measurements: PackagingMeasurement[] = [];
+        for (const measurement of draft.measurements ?? []) {
+            const { value, kind } = measurement;
+            if (!isValidNumber(value, kind === 'count' ? 0 : 6, 0, kind === 'count' ? 2147483647 : Infinity) || value === 0) return undefined;
+            measurements.push({ ...measurement, value });
+        }
+        return { ...draft, measurements };
     }
 
     public get valid(): boolean {
-        const p = this.draft;
+        const p = this.validatedDraft;
         if (!p) return false;
         if (!p.name?.trim() || p.name.trim().length > 64 || (p.barcode?.length ?? 0) > 64) return false;
         const previous = this.variants.find((variant) => variant.id === this.replacedId);
@@ -234,7 +257,8 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
     }
 
     public async save(): Promise<void> {
-        if (this.saving || this.loading || this.error || !this.valid || !this.draft) return;
+        const draft = this.validatedDraft;
+        if (this.saving || this.loading || this.error || this.packagingForm?.invalid || !this.valid || !draft) return;
         if (this.correctExistingPackaging && !this.replacedId) return;
         const context = this.context;
         const correcting = this.correctExistingPackaging;
@@ -242,7 +266,7 @@ export class ItemPackagingComponent implements OnChanges, OnDestroy {
         try {
             const saved = await this.data.saveItemPackaging(
                 this.itemId,
-                { ...this.draft, ...(correcting ? { correctExistingPackaging: true, acknowledgeHistoricalImpact: true } : {}) },
+                { ...draft, ...(correcting ? { correctExistingPackaging: true, acknowledgeHistoricalImpact: true } : {}) },
                 this.replacedId,
             );
             if (context !== this.context) return;

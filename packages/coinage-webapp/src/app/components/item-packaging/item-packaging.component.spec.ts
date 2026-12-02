@@ -5,6 +5,7 @@ import { NgSelectModule } from '@ng-select/ng-select';
 
 import { ItemPackagingDTO, PackagingMeasurement, PackagingMeasurementKind } from '@app/interfaces';
 
+import { NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 import { ItemPackagingComponent } from './item-packaging.component';
@@ -55,7 +56,7 @@ describe('ItemPackagingComponent', () => {
         };
         notifications = { push: jest.fn(), error: jest.fn() };
         await TestBed.configureTestingModule({
-            imports: [FormsModule, NgSelectModule],
+            imports: [FormsModule, NgSelectModule, NumberInputDirective],
             declarations: [ItemPackagingComponent],
             providers: [
                 { provide: CoinageDataService, useValue: data },
@@ -71,6 +72,39 @@ describe('ItemPackagingComponent', () => {
     });
 
     afterEach(() => jest.restoreAllMocks());
+
+    it('accepts comma measurements and blocks over-precision even when saving through Enter', async () => {
+        component.start(variant, true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const volume: HTMLInputElement = fixture.nativeElement.querySelector('input[name="measurement-volume"]');
+        volume.value = '0,000001';
+        volume.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(measurement('volume').value).toBe(0.000001);
+        expect(component.valid).toBe(true);
+        volume.value = '0.0000001';
+        volume.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(measurement('volume').value).toBe(0.0000001);
+        expect(component.valid).toBe(false);
+        component.onEnter({ target: volume, preventDefault: jest.fn(), stopPropagation: jest.fn() } as unknown as Event);
+        await fixture.whenStable();
+        expect(data.saveItemPackaging).not.toHaveBeenCalled();
+    });
+
+    it.each(['1,5', '2147483648', '', 'abc'])('rejects invalid integer packaging counts: %s', async (text) => {
+        component.start(variant, true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const count: HTMLInputElement = fixture.nativeElement.querySelector('input[name="measurement-count"]');
+        count.value = text;
+        count.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.valid).toBe(false);
+        await component.save();
+        expect(data.saveItemPackaging).not.toHaveBeenCalled();
+    });
 
     it('shows available sizes without relying on any purchase history', () => {
         expect(fixture.nativeElement.textContent).toContain('Can · 330 ml · 1 per pack');

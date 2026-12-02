@@ -29,9 +29,11 @@
                         id="setDiscountInput"
                         [(ngModel)]="selectedItemDetails.setDiscount"
                         (change)="onItemDetailsChanged()"
-                        type="number"
+                        type="text"
+                        inputmode="decimal"
+                        coinageNumber
+                        numberPrecision="2"
                         min="0"
-                        step="0.01"
                         placeholder="0.00"
                         aria-describedby="setDiscountInput"
                     />
@@ -60,9 +62,11 @@
                         [(ngModel)]="selectedItemDetails.unitPrice"
                         (change)="onUnitPriceChanged()"
                         (focus)="onUnitPriceChanged()"
-                        type="number"
+                        type="text"
+                        inputmode="decimal"
+                        coinageNumber
+                        numberPrecision="2"
                         required="true"
-                        step="0.01"
                         placeholder="1.00"
                         autocomplete="off"
                         aria-describedby="unitPriceInputAddon"
@@ -90,7 +94,10 @@
                         [(ngModel)]="selectedItemDetails.amount"
                         (change)="onAmountChanged()"
                         (focus)="onAmountChanged()"
-                        type="number"
+                        type="text"
+                        inputmode="decimal"
+                        coinageNumber
+                        numberPrecision="3"
                         required="true"
                         min="0"
                         value="1"
@@ -120,9 +127,11 @@
                         [(ngModel)]="selectedItemDetails.totalPrice"
                         (change)="onTotalPriceChanged()"
                         (focus)="onTotalPriceChanged()"
-                        type="number"
+                        type="text"
+                        inputmode="decimal"
+                        coinageNumber
+                        numberPrecision="2"
                         required="true"
-                        step="0.01"
                         placeholder="1.00"
                         autocomplete="off"
                         aria-describedby="totalPriceInputAddon"
@@ -142,6 +151,7 @@
             <div class="w-full max-w-md">
                 <button
                     class="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-gray-700 transition duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                    [disabled]="!valid"
                     (click)="onClickAddNewItemToList()"
                     type="button"
                 >
@@ -149,5 +159,8 @@
                 </button>
             </div>
         </div>
+        @if (!valid) {
+            <p class="text-sm text-red-700" role="alert">Correct invalid quantities, prices or discounts before adding the item.</p>
+        }
     </div>
 }

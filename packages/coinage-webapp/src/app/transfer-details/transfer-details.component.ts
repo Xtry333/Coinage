@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IconDefinition } from '@fortawesome/fontawesome-common-types';
 import { faClock, faFeatherAlt, faReceipt, faReply } from '@fortawesome/free-solid-svg-icons';
@@ -8,6 +8,7 @@ import { CategoryDTO, SplitTransferDTO, TransferDetailsDTO, TransferType, Transf
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
+import { isValidNumber, NumberInputDirective } from '../core/directives/number-input.directive';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 
@@ -27,7 +28,8 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     public showPage = false;
     public transfer!: TransferDetailsDTO;
 
-    public splitTransfer: SplitTransferDTO = { id: 0, name: '', amount: 0, categoryId: 0 };
+    public splitTransfer: Omit<SplitTransferDTO, 'amount'> & { amount: number | null } = { id: 0, name: '', amount: 0, categoryId: 0 };
+    @ViewChild('splitAmount', { read: NumberInputDirective }) private splitAmount?: NumberInputDirective;
     public totalPaymentToContractor = 0;
     public shouldShowSplit = false;
     public routeSubscription!: Rx.Subscription;
@@ -97,12 +99,14 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     }
 
     public onClickSplitTransfer(): void {
+        const amount = this.splitTransfer.amount;
+        if (!this.isSplitAmountValid || !isValidNumber(amount, 2, 0)) return;
         if (this.transfer)
             this.coinageData
                 .postSplitTransaction(this.transfer.id, {
                     id: this.transfer.id,
                     name: this.splitTransfer.name,
-                    amount: parseFloat(this.splitTransfer.amount?.toString()) ?? null,
+                    amount,
                     categoryId: this.splitTransfer.categoryId,
                 })
                 .then((result) => {
@@ -184,6 +188,14 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
 
     public get isSplittable(): boolean {
         return this.transfer.amount > 0;
+    }
+
+    public get isSplitAmountValid(): boolean {
+        return !!this.transfer && isValidNumber(this.splitTransfer.amount, 2, 0, this.maxSplitAmount) && (this.splitAmount?.valid ?? true);
+    }
+
+    public get maxSplitAmount(): number {
+        return Number(((this.transfer?.amount ?? 0) - 0.01).toFixed(2));
     }
 
     public get hasItems(): boolean {

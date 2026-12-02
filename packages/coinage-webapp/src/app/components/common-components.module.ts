@@ -4,6 +4,7 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { BaseChartDirective } from 'ng2-charts';
 
 import { CoreModule } from '../core/core.module';
+import { NumberInputDirective } from '../core/directives/number-input.directive';
 import { AppliedFiltersComponent } from './applied-filters/applied-filters.component';
 import { AutoPaginationComponent } from './auto-pagination/auto-pagination.component';
 import { BulkEditTransfersModalComponent } from './bulk-edit-transfers-modal/bulk-edit-transfers-modal.component';
@@ -16,7 +17,7 @@ import { SectionComponent } from './section/section.component';
 import { TagSelectorComponent } from './tag-selector/tag-selector.component';
 
 @NgModule({
-    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective],
+    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective, NumberInputDirective],
     declarations: [
         SectionComponent,
         ModalComponent,

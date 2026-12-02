@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { NumberInputDirective } from '../../core/directives/number-input.directive';
 import { FilterOption, FilterType, TableFilterComponent } from './table-filter.component';
 
 describe('TableFilterComponent', () => {
@@ -10,7 +11,7 @@ describe('TableFilterComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             declarations: [TableFilterComponent],
-            imports: [CommonModule],
+            imports: [CommonModule, NumberInputDirective],
         }).compileComponents();
     });
 
@@ -39,6 +40,38 @@ describe('TableFilterComponent', () => {
     it('should create', () => {
         fixture.detectChanges();
         expect(component).toBeTruthy();
+    });
+
+    it('accepts decimal ranges with either separator but does not apply malformed bounds', async () => {
+        component.filterType = FilterType.NumericRange;
+        component.filterName = 'Amount';
+        fixture.detectChanges();
+        component.onToggleOpenHide();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const [from, to]: HTMLInputElement[] = Array.from(fixture.nativeElement.querySelectorAll('.numeric-range input'));
+        const filterEvent = jest.spyOn(component.filterEvent, 'emit');
+        to.value = '20.50';
+        to.dispatchEvent(new Event('input'));
+        from.value = '12,50';
+        from.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        from.value = '1,2.3';
+        from.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(from.value).toBe('1,2,3');
+        component.onPerformFilter();
+        expect(filterEvent).not.toHaveBeenCalled();
+        expect(component.isPopupDisplayed).toBe(true);
+        from.value = '12,50';
+        from.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        component.onPerformFilter();
+        expect(filterEvent).toHaveBeenCalledWith(expect.objectContaining({ range: { from: 12.5, to: 20.5 } }));
     });
 
     it('renders existing selections as checked when the popup opens', async () => {

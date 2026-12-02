@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output, QueryList, ViewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { NgForm } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgSelectComponent } from '@ng-select/ng-select';
 import * as Rx from 'rxjs';
@@ -20,9 +21,11 @@ import {
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
+import { isValidNumber } from '../core/directives/number-input.directive';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
+import { ItemShoppingListComponent } from './item-shopping-list/item-shopping-list.component';
 
 export interface NewTransferObject {
     name: string;
@@ -70,10 +73,12 @@ export class CreateEditTransferComponent implements OnInit {
     private contractorSelect?: QueryList<NgSelectComponent>;
 
     @Input() public redirectAfterSave = true;
-    @Input() public selectedTransferInputs!: NewTransferObject;
+    @Input() public selectedTransferInputs!: Omit<NewTransferObject, 'amount'> & { amount: number | null };
     @Input() public initialData?: NewTransferObject;
 
     @Output() public saveSuccess = new EventEmitter<void>();
+    @ViewChild(NgForm) private transferForm?: NgForm;
+    @ViewChild(ItemShoppingListComponent) private shoppingList?: ItemShoppingListComponent;
 
     public constructor(
         private readonly route: ActivatedRoute,
@@ -144,8 +149,14 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public onClickSaveTransfer(): void {
-        if (!this.isTransferAmountValid) {
+        const amount = this.selectedTransferInputs.amount;
+        if (!isValidNumber(amount, 2, 0)) {
             this.notificationService.error('Transfer amount must be zero or positive. Use an explicit refund for returns.');
+            return;
+        }
+        if (this.transferForm?.invalid || !this.areItemsValid) {
+            this.transferForm?.form.markAllAsTouched();
+            this.notificationService.error('Correct invalid fields before saving.');
             return;
         }
         if (this.editMode && this.transferId) {
@@ -154,7 +165,7 @@ export class CreateEditTransferComponent implements OnInit {
             const granularTransfer = new GranularCreateEditTransferModelDTO(
                 this.transferId,
                 this.selectedTransferInputs.name,
-                this.selectedTransferInputs.amount,
+                amount,
                 this.selectedTransferInputs.categoryId ?? 0,
                 this.selectedTransferInputs.contractorId ?? null,
                 this.selectedTransferInputs.originAccountId ?? 0,
@@ -174,7 +185,7 @@ export class CreateEditTransferComponent implements OnInit {
             const newTransfer = new CreateEditTransferModelDTO(
                 this.transferId,
                 this.selectedTransferInputs.name,
-                this.selectedTransferInputs.amount,
+                amount,
                 this.selectedTransferInputs.categoryId ?? 0,
                 this.selectedTransferInputs.contractorId ?? null,
                 this.selectedTransferInputs.originAccountId ?? 0,
@@ -319,7 +330,20 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public get isTransferAmountValid(): boolean {
-        return Number.isFinite(this.selectedTransferInputs?.amount) && this.selectedTransferInputs.amount >= 0;
+        return isValidNumber(this.selectedTransferInputs?.amount, 2, 0);
+    }
+
+    public get areItemsValid(): boolean {
+        return (
+            (this.shoppingList?.valid ?? true) &&
+            this.itemsInTransfer.every(
+                (item) =>
+                    isValidNumber(item.amount, 6, 0) &&
+                    isValidNumber(item.price, 6) &&
+                    isValidNumber(item.totalPrice, 2) &&
+                    isValidNumber(item.setDiscount ?? 0, 2, 0),
+            )
+        );
     }
 
     public onItemListChanged(items: ShoppingListItem[]): void {

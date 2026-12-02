@@ -4,6 +4,7 @@ import { NgSelectComponent } from '@ng-select/ng-select';
 
 import { ItemWithLastUsedPriceDTO, ShoppingListItem } from '@app/interfaces';
 
+import { isValidNumber, NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
@@ -17,6 +18,13 @@ export interface SelectedTransferItemDetails {
     totalPrice: number;
     setDiscount: number | undefined;
 }
+
+type SelectedTransferItemDraft = Omit<SelectedTransferItemDetails, 'amount' | 'unitPrice' | 'totalPrice' | 'setDiscount'> & {
+    amount: number | null;
+    unitPrice: number | null;
+    totalPrice: number | null;
+    setDiscount: number | null | undefined;
+};
 
 @Component({
     selector: 'app-item-details-for-transfer',
@@ -36,13 +44,14 @@ export class AddItemsToTransferComponent implements OnInit {
 
     @ViewChildren('itemSelect')
     private itemSelect?: QueryList<NgSelectComponent>;
+    @ViewChildren(NumberInputDirective) private numberInputs?: QueryList<NumberInputDirective>;
 
     @Input() public selectedItems: ShoppingListItem[] = [];
 
     @Output() public itemListChanged = new EventEmitter<ShoppingListItem[]>();
     @Output() public itemAdded = new EventEmitter<SelectedTransferItemDetails>();
 
-    public selectedItemDetails: SelectedTransferItemDetails;
+    public selectedItemDetails: SelectedTransferItemDraft;
     public itemList: ShoppingListItem[] = [];
 
     private dataChangedHistory: (keyof SelectedTransferItemDetails)[] = ['totalPrice', 'unitPrice', 'amount'];
@@ -133,6 +142,7 @@ export class AddItemsToTransferComponent implements OnInit {
     }
 
     public onItemDetailsChanged(): void {
+        if (!this.valid) return;
         if (this.dataChangedHistory.length === 3) {
             if (this.dataChangedHistory[0] === 'amount') {
                 this.autoAdjustAmount();
@@ -165,33 +175,45 @@ export class AddItemsToTransferComponent implements OnInit {
     }
 
     private autoAdjustAmount(): void {
-        if (this.selectedItemDetails.unitPrice === 0) return;
-        const amount = this.selectedItemDetails.totalPrice / this.selectedItemDetails.unitPrice;
+        const { unitPrice, totalPrice } = this.selectedItemDetails;
+        if (!isValidNumber(unitPrice, 2) || !isValidNumber(totalPrice, 2) || unitPrice === 0) return;
+        const amount = totalPrice / unitPrice;
         if (amount >= 0) this.selectedItemDetails.amount = Number(amount.toFixed(3));
         else this.autoAdjustUnitPrice();
     }
 
     private autoAdjustUnitPrice(): void {
-        if (this.selectedItemDetails.amount <= 0) return;
-        this.selectedItemDetails.unitPrice = Number((this.selectedItemDetails.totalPrice / this.selectedItemDetails.amount).toFixed(2));
+        const { amount, totalPrice } = this.selectedItemDetails;
+        if (!isValidNumber(amount, 3, 0) || !isValidNumber(totalPrice, 2) || amount === 0) return;
+        this.selectedItemDetails.unitPrice = Number((totalPrice / amount).toFixed(2));
     }
 
     private autoAdjustTotalPrice(): void {
-        this.selectedItemDetails.totalPrice = Number((this.selectedItemDetails.unitPrice * this.selectedItemDetails.amount).toFixed(2));
+        const { amount, unitPrice } = this.selectedItemDetails;
+        if (!isValidNumber(amount, 3, 0) || !isValidNumber(unitPrice, 2)) return;
+        this.selectedItemDetails.totalPrice = Number((unitPrice * amount).toFixed(2));
     }
 
     public onClickAddNewItemToList(): void {
+        const { amount, unitPrice, totalPrice } = this.selectedItemDetails;
+        if (!this.valid || !isValidNumber(amount, 3, 0) || !isValidNumber(unitPrice, 2) || !isValidNumber(totalPrice, 2)) return;
         const item = this.allItems.find((item) => item.id === this.selectedItemDetails.id);
         const shoppingItem = new ShoppingListItem(
             item?.id,
             item?.name ?? this.selectedItemDetails.name,
-            Number(this.selectedItemDetails.amount),
-            Number(this.selectedItemDetails.unitPrice),
-            Number(this.selectedItemDetails.totalPrice),
-            Number(this.selectedItemDetails.setDiscount),
+            amount,
+            unitPrice,
+            totalPrice,
+            this.selectedItemDetails.setDiscount ?? 0,
             item?.categoryId ?? 0,
         );
-        const selectedItemDetails = Object.assign({}, this.selectedItemDetails);
+        const selectedItemDetails: SelectedTransferItemDetails = {
+            ...this.selectedItemDetails,
+            amount,
+            unitPrice,
+            totalPrice,
+            setDiscount: this.selectedItemDetails.setDiscount ?? 0,
+        };
         this.itemAdded.emit(selectedItemDetails);
         this.itemList.push(shoppingItem);
         //this.categorisedItemList = this.getShoppingListByCategories();
@@ -204,8 +226,20 @@ export class AddItemsToTransferComponent implements OnInit {
 
     public get itemDetailsInfo(): string {
         const details = this.selectedItemDetails;
+        if (details.totalPrice === null) return '';
         const setDiscountString = details.setDiscount ? ` - ${details.setDiscount}zł` : '';
         // This entry flow does not select a package, so it cannot infer a standardized contents price.
         return `${details.name}, ${details.amount} x ${details.unitPrice}zł${setDiscountString} => ${details.totalPrice - (details.setDiscount ?? 0)}zł`;
+    }
+
+    public get valid(): boolean {
+        const item = this.selectedItemDetails;
+        return (
+            isValidNumber(item.amount, 3, 0) &&
+            isValidNumber(item.unitPrice, 2) &&
+            isValidNumber(item.totalPrice, 2) &&
+            isValidNumber(item.setDiscount ?? 0, 2, 0) &&
+            (this.numberInputs?.toArray().every((input) => input.valid) ?? true)
+        );
     }
 }

@@ -29,10 +29,14 @@
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemPrice"
+                    #newItemNumber
                     [(ngModel)]="selectedItem.price"
                     name="itemPrice"
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputmode="decimal"
+                    coinageNumber
+                    numberPrecision="6"
+                    required
                     placeholder="0.00"
                 />
             </div>
@@ -46,11 +50,15 @@
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemAmount"
+                    #newItemNumber
                     [(ngModel)]="selectedItem.amount"
                     name="itemAmount"
-                    type="number"
+                    type="text"
+                    inputmode="decimal"
+                    coinageNumber
+                    numberPrecision="6"
                     min="0"
-                    step="any"
+                    required
                     placeholder="1"
                 />
             </div>
@@ -59,11 +67,14 @@
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemSetDiscount"
+                    #newItemNumber
                     [(ngModel)]="selectedItem.setDiscount"
                     name="itemSetDiscount"
-                    type="number"
+                    type="text"
+                    inputmode="decimal"
+                    coinageNumber
+                    numberPrecision="2"
                     min="0"
-                    step="0.01"
                     placeholder="0.00"
                     title="Discount for the whole line, not per unit"
                 />
@@ -74,7 +85,11 @@
                     [itemId]="selectedItem.id"
                     [packagingId]="selectedItem.packagingId"
                     [autoSelectPreferred]="true"
-                    [purchase]="{ quantity: selectedItem.amount, price: selectedItem.price, quantityUnit: selectedItem.packagingQuantityUnit }"
+                    [purchase]="
+                        selectedItem.amount !== null && selectedItem.price !== null
+                            ? { quantity: selectedItem.amount, price: selectedItem.price, quantityUnit: selectedItem.packagingQuantityUnit }
+                            : undefined
+                    "
                     (packagingChange)="onPackagingChanged(selectedItem, $event)"
                 ></app-packaging-selector>
                 @if (selectedItem.packagingId === null && selectedItem.packagingQuantityUnit) {
@@ -84,7 +99,9 @@
         </div>
         <button
             class="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-400"
+            [disabled]="!canAddItem"
             (click)="onClickAddNewItemToList()"
+            type="button"
         >
             <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
@@ -101,12 +118,16 @@
                                 <label class="sr-only">Quantity</label>
                                 <input
                                     class="quantity-input"
+                                    #lineQuantity="ngModel"
                                     [(ngModel)]="item.amount"
                                     [attr.aria-label]="item.packagingQuantityUnit ? 'Quantity in ' + unitLabel(item.packagingQuantityUnit) : 'Quantity'"
-                                    (ngModelChange)="onItemQuantityChanged(item)"
-                                    type="number"
+                                    (ngModelChange)="onItemQuantityChanged(item, lineQuantity)"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
                                     min="0"
-                                    step="any"
+                                    required
                                     placeholder="Qty"
                                 />
                                 @if (item.packagingQuantityUnit) {
@@ -116,33 +137,46 @@
                                 <label class="sr-only">Unit price</label>
                                 <input
                                     class="price-input"
+                                    #linePrice="ngModel"
                                     [(ngModel)]="item.price"
                                     [attr.aria-label]="item.packagingQuantityUnit ? 'Price per ' + unitLabel(item.packagingQuantityUnit) : 'Unit price'"
-                                    (ngModelChange)="onItemPriceChanged(item)"
-                                    type="number"
-                                    step="any"
+                                    (ngModelChange)="onItemPriceChanged(item, linePrice)"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
+                                    required
                                     placeholder="Price"
                                 />
                                 <span class="minus-symbol">−</span>
                                 <input
                                     class="discount-input"
+                                    #lineDiscount="ngModel"
                                     [(ngModel)]="item.setDiscount"
-                                    (ngModelChange)="onItemDiscountChanged(item)"
-                                    type="number"
+                                    (ngModelChange)="onItemDiscountChanged(item, lineDiscount)"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="2"
                                     min="0"
-                                    step="0.01"
                                     placeholder="0.00"
                                     aria-label="Total set discount (PLN)"
                                     title="Discount for the whole line, not per unit"
                                 />
                                 <span class="equals-symbol">=</span>
-                                <span class="total-price">{{ item.totalPrice - (item.setDiscount ?? 0) | plnCurrency }}</span>
+                                <span class="total-price">{{
+                                    item.totalPrice === null ? '—' : (item.totalPrice - (item.setDiscount ?? 0) | plnCurrency)
+                                }}</span>
                             </div>
                             <div class="container-selection">
                                 <app-packaging-selector
                                     [itemId]="item.id"
                                     [packagingId]="item.packagingId"
-                                    [purchase]="{ quantity: item.amount, price: item.price, quantityUnit: item.packagingQuantityUnit }"
+                                    [purchase]="
+                                        item.amount !== null && item.price !== null
+                                            ? { quantity: item.amount, price: item.price, quantityUnit: item.packagingQuantityUnit }
+                                            : undefined
+                                    "
                                     (packagingChange)="onPackagingChanged(item, $event)"
                                 ></app-packaging-selector>
                                 @if (item.packagingId === null && item.packagingQuantityUnit) {
@@ -155,5 +189,10 @@
                 }
             </ol>
         </div>
+        @if (!valid) {
+            <p class="text-sm text-red-700" role="alert">
+                Correct invalid item numbers before saving. Quantities must be nonnegative; quantities and rates allow up to six decimal places, discounts two.
+            </p>
+        }
     </div>
 }

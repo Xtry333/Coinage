@@ -2,7 +2,7 @@
     <app-button-icon [icon]="filterIcon" [ariaLabel]="getFilterButtonAriaLabel()" (clicked)="onToggleOpenHide()" size="sm" variant="ghost"></app-button-icon>
     @if (isPopupDisplayed) {
         <div class="filter-popup" [ngClass]="popupSideClass">
-            <form (ngSubmit)="onPerformFilter()">
+            <form #filterForm="ngForm" (ngSubmit)="onPerformFilter()">
                 @if (filterValue.filterType === FilterType.TextBox) {
                     <div class="textbox-with-buttons" style="display: flex; gap: 6px; align-items: center">
                         <input
@@ -43,9 +43,12 @@
                             class="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                             #autofocusedFilterInput
                             [(ngModel)]="filterValue.range.from"
-                            [max]="filterValue.range.to ?? 0"
+                            [max]="filterValue.range.to ?? null"
                             name="filterRangeFrom"
-                            type="number"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="6"
                             min="0"
                             autocomplete="off"
                         />
@@ -54,7 +57,10 @@
                             [(ngModel)]="filterValue.range.to"
                             [min]="filterValue.range.from ?? 0"
                             name="filterRangeTo"
-                            type="number"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="6"
                             autocomplete="off"
                         />
                     </div>

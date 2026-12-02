@@ -1,10 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { of } from 'rxjs';
 
 import { ItemPackagingDTO, NormalizedReceiptItemDTO, roundMoney } from '@app/interfaces';
 
 import { PackagingSelectorComponent } from '../../components/packaging-selector/packaging-selector.component';
+import { NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
@@ -72,6 +75,75 @@ describe('signed receipt review', () => {
         expect(component.selectedOriginAccountId).toBe(1);
         expect(component.totalAmount).toBe(-1);
         expect(notifications.push).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('cannot have negative totals') }));
+    });
+
+    it.each(['quantity', 'price', '_total'] as const)('blocks a cleared %s without coercing it to zero', async (field) => {
+        const { component, confirmReceipt } = setup();
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+        const item = component.items[0];
+        item[field] = null;
+        if (field === 'quantity') component.onQtyChange(item);
+        else if (field === 'price') component.onPriceChange(item);
+        else component.onTotalChange(item);
+        expect(item[field]).toBeNull();
+        expect(component.hasInvalidItems).toBe(true);
+        await component.onConfirm();
+        expect(confirmReceipt).not.toHaveBeenCalled();
+    });
+
+    it('updates receipt calculations after comma input and blocks over-precise drafts until corrected or excluded', async () => {
+        const { component: initialized, confirmReceipt, notifications } = setup();
+        await TestBed.configureTestingModule({
+            imports: [NumberInputDirective, NgSelectModule],
+            declarations: [ReceiptAiReviewComponent],
+            providers: [
+                { provide: CoinageDataService, useValue: { getAllAvailableAccounts: () => of([]), confirmReceipt } },
+                { provide: NotificationService, useValue: notifications },
+            ],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(ReceiptAiReviewComponent);
+        const component = fixture.componentInstance;
+        component.aiData = initialized.aiData;
+        component.receiptId = 4;
+        component.selectedOriginAccountId = 1;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const inputs: HTMLInputElement[] = Array.from(fixture.nativeElement.querySelectorAll('input[coinageNumber]'));
+        const [quantity, price, total] = inputs;
+        price.value = '0.000001';
+        price.dispatchEvent(new Event('input'));
+        quantity.value = '420,5';
+        quantity.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.items[0]).toMatchObject({ price: 0.000001, quantity: 420.5, _total: 0 });
+        expect(price.value).toBe('0,000001');
+        expect(total.value).toBe('0');
+        quantity.value = '';
+        quantity.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.items[0]._total).toBeNull();
+        expect(component.hasInvalidItems).toBe(true);
+        quantity.value = '420,5';
+        quantity.dispatchEvent(new Event('input'));
+        price.value = '0,1234567';
+        price.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.items[0].price).toBe(0.1234567);
+        await component.onConfirm();
+        expect(confirmReceipt).not.toHaveBeenCalled();
+        component.toggleItem(component.items[0]);
+        component.items[1].price = 5;
+        component.onPriceChange(component.items[1]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.hasInvalidItems).toBe(false);
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalled();
     });
 
     it.each([false, true])('preselects a suggested package only when confirmation is not required: %s', (needsPackagingConfirmation) => {
@@ -187,7 +259,7 @@ describe('signed receipt review', () => {
         const picker = new PackagingSelectorComponent({ getItemPackaging: jest.fn().mockResolvedValue([]) } as unknown as CoinageDataService);
         picker.itemId = 10;
         picker.quantityUnit = 'g';
-        picker.purchase = item;
+        picker.purchase = { quantity: 420, price: 0.018, quantityUnit: 'g' };
         picker.packagingChange.subscribe((packaging) => component.onPackagingChanged(item, packaging));
         picker.onCreated({
             id: 42,

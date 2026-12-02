@@ -1,7 +1,7 @@
 @if (showPage) {
     <div class="bg-gray-50 p-4 sm:ml-auto md:px-4">
         <app-section header="Transfer Form">
-            <form class="space-y-6" (ngSubmit)="onClickSaveTransfer()">
+            <form class="space-y-6" #transferForm="ngForm" (ngSubmit)="onClickSaveTransfer()">
                 <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="name">Name</label>
@@ -24,14 +24,18 @@
                             [(ngModel)]="selectedTransferInputs.amount"
                             [min]="0"
                             name="amount"
-                            type="number"
-                            step=".01"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="2"
                             required
                             autocomplete="off"
                             placeholder="0.00"
                         />
-                        @if (!isTransferAmountValid) {
-                            <p class="text-sm text-red-700" role="alert">Transfer amount must be zero or positive. Use an explicit refund for returns.</p>
+                        @if (!isTransferAmountValid || transferForm.controls['amount']?.invalid) {
+                            <p class="text-sm text-red-700" role="alert">
+                                Transfer amount must be zero or positive, with at most two decimal places. Use an explicit refund for returns.
+                            </p>
                         }
                         @if (shouldDisplayShoppingList) {
                             <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | plnCurrency }}</p>
@@ -158,7 +162,7 @@
                 <div class="flex flex-wrap gap-3 border-t border-gray-200 pt-6">
                     <button
                         class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
-                        [disabled]="!isTransferAmountValid"
+                        [disabled]="transferForm.invalid || !isTransferAmountValid || !areItemsValid"
                         type="submit"
                     >
                         @if (editMode) {

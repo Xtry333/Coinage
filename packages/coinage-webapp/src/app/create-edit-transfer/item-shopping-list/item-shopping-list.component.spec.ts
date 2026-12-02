@@ -3,6 +3,7 @@ import { NgSelectModule } from '@ng-select/ng-select';
 
 import { CreateEditItemDTO, ItemPackagingDTO, ItemWithLastUsedPriceDTO, ShoppingListItem } from '@app/interfaces';
 
+import { NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 import { ItemShoppingListComponent } from './item-shopping-list.component';
@@ -20,7 +21,7 @@ describe('ItemShoppingListComponent', () => {
         };
         notifications = { push: jest.fn() };
         await TestBed.configureTestingModule({
-            imports: [NgSelectModule],
+            imports: [NgSelectModule, NumberInputDirective],
             declarations: [ItemShoppingListComponent],
             providers: [
                 { provide: CoinageDataService, useValue: data },
@@ -43,12 +44,109 @@ describe('ItemShoppingListComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it.each(['', 'abc', '1,2.3', '0,1234567', '-1'])('does not calculate an empty or invalid quantity as zero: %s', async (text) => {
+        const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
+        component.preselectedItems = [item];
+        component.ngOnChanges();
+        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
+        await load();
+        const quantity: HTMLInputElement = fixture.nativeElement.querySelector('.quantity-input');
+        quantity.value = text;
+        quantity.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.itemList[0].totalPrice).toBeNull();
+        expect(component.valid).toBe(false);
+        expect(totalChanged).not.toHaveBeenCalled();
+        quantity.value = '2,5';
+        quantity.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.valid).toBe(true);
+        expect(totalChanged).toHaveBeenLastCalledWith(12.5);
+    });
+
+    it('keeps malformed optional discounts invalid until they are cleared or corrected', async () => {
+        const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
+        component.preselectedItems = [item];
+        component.ngOnChanges();
+        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
+        await load();
+        const discount: HTMLInputElement = fixture.nativeElement.querySelector('.discount-input');
+        discount.value = '1,2.3';
+        discount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.valid).toBe(false);
+        expect(component.itemList[0].setDiscount).toBeNull();
+        expect(totalChanged).not.toHaveBeenCalled();
+        discount.value = '';
+        discount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.valid).toBe(true);
+        expect(totalChanged).toHaveBeenLastCalledWith(10);
+    });
+
+    it.each(['.quantity-input', '.price-input', '.discount-input'])('emits removal of a malformed row immediately: %s', async (selector) => {
+        const removed = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
+        const retained = new ShoppingListItem(13, 'Bread', 1, 4, 4, 0, 5);
+        component.preselectedItems = [removed, retained];
+        component.ngOnChanges();
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
+        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
+        await load();
+        const input: HTMLInputElement = fixture.nativeElement.querySelector(selector);
+        input.value = 'abc';
+        input.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(component.valid).toBe(false);
+        expect(changed).not.toHaveBeenCalled();
+
+        fixture.nativeElement.querySelector('.remove-icon').parentElement.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(component.itemList).toEqual([retained]);
+        expect(component.valid).toBe(true);
+        expect(changed).toHaveBeenLastCalledWith([retained]);
+        expect(totalChanged).toHaveBeenLastCalledWith(4);
+    });
+
+    it('does not accept excess precision hidden by JavaScript number conversion', async () => {
+        const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
+        component.preselectedItems = [item];
+        component.ngOnChanges();
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
+        await load();
+        const discount: HTMLInputElement = fixture.nativeElement.querySelector('.discount-input');
+        discount.value = '1,2300000000000000000001';
+        discount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(item.setDiscount).toBe(1.23);
+        expect(component.valid).toBe(false);
+        expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid new-item drafts and preserves six-decimal rates without rounding', async () => {
+        await load();
+        const price: HTMLInputElement = fixture.nativeElement.querySelector('#itemPrice');
+        price.value = '0,1234567';
+        price.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        component.onClickAddNewItemToList();
+        expect(component.itemList).toEqual([]);
+        expect(component.selectedItem.price).toBe(0.1234567);
+        price.value = '0.000001';
+        price.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        component.onClickAddNewItemToList();
+        expect(component.itemList[0].price).toBe(0.000001);
+    });
+
     it('keeps decimal weighed quantities and converts compatible price bases without changing the line total', async () => {
         const item = Object.assign(new ShoppingListItem(12, 'Apples', 0.42, 18, 7.56, 0, 5), { packagingQuantityUnit: 'kg' });
         component.preselectedItems = [item];
         component.ngOnChanges();
         await load();
-        expect(fixture.nativeElement.querySelector('.quantity-input').getAttribute('step')).toBe('any');
+        expect(fixture.nativeElement.querySelector('.quantity-input').type).toBe('text');
+        expect(fixture.nativeElement.querySelector('.quantity-input').getAttribute('inputmode')).toBe('decimal');
         expect(fixture.nativeElement.querySelector('.price-input').getAttribute('aria-label')).toBe('Price per kg');
         component.onPackagingChanged(item, { id: 9, quantityUnit: 'g' } as ItemPackagingDTO);
         expect(item).toMatchObject({ packagingId: 9, packagingQuantityUnit: 'g', amount: 420, price: 0.018, totalPrice: 7.56 });

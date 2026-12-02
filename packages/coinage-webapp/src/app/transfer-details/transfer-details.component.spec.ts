@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 
 import { TransferTypeEnum } from '@app/interfaces';
 
+import { NumberInputDirective } from '../core/directives/number-input.directive';
 import { MathAbsPipe } from '../pipes/math-abs.pipe';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { TransferDetailsComponent } from './transfer-details.component';
@@ -16,7 +17,7 @@ describe('TransferDetailsComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            imports: [RouterTestingModule, HttpClientTestingModule],
+            imports: [RouterTestingModule, HttpClientTestingModule, NumberInputDirective],
             declarations: [TransferDetailsComponent, MathAbsPipe],
             providers: [
                 {
@@ -74,6 +75,26 @@ describe('TransferDetailsComponent', () => {
     });
 
     it('should show page', () => {});
+
+    it('validates decimal split amounts before posting', async () => {
+        const split = jest.spyOn(TestBed.inject(CoinageDataService), 'postSplitTransaction').mockResolvedValue({});
+        component.shouldShowSplit = true;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const amount: HTMLInputElement = fixture.nativeElement.querySelector('#amount');
+        for (const text of ['', 'abc', '1.234', '1,2300000000000000000001', '-1', '123.10']) {
+            amount.value = text;
+            amount.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            component.onClickSplitTransfer();
+            expect(split).not.toHaveBeenCalled();
+        }
+        amount.value = '12,50';
+        amount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        component.onClickSplitTransfer();
+        expect(split).toHaveBeenCalledWith(component.transfer.id, expect.objectContaining({ amount: 12.5 }));
+    });
 
     it('shows a nonempty description under the details with line breaks intact', () => {
         component.transfer.name = 'Shopping';

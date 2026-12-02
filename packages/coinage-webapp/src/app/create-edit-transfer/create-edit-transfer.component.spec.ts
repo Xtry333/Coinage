@@ -7,9 +7,11 @@ import { of } from 'rxjs';
 
 import { ShoppingListItem, TransferDetailsDTO } from '@app/interfaces';
 
+import { NumberInputDirective } from '../core/directives/number-input.directive';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 import { CreateEditTransferComponent } from './create-edit-transfer.component';
+import { ItemShoppingListComponent } from './item-shopping-list/item-shopping-list.component';
 
 describe('CreateEditTransferComponent', () => {
     let component: CreateEditTransferComponent;
@@ -17,7 +19,7 @@ describe('CreateEditTransferComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            imports: [RouterTestingModule, HttpClientTestingModule, NgSelectModule],
+            imports: [RouterTestingModule, HttpClientTestingModule, NgSelectModule, NumberInputDirective],
             declarations: [CreateEditTransferComponent],
             providers: [
                 {
@@ -41,6 +43,47 @@ describe('CreateEditTransferComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('accepts both separators for the transfer amount and blocks malformed, empty and over-precise values', async () => {
+        const data = TestBed.inject(CoinageDataService);
+        TestBed.inject(ActivatedRoute).params = of({});
+        jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
+        jest.spyOn(data, 'getCategoryList').mockResolvedValue([]);
+        jest.spyOn(data, 'getContractorList').mockResolvedValue([]);
+        jest.spyOn(data, 'getAllAvailableAccounts').mockResolvedValue([]);
+        const save = jest.spyOn(data, 'postCreateSaveTransfer').mockReturnValue(of({}));
+        jest.spyOn(TestBed.inject(NotificationService), 'error').mockReturnValue(0);
+        component.initialData = { name: 'Shopping', amount: 12.5, categoryId: 1, date: '2026-11-01' };
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const amount: HTMLInputElement = fixture.nativeElement.querySelector('#amount');
+        expect(amount.type).toBe('text');
+        expect(amount.value).toBe('12,5');
+
+        for (const text of ['12,345', '12.3.4', '']) {
+            amount.value = text;
+            amount.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+            component.onClickSaveTransfer();
+            expect(save).not.toHaveBeenCalled();
+        }
+        expect(component.selectedTransferInputs.amount).toBeNull();
+        for (const text of ['12.50', '12,50']) {
+            amount.value = text;
+            amount.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(amount.value).toBe('12,50');
+            expect(component.selectedTransferInputs.amount).toBe(12.5);
+            component.onClickSaveTransfer();
+        }
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ amount: 12.5 }));
     });
 
     it('loads, edits and clears the multiline description only for existing transfers', async () => {
@@ -293,5 +336,60 @@ describe('CreateEditTransferComponent', () => {
         component.itemsInTransfer[0].setDiscount = 2;
         component.onClickSaveTransfer();
         expect(save.mock.calls[0][0].itemChanges.editedItems).toEqual([expect.objectContaining({ totalPrice: 10, setDiscount: 2 })]);
+    });
+});
+
+describe('numeric transfer item drafts', () => {
+    it('blocks the parent save for malformed optional line discounts, even when auto-total is off', async () => {
+        const save = jest.fn().mockReturnValue(of({}));
+        await TestBed.configureTestingModule({
+            imports: [NgSelectModule, NumberInputDirective],
+            declarations: [CreateEditTransferComponent, ItemShoppingListComponent],
+            providers: [
+                { provide: ActivatedRoute, useValue: { params: of({}) } },
+                {
+                    provide: CoinageDataService,
+                    useValue: {
+                        getCategoryList: () => of([]),
+                        getContractorList: () => of([]),
+                        getAllAvailableAccounts: () => of([]),
+                        getAllItems: () => Promise.resolve([]),
+                        postCreateSaveTransfer: save,
+                    },
+                },
+                { provide: NotificationService, useValue: { error: jest.fn(), push: jest.fn() } },
+            ],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(CreateEditTransferComponent);
+        const component = fixture.componentInstance;
+        component.initialData = {
+            name: 'Shopping',
+            date: '2026-11-01',
+            amount: 10,
+            categoryId: 1,
+            items: [new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 1)],
+        };
+        component.shouldOverrideTotalCostOnChange = false;
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const discount: HTMLInputElement = fixture.nativeElement.querySelector('.discount-input');
+        discount.value = '1,2.3';
+        discount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.selectedTransferInputs.amount).toBe(10);
+        expect(component.areItemsValid).toBe(false);
+        expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
+        component.onClickSaveTransfer();
+        expect(save).not.toHaveBeenCalled();
+        discount.value = '';
+        discount.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(component.areItemsValid).toBe(true);
+        component.onClickSaveTransfer();
+        expect(save).toHaveBeenCalledWith(expect.objectContaining({ amount: 10, items: [expect.objectContaining({ setDiscount: 0 })] }));
     });
 });
