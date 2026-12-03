@@ -4,6 +4,7 @@ import { ContractorDao } from './contractor.dao';
 
 describe('ContractorDao', () => {
     let dao: ContractorDao;
+    const findBy = jest.fn().mockResolvedValue([]);
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -11,7 +12,7 @@ describe('ContractorDao', () => {
                 ContractorDao,
                 {
                     provide: 'ContractorRepository',
-                    useValue: { findOne: jest.fn(), find: jest.fn(), findBy: jest.fn() },
+                    useValue: { findBy },
                 },
             ],
         }).compile();
@@ -21,5 +22,12 @@ describe('ContractorDao', () => {
 
     it('should be created', async () => {
         expect(dao).toBeTruthy();
+    });
+
+    it('serves active unarchived contractors by default and includes archived contractors for history', async () => {
+        await dao.getActive();
+        expect(findBy).toHaveBeenLastCalledWith({ isActive: true, isArchived: false });
+        await dao.getActive(true);
+        expect(findBy).toHaveBeenLastCalledWith([{ isActive: true }, { isArchived: true }]);
     });
 });

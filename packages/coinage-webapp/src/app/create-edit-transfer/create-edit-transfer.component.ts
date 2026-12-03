@@ -69,6 +69,8 @@ export class CreateEditTransferComponent implements OnInit {
     public shouldDisplayShoppingList = false;
     public shouldOverrideTotalCostOnChange = true;
 
+    private availableContractors: ContractorDTO[] = [];
+
     @ViewChildren('categorySelect')
     private categorySelect?: QueryList<NgSelectComponent>;
 
@@ -120,7 +122,12 @@ export class CreateEditTransferComponent implements OnInit {
             )
             .subscribe(([categories, contractors, accounts]) => {
                 this.categories = categories;
-                this.contractors = [...contractors].sort(compareOptionNames);
+                this.availableContractors = contractors;
+                this.updateContractorOptions();
+                const contractorId = this.selectedTransferInputs.contractorId;
+                if (!this.editMode && contractorId != null && !contractors.some(({ id }) => id === contractorId)) {
+                    this.selectedTransferInputs.contractorId = null;
+                }
                 this.accounts = accounts;
                 this.includeTransferAccounts();
                 this.refreshLinkedItems();
@@ -144,6 +151,7 @@ export class CreateEditTransferComponent implements OnInit {
             targetAccountId: transfer.targetAccount.id === CONTRACTOR_ACCOUNT_ID ? null : transfer.targetAccount.id || null,
             tagIds: (transfer.tags ?? []).filter((tag) => tag.isDirect).map((tag) => tag.id),
         };
+        this.updateContractorOptions();
         this.includeTransferAccounts();
         this.refreshLinkedItems();
     }
@@ -265,7 +273,8 @@ export class CreateEditTransferComponent implements OnInit {
         }
         if (response.insertedId) {
             this.notificationService.push({ title: `Contractor Created`, message: name });
-            this.contractors = [...this.contractors, { id: response.insertedId, name }].sort(compareOptionNames);
+            this.availableContractors = [...this.availableContractors, { id: response.insertedId, name }];
+            this.updateContractorOptions();
         }
         return { id: response.insertedId ?? 0, name };
     }
@@ -341,6 +350,15 @@ export class CreateEditTransferComponent implements OnInit {
     public changeAutoUpdateAmount(enabled: boolean): void {
         this.selectedTransferInputs.amount = this.transferAmount;
         this.shouldOverrideTotalCostOnChange = enabled;
+    }
+
+    private updateContractorOptions(): void {
+        const options = [...this.availableContractors];
+        const historical = this.editMode ? this.transferDTO : undefined;
+        if (historical?.contractorId != null && historical.contractor && !options.some(({ id }) => id === historical.contractorId)) {
+            options.push({ id: historical.contractorId, name: historical.contractor });
+        }
+        this.contractors = options.sort(compareOptionNames);
     }
 
     private includeTransferAccounts(): void {

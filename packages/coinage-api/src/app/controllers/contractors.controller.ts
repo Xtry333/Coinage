@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 
 import { BaseResponseDTO, ContractorDTO, CreateEditContractorDTO } from '@app/interfaces';
 
@@ -12,33 +12,27 @@ export class ContractorController {
     public constructor(private readonly contractorDao: ContractorDao) {}
 
     @Get('list')
-    public async getCategoryList(): Promise<ContractorDTO[]> {
-        const contractors = (await this.contractorDao.getActive()).map((c) => {
-            return {
-                id: c.id,
-                name: c.name,
-            };
-        });
-        //contractors.unshift({ id: 0, name: '' });
+    public async getCategoryList(@Query('includeArchived') includeArchived?: string): Promise<ContractorDTO[]> {
+        const contractors = (await this.contractorDao.getActive(includeArchived === 'true')).map(({ id, name, isArchived }) => ({
+            id,
+            name,
+            isArchived,
+        }));
         return contractors.sort((a, b) => a.name.localeCompare(b.name));
     }
 
     @Post('save')
     public async saveContractor(@Body() contractor: CreateEditContractorDTO): Promise<BaseResponseDTO> {
-        let entity: Contractor;
+        const entity = new Contractor();
 
         if (contractor.id) {
             const result = await this.contractorDao.getById(contractor.id);
-            if (result) {
-                entity = result;
-            } else {
-                throw new Error('Id not found.');
-            }
-        } else {
-            entity = new Contractor();
+            if (!result) throw new Error('Id not found.');
+            entity.id = result.id;
         }
 
         entity.name = contractor.name;
+        if (typeof contractor.isArchived === 'boolean') entity.isArchived = contractor.isArchived;
 
         const inserted = await this.contractorDao.save(entity);
 

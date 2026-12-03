@@ -41,6 +41,9 @@ export class ItemLinkRuleInput {
 
 export interface ItemLinkRuleDTO extends ItemLinkRuleInput {
     id: number;
+    sourceItemId: number;
+    sourceName: string;
+    sourcePackagingName: string | null;
     companionName: string;
     companionPackagingName: string | null;
 }

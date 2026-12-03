@@ -2,9 +2,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
-import { ItemPackagingDTO, NormalizedReceiptItemDTO, roundMoney } from '@app/interfaces';
+import { ContractorDTO, ItemPackagingDTO, NormalizedReceiptItemDTO, roundMoney } from '@app/interfaces';
 
 import { PackagingSelectorComponent } from '../../components/packaging-selector/packaging-selector.component';
 import { NumberInputDirective } from '../../core/directives/number-input.directive';
@@ -13,9 +13,13 @@ import { NotificationService } from '../../services/notification.service';
 import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
 
 describe('signed receipt review', () => {
-    function setup() {
+    function setup(contractorId: number | null = null, getContractorList = jest.fn(() => of<ContractorDTO[]>([{ id: 1, name: 'Bakery' }]))) {
         const confirmReceipt = jest.fn().mockResolvedValue({});
-        const data = { getAllAvailableAccounts: () => of([]), confirmReceipt } as unknown as CoinageDataService;
+        const data = {
+            getAllAvailableAccounts: () => of([{ id: 1, name: 'Cash' }]),
+            getContractorList,
+            confirmReceipt,
+        } as unknown as CoinageDataService;
         const notifications = { push: jest.fn() };
         const component = new ReceiptAiReviewComponent(data, notifications as unknown as NotificationService, {} as HttpClient, {} as DomSanitizer);
         const base: NormalizedReceiptItemDTO = {
@@ -36,8 +40,8 @@ describe('signed receipt review', () => {
             raw: {},
             normalized: {
                 date: '2026-11-27',
-                contractorId: null,
-                contractorName: null,
+                contractorId,
+                contractorName: contractorId == null ? null : 'Saved match',
                 isNewContractor: false,
                 items: [base, { ...base, price: -0.5, quantity: 6 }],
             },
@@ -45,6 +49,42 @@ describe('signed receipt review', () => {
         component.ngOnInit();
         return { component, confirmReceipt, notifications };
     }
+
+    it.each([
+        { match: 1, name: 'Bakery', contractorId: 1 },
+        { match: 2, name: 'Saved match', contractorId: null },
+    ])('only assigns a receipt match still available for new transfers: $match', async ({ match, name, contractorId }) => {
+        const { component, confirmReceipt } = setup(match);
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+
+        await Promise.resolve();
+        expect(component.contractorName).toBe(name);
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalledWith(4, expect.objectContaining({ contractorId }));
+    });
+
+    it('loads accounts independently and preserves the contractor match when a failed check is retried', async () => {
+        const pending = new Subject<ContractorDTO[]>();
+        const getContractorList = jest.fn().mockReturnValueOnce(pending).mockReturnValueOnce(of([{ id: 1, name: 'Bakery' }]));
+        const { component, confirmReceipt } = setup(1, getContractorList);
+        component.selectedOriginAccountId = 1;
+        component.items[1].included = false;
+
+        expect(component.accounts).toEqual([{ id: 1, name: 'Cash' }]);
+        await component.onConfirm();
+        expect(confirmReceipt).not.toHaveBeenCalled();
+
+        pending.error(new Error('Unavailable'));
+        await Promise.resolve();
+        expect(component.contractorLookup).toBe('failed');
+        await component.onConfirm();
+        expect(confirmReceipt).not.toHaveBeenCalled();
+
+        await component.loadContractor();
+        await component.onConfirm();
+        expect(confirmReceipt).toHaveBeenCalledWith(4, expect.objectContaining({ contractorId: 1 }));
+    });
 
     it.each([4, 6])('keeps repeated signed lines with nonnegative totals (returned quantity: %s)', async (returnedQuantity) => {
         const { component, confirmReceipt } = setup();

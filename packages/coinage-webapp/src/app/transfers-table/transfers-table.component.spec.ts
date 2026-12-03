@@ -15,7 +15,7 @@ describe('TransferTableComponent', () => {
     const dataService = {
         getCategoryList: jest.fn(() => of([{ id: 1, name: 'Groceries' }])),
         getAllAvailableAccounts: jest.fn(() => of([{ id: 2, name: 'Cash' }])),
-        getContractorList: jest.fn(() => of([{ id: 3, name: 'Store' }])),
+        getContractorList: jest.fn((includeArchived?: boolean) => of(includeArchived ? [{ id: 3, name: 'Store', isArchived: true }] : [])),
         getTags: jest.fn(() => of([{ id: 4, name: 'Holiday', color: null }])),
     };
     const storage = {
@@ -57,7 +57,7 @@ describe('TransferTableComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('describes every applied filter using selected names and values, including cached dates', () => {
+    it('describes applied filters including cached dates and archived contractors', () => {
         storage.getObject.mockReturnValue({
             categoryIds: [1],
             name: 'Lunch',
@@ -72,6 +72,8 @@ describe('TransferTableComponent', () => {
         });
         fixture.detectChanges();
 
+        expect(dataService.getContractorList).toHaveBeenLastCalledWith(true);
+        expect(component.optionsForCheckboxFilters.contractors).toEqual([TableFilterComponent.mapToFilterOptions(3, 'Store', [3])]);
         expect(component.appliedFilters).toEqual([
             { key: 'categoryIds', label: 'Category', value: 'Groceries' },
             { key: 'name', label: 'Name', value: 'Lunch' },

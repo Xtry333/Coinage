@@ -67,12 +67,13 @@ describe('ContractorController', () => {
             expect(result[2].name).toBe('Zebra Corp');
         });
 
-        it('maps each contractor to an object with id and name only', async () => {
-            contractorDao.getActive!.mockResolvedValue([makeContractor(5, 'Test Corp')]);
+        it('returns archive status when archived contractors are requested for filtering', async () => {
+            contractorDao.getActive!.mockResolvedValue([Object.assign(makeContractor(5, 'Test Corp'), { isArchived: true })]);
 
-            const result = await controller.getCategoryList();
+            const result = await controller.getCategoryList('true');
 
-            expect(result[0]).toEqual({ id: 5, name: 'Test Corp' });
+            expect(contractorDao.getActive).toHaveBeenCalledWith(true);
+            expect(result[0]).toEqual({ id: 5, name: 'Test Corp', isArchived: true });
         });
 
         it('returns empty array when no active contractors exist', async () => {
@@ -117,6 +118,19 @@ describe('ContractorController', () => {
 
             const savedEntity = contractorDao.save!.mock.calls[0][0] as Contractor;
             expect(savedEntity.name).toBe('New Name');
+        });
+
+        it('changes the archive flag only when it is provided', async () => {
+            const existing = Object.assign(makeContractor(5, 'Store'), { isArchived: true });
+            contractorDao.getById.mockResolvedValue(existing);
+            contractorDao.save.mockResolvedValue(existing);
+
+            await controller.saveContractor({ id: 5, name: 'Store', isArchived: true });
+            expect(contractorDao.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 5, isArchived: true }));
+            await controller.saveContractor({ id: 5, name: 'Renamed store' });
+            expect(contractorDao.save.mock.lastCall[0].isArchived).toBeUndefined();
+            await controller.saveContractor({ id: 5, name: 'Renamed store', isArchived: false });
+            expect(contractorDao.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: 5, isArchived: false }));
         });
 
         it('throws an error when id is provided but contractor not found', async () => {

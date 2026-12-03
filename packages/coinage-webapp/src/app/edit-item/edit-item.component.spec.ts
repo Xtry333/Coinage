@@ -5,12 +5,13 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 
-import { BaseResponseDTO, CreateEditItemDTO, ItemDetailsDTO } from '@app/interfaces';
+import { BaseResponseDTO, CreateEditItemDTO, ItemDetailsDTO, ItemLinkRuleDTO } from '@app/interfaces';
 
 import { NavigatorService } from '../app-routing/navigator.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
 import { EditItemComponent } from './edit-item.component';
+import { ItemLinkRulesComponent } from './item-link-rules.component';
 
 describe('EditItemComponent', () => {
     let component: EditItemComponent;
@@ -21,6 +22,12 @@ describe('EditItemComponent', () => {
         getItemDetails: jest.Mock;
         getCategoryList: jest.Mock;
         getItemKinds: jest.Mock;
+        getItemLinkRules: jest.Mock;
+        getItemPackaging: jest.Mock;
+        getAllItems: jest.Mock;
+        getLinkedItemCurrencies: jest.Mock;
+        saveItemLinkRule: jest.Mock;
+        deleteItemLinkRule: jest.Mock;
         postCreateItem: jest.Mock;
     };
     let navigator: { goTo: jest.Mock; goToNotFoundPage: jest.Mock };
@@ -51,12 +58,18 @@ describe('EditItemComponent', () => {
                     { code: 'DEPOSIT', name: 'Deposit' },
                 ]),
             ),
+            getItemLinkRules: jest.fn().mockResolvedValue([]),
+            getItemPackaging: jest.fn().mockResolvedValue([]),
+            getAllItems: jest.fn().mockResolvedValue([]),
+            getLinkedItemCurrencies: jest.fn().mockResolvedValue(['PLN']),
+            saveItemLinkRule: jest.fn(),
+            deleteItemLinkRule: jest.fn().mockResolvedValue(undefined),
             postCreateItem: jest.fn().mockResolvedValue({ insertedId: 12 }),
         };
         navigator = { goTo: jest.fn(), goToNotFoundPage: jest.fn() };
         notifications = { push: jest.fn(), error: jest.fn() };
         await TestBed.configureTestingModule({
-            imports: [FormsModule, NgSelectModule],
+            imports: [FormsModule, NgSelectModule, ItemLinkRulesComponent],
             declarations: [EditItemComponent],
             providers: [
                 { provide: ActivatedRoute, useValue: { paramMap: params } },
@@ -75,6 +88,7 @@ describe('EditItemComponent', () => {
         await fixture.whenStable();
         fixture.detectChanges();
         await fixture.whenStable();
+        fixture.detectChanges();
     }
 
     function inputs(): CreateEditItemDTO {
@@ -91,6 +105,57 @@ describe('EditItemComponent', () => {
         expect(fixture.nativeElement.querySelector('#itemName').value).toBe('Milk');
         expect(fixture.nativeElement.querySelector('#itemBrand').value).toBe('Brand');
         expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(false);
+    });
+
+    it('hides the companion section when the item has no incoming rules', async () => {
+        await load();
+        const element: HTMLElement = fixture.nativeElement;
+        const headings = Array.from(element.querySelectorAll('h3'), (heading) => heading.textContent?.trim());
+        expect(data.getItemLinkRules).toHaveBeenCalledWith(12, true);
+        expect(headings).toContain('Linked-item rules');
+        expect(headings).not.toContain('Linked-item rules (as companion)');
+    });
+
+    it('edits and deletes an incoming rule on its source item and hides the section after deletion', async () => {
+        const rule: ItemLinkRuleDTO = {
+            id: 8,
+            sourceItemId: 20,
+            sourceName: 'Cereal',
+            sourcePackagingId: 5,
+            sourcePackagingName: 'Breakfast pack',
+            companionItemId: 12,
+            companionName: 'Brand Milk',
+            companionPackagingId: null,
+            companionPackagingName: null,
+            mode: 'auto',
+            quantityBasis: 'unit',
+            multiplier: 1,
+            defaultUnitPrice: 3,
+            currencySymbol: 'PLN',
+        };
+        data.getItemLinkRules.mockImplementation((_id, asCompanion) => Promise.resolve(asCompanion ? [rule] : []));
+        data.getItemPackaging.mockImplementation((id) => Promise.resolve(id === 20 ? [{ id: 5, name: 'Breakfast pack', isArchived: false }] : []));
+        data.saveItemLinkRule.mockResolvedValue({ ...rule, id: 9, mode: 'suggest' });
+
+        await load();
+        const companionRules: HTMLElement = fixture.nativeElement.querySelector('app-item-link-rules:last-of-type');
+        expect(companionRules.textContent).toContain('Linked-item rules (as companion)');
+        expect(companionRules.textContent).toMatch(/Cereal\s*·\s*Breakfast pack\s*→\s*Brand Milk/);
+        companionRules.querySelector<HTMLButtonElement>('button')?.click();
+        await load();
+        expect(data.getItemPackaging).toHaveBeenCalledWith(20);
+        expect(companionRules.querySelector('ng-select')).toBeNull();
+        const mode = companionRules.querySelector<HTMLSelectElement>('select[name="mode"]')!;
+        mode.value = 'suggest';
+        mode.dispatchEvent(new Event('change'));
+        companionRules.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await load();
+        expect(data.saveItemLinkRule).toHaveBeenCalledWith(20, expect.objectContaining({ companionItemId: 12, mode: 'suggest' }), 8);
+
+        companionRules.querySelectorAll<HTMLButtonElement>('button')[1].click();
+        await load();
+        expect(data.deleteItemLinkRule).toHaveBeenCalledWith(20, 9);
+        expect(companionRules.querySelector('app-section')).toBeNull();
     });
 
     it('places tags in a single main-grid column like the transfer editor', async () => {

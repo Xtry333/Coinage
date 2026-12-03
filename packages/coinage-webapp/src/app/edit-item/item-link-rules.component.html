@@ -1,153 +1,186 @@
-<div class="space-y-3">
-    <p class="text-sm text-gray-600">
-        Add or suggest companion purchases, such as a deposit or service charge. A package rule overrides the item default for the same companion.
-    </p>
-    @if (loading) {
-        <p class="text-sm text-gray-600" role="status">Loading linked-item rules…</p>
-    } @else if (loadError) {
-        <p class="text-sm text-red-700" role="alert">
-            Could not load linked-item rules. <button class="underline" (click)="load()" type="button">Retry</button>
-        </p>
-    } @else {
-        @for (rule of rules; track rule.id) {
-            <div class="flex flex-wrap items-start justify-between gap-2 rounded border border-gray-200 p-3 text-sm">
-                <div>
-                    <p class="font-medium">
-                        {{ scopeLabel(rule.sourcePackagingId) }} → {{ rule.companionName }}
-                        {{ rule.companionPackagingName ? ' · ' + rule.companionPackagingName : '' }}
-                    </p>
-                    <p class="text-gray-600">
-                        {{ rule.mode === 'auto' ? 'Automatically add' : 'Suggest' }} · {{ rule.multiplier | number: '1.0-6' }} per
-                        {{ rule.quantityBasis === 'unit' ? 'purchased unit' : 'declared piece' }}
-                        @if (rule.defaultUnitPrice !== null) {
-                            · {{ rule.defaultUnitPrice | number: '1.2-6' }} {{ rule.currencySymbol }} each
-                        }
-                    </p>
-                </div>
-                <div class="flex gap-3">
-                    <button class="text-blue-700 underline" [disabled]="saving" (click)="edit(rule)" type="button">Edit</button>
-                    <button class="text-red-700 underline" [disabled]="saving" (click)="delete(rule)" type="button">Delete</button>
-                </div>
-            </div>
-        } @empty {
-            <p class="text-sm text-gray-600">No linked-item rules yet.</p>
-        }
-        @if (draft; as input) {
-            <form class="space-y-3 rounded border border-gray-200 p-3 text-sm" #form="ngForm" (ngSubmit)="save()">
-                <fieldset class="grid gap-3 sm:grid-cols-2" [disabled]="saving">
-                    <label class="block">
-                        Source scope
-                        <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.sourcePackagingId" name="sourcePackaging">
-                            <option [ngValue]="null">Item default</option>
-                            @for (packaging of sourcePackages; track packaging.id) {
-                                @if (!packaging.isArchived || input.sourcePackagingId === packaging.id) {
-                                    <option [ngValue]="packaging.id" [disabled]="packaging.isArchived">{{ scopeLabel(packaging.id) }}</option>
+@if (!asCompanion || rules.length) {
+    <app-section [class]="sectionClass" [header]="asCompanion ? 'Linked-item rules (as companion)' : 'Linked-item rules'">
+        <div class="space-y-3">
+            <p class="text-sm text-gray-600">
+                @if (asCompanion) {
+                    These rules add or suggest this item when the listed source items are purchased.
+                } @else {
+                    Add or suggest companion purchases, such as a deposit or service charge. A package rule overrides the item default for the same companion.
+                }
+            </p>
+            @if (loading) {
+                <p class="text-sm text-gray-600" role="status">Loading linked-item rules…</p>
+            } @else if (loadError) {
+                <p class="text-sm text-red-700" role="alert">
+                    Could not load linked-item rules. <button class="underline" (click)="load()" type="button">Retry</button>
+                </p>
+            } @else {
+                @for (rule of rules; track rule.id) {
+                    <div class="flex flex-wrap items-start justify-between gap-2 rounded border border-gray-200 p-3 text-sm">
+                        <div>
+                            <p class="font-medium">
+                                @if (asCompanion) {
+                                    {{ rule.sourceName }} ·
+                                    {{ rule.sourcePackagingId === null ? 'Item default' : (rule.sourcePackagingName ?? 'Package #' + rule.sourcePackagingId) }}
+                                } @else {
+                                    {{ scopeLabel(rule.sourcePackagingId) }}
                                 }
-                            }
-                        </select>
-                    </label>
-                    <div class="min-w-0">
-                        <label for="linked-companion">Companion item</label>
-                        <ng-select
-                            class="mt-1"
-                            [items]="items"
-                            [ngModel]="input.companionItemId"
-                            [disabled]="saving"
-                            (ngModelChange)="changeCompanion($event)"
-                            name="companionItem"
-                            labelForId="linked-companion"
-                            bindValue="id"
-                            bindLabel="name"
-                            required
-                        ></ng-select>
+                                → {{ rule.companionName }}
+                                {{ rule.companionPackagingName ? ' · ' + rule.companionPackagingName : '' }}
+                            </p>
+                            <p class="text-gray-600">
+                                {{ rule.mode === 'auto' ? 'Automatically add' : 'Suggest' }} · {{ rule.multiplier | number: '1.0-6' }} per
+                                {{ rule.quantityBasis === 'unit' ? 'purchased unit' : 'declared piece' }}
+                                @if (rule.defaultUnitPrice !== null) {
+                                    · {{ rule.defaultUnitPrice | number: '1.2-6' }} {{ rule.currencySymbol }} each
+                                }
+                            </p>
+                        </div>
+                        <div class="flex gap-3">
+                            <button class="text-blue-700 underline" [disabled]="saving" (click)="edit(rule)" type="button">Edit</button>
+                            <button class="text-red-700 underline" [disabled]="saving" (click)="delete(rule)" type="button">Delete</button>
+                        </div>
                     </div>
-                    <label>
-                        Companion packaging
-                        <select
-                            class="mt-1 block w-full rounded border-gray-300"
-                            [(ngModel)]="input.companionPackagingId"
-                            [disabled]="loadingPackages || saving"
-                            name="companionPackaging"
-                        >
-                            <option [ngValue]="null">No packaging</option>
-                            @for (packaging of companionPackages; track packaging.id) {
-                                @if (!packaging.isArchived || input.companionPackagingId === packaging.id) {
-                                    <option [ngValue]="packaging.id" [disabled]="packaging.isArchived">
-                                        {{ packagingLabel(packaging) }}{{ packaging.isArchived ? ' (archived)' : '' }}
-                                    </option>
-                                }
+                } @empty {
+                    <p class="text-sm text-gray-600">No linked-item rules yet.</p>
+                }
+                @if (draft; as input) {
+                    <form class="space-y-3 rounded border border-gray-200 p-3 text-sm" #form="ngForm" (ngSubmit)="save()">
+                        @if (asCompanion) {
+                            <p class="font-medium">Source item: {{ editingRule?.sourceName }}</p>
+                        }
+                        <fieldset class="grid gap-3 sm:grid-cols-2" [disabled]="saving || (asCompanion && loadingPackages)">
+                            <label class="block">
+                                Source scope
+                                <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.sourcePackagingId" name="sourcePackaging">
+                                    <option [ngValue]="null">Item default</option>
+                                    @for (packaging of sourcePackages; track packaging.id) {
+                                        @if (!packaging.isArchived || input.sourcePackagingId === packaging.id) {
+                                            <option [ngValue]="packaging.id" [disabled]="packaging.isArchived">{{ scopeLabel(packaging.id) }}</option>
+                                        }
+                                    }
+                                </select>
+                            </label>
+                            @if (asCompanion) {
+                                <div>
+                                    <p>Companion item</p>
+                                    <p class="mt-1 font-medium">{{ editingRule?.companionName }}</p>
+                                </div>
+                            } @else {
+                                <div class="min-w-0">
+                                    <label for="linked-companion">Companion item</label>
+                                    <ng-select
+                                        class="mt-1"
+                                        [items]="items"
+                                        [ngModel]="input.companionItemId"
+                                        [disabled]="saving"
+                                        (ngModelChange)="changeCompanion($event)"
+                                        name="companionItem"
+                                        labelForId="linked-companion"
+                                        bindValue="id"
+                                        bindLabel="name"
+                                        required
+                                    ></ng-select>
+                                </div>
                             }
-                        </select>
-                    </label>
-                    <label>
-                        Mode
-                        <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.mode" name="mode">
-                            <option value="auto">Automatically add when priced</option>
-                            <option value="suggest">Suggest</option>
-                        </select>
-                    </label>
-                    <label>
-                        Quantity basis
-                        <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.quantityBasis" name="quantityBasis">
-                            <option value="unit">Per purchased unit</option>
-                            <option value="piece">Per declared piece in the package</option>
-                        </select>
-                    </label>
-                    <label>
-                        Quantity multiplier
-                        <input
-                            class="mt-1 block w-full rounded border-gray-300"
-                            [(ngModel)]="input.multiplier"
-                            name="multiplier"
-                            type="text"
-                            inputmode="decimal"
-                            coinageNumber
-                            numberPrecision="6"
-                            min="0.000001"
-                            required
-                        />
-                    </label>
-                    <label>
-                        Default unit price (optional)
-                        <input
-                            class="mt-1 block w-full rounded border-gray-300"
-                            [(ngModel)]="input.defaultUnitPrice"
-                            name="defaultUnitPrice"
-                            type="text"
-                            inputmode="decimal"
-                            coinageNumber
-                            numberPrecision="6"
-                            min="0"
-                        />
-                    </label>
-                    <label>
-                        Currency
-                        <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.currencySymbol" name="currency">
-                            <option [ngValue]="null">No default price</option>
-                            @for (currency of currencies; track currency) {
-                                <option [ngValue]="currency">{{ currency }}</option>
-                            }
-                        </select>
-                    </label>
-                </fieldset>
-                <div class="flex gap-3">
-                    <button
-                        class="rounded bg-blue-600 px-3 py-1.5 text-white disabled:opacity-50"
-                        [disabled]="saving || loadingPackages || form.invalid"
-                        type="submit"
-                    >
-                        Save rule
+                            <label>
+                                Companion packaging
+                                <select
+                                    class="mt-1 block w-full rounded border-gray-300"
+                                    [(ngModel)]="input.companionPackagingId"
+                                    [disabled]="loadingPackages || saving"
+                                    name="companionPackaging"
+                                >
+                                    <option [ngValue]="null">No packaging</option>
+                                    @for (packaging of companionPackages; track packaging.id) {
+                                        @if (!packaging.isArchived || input.companionPackagingId === packaging.id) {
+                                            <option [ngValue]="packaging.id" [disabled]="packaging.isArchived">
+                                                {{ packagingLabel(packaging) }}{{ packaging.isArchived ? ' (archived)' : '' }}
+                                            </option>
+                                        }
+                                    }
+                                </select>
+                            </label>
+                            <label>
+                                Mode
+                                <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.mode" name="mode">
+                                    <option value="auto">Automatically add when priced</option>
+                                    <option value="suggest">Suggest</option>
+                                </select>
+                            </label>
+                            <label>
+                                Quantity basis
+                                <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.quantityBasis" name="quantityBasis">
+                                    <option value="unit">Per purchased unit</option>
+                                    <option value="piece">Per declared piece in the package</option>
+                                </select>
+                            </label>
+                            <label>
+                                Quantity multiplier
+                                <input
+                                    class="mt-1 block w-full rounded border-gray-300"
+                                    [(ngModel)]="input.multiplier"
+                                    name="multiplier"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
+                                    min="0.000001"
+                                    required
+                                />
+                            </label>
+                            <label>
+                                Default unit price (optional)
+                                <input
+                                    class="mt-1 block w-full rounded border-gray-300"
+                                    [(ngModel)]="input.defaultUnitPrice"
+                                    name="defaultUnitPrice"
+                                    type="text"
+                                    inputmode="decimal"
+                                    coinageNumber
+                                    numberPrecision="6"
+                                    min="0"
+                                />
+                            </label>
+                            <label>
+                                Currency
+                                <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.currencySymbol" name="currency">
+                                    <option [ngValue]="null">No default price</option>
+                                    @for (currency of currencies; track currency) {
+                                        <option [ngValue]="currency">{{ currency }}</option>
+                                    }
+                                </select>
+                            </label>
+                        </fieldset>
+                        @if (packageLoadError) {
+                            <p class="text-sm text-red-700" role="alert">
+                                Could not load rule options. <button class="underline" (click)="loadEditOptions()" type="button">Retry</button>
+                            </p>
+                        }
+                        <div class="flex gap-3">
+                            <button
+                                class="rounded bg-blue-600 px-3 py-1.5 text-white disabled:opacity-50"
+                                [disabled]="saving || loadingPackages || packageLoadError || form.invalid"
+                                type="submit"
+                            >
+                                Save rule
+                            </button>
+                            <button class="text-blue-700 underline" [disabled]="saving" (click)="cancelEdit()" type="button">Cancel</button>
+                        </div>
+                    </form>
+                } @else if (!asCompanion) {
+                    <button class="rounded bg-blue-600 px-3 py-1.5 text-sm text-white disabled:opacity-50" [disabled]="saving" (click)="edit()" type="button">
+                        Add linked-item rule
                     </button>
-                    <button class="text-blue-700 underline" [disabled]="saving" (click)="draft = undefined; error = ''" type="button">Cancel</button>
-                </div>
-            </form>
-        } @else {
-            <button class="rounded bg-blue-600 px-3 py-1.5 text-sm text-white disabled:opacity-50" [disabled]="saving" (click)="edit()" type="button">
-                Add linked-item rule
-            </button>
-        }
-        @if (error) {
-            <p class="text-sm text-red-700" role="alert">{{ error }}</p>
-        }
-    }
-</div>
+                }
+                @if (error) {
+                    <p class="text-sm text-red-700" role="alert">{{ error }}</p>
+                }
+            }
+        </div>
+    </app-section>
+} @else if (loadError) {
+    <p class="text-sm text-red-700" role="alert">
+        Could not check whether this item is used as a companion. <button class="underline" (click)="load()" type="button">Retry</button>
+    </p>
+}

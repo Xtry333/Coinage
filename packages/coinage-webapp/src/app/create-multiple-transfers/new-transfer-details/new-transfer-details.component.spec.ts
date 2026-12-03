@@ -4,6 +4,8 @@ import { ActivatedRoute } from '@angular/router';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 
+import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
+import { CoinageDataService } from '../../services/coinage.data-service';
 import { NewTransferDetailsComponent } from './new-transfer-details.component';
 
 describe('NewTransferDetailsComponent', () => {
@@ -36,5 +38,18 @@ describe('NewTransferDetailsComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('clears a last-used contractor that is no longer available for new transfers', () => {
+        const data = TestBed.inject(CoinageDataService);
+        jest.spyOn(data, 'getContractorList').mockReturnValue(of([{ id: 1, name: 'Bakery' }]));
+        jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(of([]));
+        jest.spyOn(TestBed.inject(CoinageStorageService), 'getNumber').mockReturnValue(2);
+        const emit = jest.spyOn(component.detailsChanged, 'emit');
+
+        component.ngOnInit();
+
+        expect(component.contractors.map(({ id }) => id)).toEqual([1]);
+        expect(emit).toHaveBeenCalledWith(expect.objectContaining({ contractorId: undefined }));
     });
 });

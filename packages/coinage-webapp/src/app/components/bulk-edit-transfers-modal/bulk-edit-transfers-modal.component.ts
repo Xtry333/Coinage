@@ -42,7 +42,7 @@ export class BulkEditTransfersModalComponent implements OnInit {
     private loadDropdownData(): void {
         Rx.zip(
             this.coinageData.getCategoryList(),
-            this.coinageData.getContractorList(),
+            this.coinageData.getContractorList(true),
             this.coinageData.getAllAvailableAccounts(),
             this.coinageData.getAllSchedules(),
             this.coinageData.getAllReceipts(),

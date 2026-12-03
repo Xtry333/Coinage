@@ -82,7 +82,7 @@ describe('TransferDetailsComponent', () => {
 
     it('should show page', () => {});
 
-    it('opens a prefilled duplicate, discards it on cancel, and saves the reviewed copy once on submit', async () => {
+    it.each([false, true])('opens and saves a reviewed duplicate with an archived original contractor: %s', async (archived) => {
         const data = TestBed.inject(CoinageDataService);
         const pending = new Subject<BaseResponseDTO>();
         const save = jest.spyOn(data, 'postDuplicateTransfer').mockReturnValue(pending);
@@ -96,7 +96,7 @@ describe('TransferDetailsComponent', () => {
         ];
         original.items = [{ id: 6, itemName: 'Apples', unit: 'Units', amount: 1, unitPrice: 3, totalPrice: 3, setDiscount: 0, transferItemId: 7, tags: [] }];
         jest.spyOn(data, 'getCategoryList').mockReturnValue(of([{ id: original.categoryId, name: 'Groceries' }]));
-        jest.spyOn(data, 'getContractorList').mockReturnValue(of([{ id: 1, name: 'Abc' }]));
+        jest.spyOn(data, 'getContractorList').mockReturnValue(of(archived ? [] : [{ id: 1, name: 'Abc' }]));
         jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(of([original.originAccount]));
         jest.spyOn(data, 'getAllItems').mockResolvedValue([]);
 
@@ -166,6 +166,7 @@ describe('TransferDetailsComponent', () => {
                     name: 'Edited copy',
                     amount: original.amount,
                     date: original.date,
+                    contractorId: archived ? null : original.contractorId,
                     targetAccountId: null,
                     sourceEditedDate: original.editedDate,
                     tagIds: [4],

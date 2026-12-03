@@ -10,4 +10,7 @@ export class Contractor {
 
     @Column({ type: 'boolean', nullable: false, default: true })
     public isActive!: boolean;
+
+    @Column({ type: 'boolean', name: 'is_archived', nullable: false, default: false })
+    public isArchived!: boolean;
 }

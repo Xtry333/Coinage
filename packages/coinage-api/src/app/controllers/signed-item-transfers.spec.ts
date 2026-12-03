@@ -22,6 +22,7 @@ import { TransferDao } from '../daos/transfer.dao';
 import { TransferItemDao } from '../daos/transferItem.dao';
 import { Account } from '../entities/Account.entity';
 import { Category, TransferTypeEnum } from '../entities/Category.entity';
+import { Contractor } from '../entities/Contractor.entity';
 import { Item } from '../entities/Item.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { Receipt } from '../entities/Receipt.entity';
@@ -117,6 +118,7 @@ describe('signed items across transfer and receipt endpoints', () => {
             external,
             user,
             categories,
+            contractors,
             receipts,
             receipt,
             items,
@@ -289,6 +291,33 @@ describe('signed items across transfer and receipt endpoints', () => {
                 ]),
             ),
         ).rejects.toThrow('must not be negative');
+        expect(context.transferDao.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects new transfers and receipt confirmations using an archived contractor', async () => {
+        const context = setup();
+        context.contractors.getById.mockResolvedValue(Object.assign(new Contractor(), { id: 5, isArchived: true }));
+        const date = '2026-11-27';
+        await expect(
+            context.transferController.saveTransferObject(
+                context.user,
+                new CreateEditTransferModelDTO(undefined, 'Shopping', 5, 2, 5, 1, new Date(date), null, [], 17),
+            ),
+        ).rejects.toThrow('archived');
+        await expect(
+            context.transferController.createTransfersFromAdvancedObject(
+                context.user,
+                new CreateMultipleTransfersDTO('Shopping', 5, 2, 5, 1, new Date(date), null, [new ExistingItem(10, 1, 5, 5, 0)]),
+            ),
+        ).rejects.toThrow('archived');
+        await expect(
+            context.receiptController.confirmReceipt(context.user, 4, {
+                originAccountId: 1,
+                date,
+                contractorId: 5,
+                items: [{ itemId: 10, name: 'Product', price: 5, quantity: 1, isNew: false, included: true }],
+            }),
+        ).rejects.toThrow('archived');
         expect(context.transferDao.save).not.toHaveBeenCalled();
     });
 

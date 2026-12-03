@@ -301,6 +301,7 @@ export class TransferController {
         const directTags = requestBody.tagIds !== undefined ? await this.tagDao.getByIds(requestBody.tagIds) : [];
         const items = await this.itemsService.getByIds([...new Set(requestBody.items.map((item) => item.itemId))]);
         const contractor = requestBody.contractorId !== null ? await this.contractorDao.getById(requestBody.contractorId) : null;
+        if (contractor?.isArchived) throw new BadRequestException('Select a contractor that is not archived.');
         const account = await this.accountDao.getById(requestBody.originAccountId);
         const byItemId = new Map(items.map((item) => [item.id, item.categoryId]));
 
@@ -387,6 +388,9 @@ export class TransferController {
         const account = await this.accountDao.getById(transfer.originAccountId);
         const targetAccount = await this.accountDao.getById(transfer.targetAccountId ?? 17);
         const contractor = transfer.contractorId !== null ? await this.contractorDao.getById(transfer.contractorId) : null;
+        if (contractor?.isArchived && (duplicate || transfer.id === undefined)) {
+            throw new BadRequestException('Select a contractor that is not archived.');
+        }
         const receipt = !duplicate && transfer.receiptId !== null ? await this.receiptDao.getById(transfer.receiptId) : null;
 
         return this.transferDao.transaction(async (manager) => {

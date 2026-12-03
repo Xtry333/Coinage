@@ -91,6 +91,8 @@
                 <app-item-packaging [itemId]="item.id" [readonly]="true" [allowPurchases]="!item.isArchived" [lastPurchases]="lastPurchases" (purchase)="openQuickAdd($event)"></app-item-packaging>
             </app-section>
 
+            <app-item-link-rules class="block empty:hidden" [itemId]="item.id" [asCompanion]="true"></app-item-link-rules>
+
             <!-- Transfers with Item Table -->
             <app-transfer-items-table [header]="'Transfers with Item'" [transfersWithItem]="item.transfersWithItems" [item]="item" [allowRepeat]="!item.isArchived" (repeatPurchase)="openQuickAdd(undefined, $event)"></app-transfer-items-table>
 

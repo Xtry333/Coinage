@@ -14,11 +14,19 @@
             <div>
                 <span class="text-gray-500">Contractor</span>
                 <p class="font-medium">
-                    {{ aiData.normalized.contractorName ?? 'Unknown' }}
-                    @if (aiData.normalized.isNewContractor) {
-                        <span class="ml-1 rounded bg-yellow-100 px-1.5 py-0.5 text-xs text-yellow-700">New</span>
-                    } @else {
+                    {{ contractorName ?? 'Unknown' }}
+                    @if (contractorLookup === 'loading') {
+                        <span class="ml-1 text-xs text-gray-500" role="status">Checking…</span>
+                    } @else if (contractorLookup === 'failed') {
+                        <span class="ml-1 text-xs text-red-700" role="alert">
+                            Could not check contractor. <button class="underline" (click)="loadContractor()" type="button">Retry</button>
+                        </span>
+                    } @else if (contractor) {
                         <span class="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-700">Matched</span>
+                    } @else if (aiData.normalized.contractorId !== null) {
+                        <span class="ml-1 text-xs text-gray-600">Unavailable; transfers will have no contractor.</span>
+                    } @else if (aiData.normalized.isNewContractor) {
+                        <span class="ml-1 rounded bg-yellow-100 px-1.5 py-0.5 text-xs text-yellow-700">New</span>
                     }
                 </p>
             </div>
@@ -303,6 +311,7 @@
             class="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             [disabled]="
                 isSubmitting ||
+                contractorLookup !== 'ready' ||
                 !selectedOriginAccountId ||
                 includedItems.length === 0 ||
                 totalAmount < 0 ||

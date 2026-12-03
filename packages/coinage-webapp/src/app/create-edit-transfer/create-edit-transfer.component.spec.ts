@@ -105,6 +105,8 @@ describe('CreateEditTransferComponent', () => {
                 date: new Date('2026-11-01'),
                 originAccount: { id: 1, name: 'Cash' },
                 targetAccount: { id: 2, name: 'Shop' },
+                contractorId: 3,
+                contractor: 'Closed Store',
                 items: [],
             }),
         );
@@ -115,9 +117,9 @@ describe('CreateEditTransferComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         const textarea: HTMLTextAreaElement = fixture.nativeElement.querySelector('textarea#description');
-        expect(component.contractors.map(({ name }) => name)).toEqual(['Bakery', 'Market']);
+        expect(component.contractors.map(({ name }) => name)).toEqual(['Bakery', 'Closed Store', 'Market']);
         const targetAccount = fixture.debugElement.query(By.css('ng-select[name="targetAccount"]')).injector.get(NgSelectComponent);
-        expect(targetAccount.items().map(({ name }) => name)).toEqual(['Contractor', 'Cash', 'Shop', 'Wallet']);
+        expect(targetAccount.items().map(({ name }) => name)).toEqual(['Closed Store [Contractor]', 'Cash', 'Shop', 'Wallet']);
         expect(fixture.nativeElement.querySelector('#name').value).toBe('Shopping');
         expect(textarea.value).toBe('First line.\nSecond line.');
         expect(textarea.getAttribute('autocomplete')).toBe('off');
@@ -125,7 +127,7 @@ describe('CreateEditTransferComponent', () => {
         textarea.dispatchEvent(new Event('input'));
         await fixture.whenStable();
         component.onClickSaveTransfer();
-        expect(save.mock.calls[0][0]).toMatchObject({ name: 'Shopping', description: 'Updated notes.\nSecond line.' });
+        expect(save.mock.calls[0][0]).toMatchObject({ name: 'Shopping', description: 'Updated notes.\nSecond line.', contractorId: 3 });
         textarea.value = '';
         textarea.dispatchEvent(new Event('input'));
         await fixture.whenStable();

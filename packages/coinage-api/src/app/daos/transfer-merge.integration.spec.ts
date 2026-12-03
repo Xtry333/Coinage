@@ -223,6 +223,12 @@ integration('saving Quick Add purchases and companions on PostgreSQL', () => {
         await expect(linkedItems.save(43, input)).rejects.toThrow('belongs to the item');
         const rule = await linkedItems.save(42, input);
         expect(await linkedItems.list(42)).toContainEqual(expect.objectContaining({ id: rule.id, companionName: 'Service charge' }));
+        expect(await linkedItems.list(43, true)).toMatchObject([
+            { sourceItemId: 42, sourceName: 'Soda', sourcePackagingName: null, companionItemId: 43 },
+            { sourceItemId: 42, sourceName: 'Soda', sourcePackagingName: '12-pack', companionItemId: 43 },
+            { sourceItemId: 42, sourceName: 'Soda', sourcePackagingName: 'Can', companionItemId: 43 },
+        ]);
+        await expect(linkedItems.list(42, true)).resolves.toEqual([]);
         await expect(linkedItems.save(42, input)).rejects.toThrow('already has a rule');
 
         const lines = [{ itemId: 42, packagingId: 11, quantity: 1, unitPrice: 3 }];

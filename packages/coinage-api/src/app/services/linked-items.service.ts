@@ -36,14 +36,14 @@ export interface ResolvedCompanion {
 export class LinkedItemsService {
     public constructor(private readonly dataSource: DataSource) {}
 
-    public async list(itemId: number): Promise<ItemLinkRuleDTO[]> {
+    public async list(itemId: number, asCompanion = false): Promise<ItemLinkRuleDTO[]> {
         const rules = await this.dataSource.getRepository(ItemLinkRule).find({
-            where: { sourceItemId: itemId },
-            relations: { companionItem: true, companionPackaging: true },
+            where: asCompanion ? { companionItemId: itemId } : { sourceItemId: itemId },
+            relations: { sourceItem: true, sourcePackaging: true, companionItem: true, companionPackaging: true },
             loadEagerRelations: false,
             order: { id: 'ASC' },
         });
-        return rules.map((rule) => this.toDTO(rule, rule.companionItem, rule.companionPackaging));
+        return rules.map((rule) => this.toDTO(rule));
     }
 
     public async currencies(): Promise<string[]> {
@@ -60,7 +60,7 @@ export class LinkedItemsService {
         }
         try {
             return await this.dataSource.transaction(async (manager) => {
-                await this.lockSource(manager, itemId);
+                const sourceItem = await this.lockSource(manager, itemId);
                 const items = manager.getRepository(Item);
                 const companion = await items.findOne({ where: { id: input.companionItemId }, loadEagerRelations: false });
                 if (!companion || companion.isArchived) throw new BadRequestException('Select an active companion item.');
@@ -87,7 +87,7 @@ export class LinkedItemsService {
                         mode: input.mode,
                     }),
                 );
-                return this.toDTO(saved, companion, companionPackaging);
+                return this.toDTO({ ...saved, sourceItem, sourcePackaging, companionItem: companion, companionPackaging });
             });
         } catch (error) {
             if (error instanceof QueryFailedError && (error.driverError as { code?: string }).code === '23505') {
@@ -287,9 +287,10 @@ export class LinkedItemsService {
         return line.quantity > 0 && line.unitPrice >= 0;
     }
 
-    private async lockSource(manager: EntityManager, id: number): Promise<void> {
+    private async lockSource(manager: EntityManager, id: number): Promise<Item> {
         const item = await manager.getRepository(Item).findOne({ where: { id }, loadEagerRelations: false, lock: { mode: 'pessimistic_write' } });
         if (!item) throw new NotFoundException('Item not found.');
+        return item;
     }
 
     private async activePackaging(manager: EntityManager, id: number | null, itemId: number): Promise<ItemPackaging | null> {
@@ -302,9 +303,10 @@ export class LinkedItemsService {
         return packaging;
     }
 
-    private toDTO(rule: ItemLinkRule, companion: Item, packaging: ItemPackaging | null): ItemLinkRuleDTO {
+    private toDTO(rule: ItemLinkRule): ItemLinkRuleDTO {
         return {
             id: rule.id,
+            sourceItemId: rule.sourceItemId,
             sourcePackagingId: rule.sourcePackagingId,
             companionItemId: rule.companionItemId,
             companionPackagingId: rule.companionPackagingId,
@@ -313,8 +315,10 @@ export class LinkedItemsService {
             defaultUnitPrice: rule.defaultUnitPrice,
             currencySymbol: rule.currencySymbol,
             mode: rule.mode,
-            companionName: this.itemName(companion),
-            companionPackagingName: packaging?.name ?? null,
+            sourceName: this.itemName(rule.sourceItem),
+            sourcePackagingName: rule.sourcePackaging?.name ?? null,
+            companionName: this.itemName(rule.companionItem),
+            companionPackagingName: rule.companionPackaging?.name ?? null,
         };
     }
 

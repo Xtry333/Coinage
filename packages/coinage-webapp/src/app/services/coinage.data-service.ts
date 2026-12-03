@@ -156,8 +156,10 @@ export class CoinageDataService {
         return this.http.get<CategoryDTO[]>(`${CoinageDataService.API_URL}category/list`);
     }
 
-    public getContractorList(): Observable<ContractorDTO[]> {
-        return this.http.get<ContractorDTO[]>(`${CoinageDataService.API_URL}contractor/list`);
+    public getContractorList(includeArchived = false): Observable<ContractorDTO[]> {
+        return this.http.get<ContractorDTO[]>(`${CoinageDataService.API_URL}contractor/list`, {
+            params: includeArchived ? { includeArchived: true } : {},
+        });
     }
 
     public getTags(): Observable<TagDTO[]> {
@@ -231,8 +233,9 @@ export class CoinageDataService {
         return lastValueFrom(this.http.get<ItemPackagingDTO[]>(`${CoinageDataService.API_URL}items/${itemId}/packaging`));
     }
 
-    public getItemLinkRules(itemId: number): Promise<ItemLinkRuleDTO[]> {
-        return lastValueFrom(this.http.get<ItemLinkRuleDTO[]>(`${CoinageDataService.API_URL}items/${itemId}/linked-item-rules`));
+    public getItemLinkRules(itemId: number, asCompanion = false): Promise<ItemLinkRuleDTO[]> {
+        const url = `${CoinageDataService.API_URL}items/${itemId}/linked-item-rules`;
+        return lastValueFrom(this.http.get<ItemLinkRuleDTO[]>(asCompanion ? `${url}/as-companion` : url));
     }
 
     public saveItemLinkRule(itemId: number, rule: ItemLinkRuleInput, id?: number): Promise<ItemLinkRuleDTO> {

@@ -232,7 +232,6 @@ export class ReceiptsController {
         @Body() body: ConfirmReceiptDTO,
     ): Promise<BaseResponseDTO> {
         const account = await this.accountDao.getById(body.originAccountId);
-        const contractor = body.contractorId ? await this.contractorDao.getById(body.contractorId) : null;
         const date = new Date(body.date);
 
         if (!body.items.some((item) => item.included)) {
@@ -248,6 +247,9 @@ export class ReceiptsController {
                 });
                 if (transfers.length) return { insertedIds: transfers.map((transfer) => transfer.id) };
             }
+            const contractor = body.contractorId ? await this.contractorDao.getById(body.contractorId, manager) : null;
+            if (contractor?.isArchived) throw new BadRequestException('The contractor has been archived. Reload the receipt before confirming.');
+
             // Unchecked lines can suppress an automatic duplicate but cannot be linked or saved.
             const companions = await this.linkedItems.resolve(
                 body.items.map((item) => ({

@@ -1,11 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnDestroy, OnInit, Output, QueryList, ViewChildren } from '@angular/core';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
 
 import {
     AccountDTO,
     ConfirmReceiptDTO,
     ConfirmReceiptItemDTO,
+    ContractorDTO,
     convertPackagingPurchase,
     ItemPackagingDTO,
     measurementUnitLabel,
@@ -48,6 +50,8 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     @Output() public retryRequested = new EventEmitter<void>();
 
     public accounts: AccountDTO[] = [];
+    public contractor?: ContractorDTO;
+    public contractorLookup: 'ready' | 'loading' | 'failed' = 'ready';
     public selectedOriginAccountId?: number;
     public overrideDate = '';
     public items: ReviewItem[] = [];
@@ -72,12 +76,13 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     }
 
     public ngOnInit(): void {
+        const normalized = this.aiData.normalized;
         this.dataService.getAllAvailableAccounts().subscribe((accounts) => {
             this.accounts = accounts;
             this.refreshLinkedItems();
         });
+        void this.loadContractor();
 
-        const normalized = this.aiData.normalized;
         this.overrideDate = normalized.date ?? '';
         this.items = normalized.items.map((item) => ({
             ...item,
@@ -87,6 +92,24 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
             _total: roundMoney(item.price * item.quantity),
         }));
         this.refreshLinkedItems();
+    }
+
+    public get contractorName(): string | null {
+        return this.contractor?.name ?? this.aiData.normalized.contractorName;
+    }
+
+    public async loadContractor(): Promise<void> {
+        const { contractorId } = this.aiData.normalized;
+        if (contractorId == null || this.contractorLookup === 'loading') return;
+
+        this.contractorLookup = 'loading';
+        try {
+            const contractors = await firstValueFrom(this.dataService.getContractorList());
+            this.contractor = contractors.find(({ id }) => id === contractorId);
+            this.contractorLookup = 'ready';
+        } catch {
+            this.contractorLookup = 'failed';
+        }
     }
 
     public get includedItems(): ReviewItem[] {
@@ -257,7 +280,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     }
 
     public async onConfirm(): Promise<void> {
-        if (this.isSubmitting) return;
+        if (this.isSubmitting || this.contractorLookup !== 'ready') return;
         if (!this.selectedOriginAccountId) {
             this.notificationService.push({ title: 'Error', message: 'Please select an account' });
             return;
@@ -292,7 +315,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         const dto: ConfirmReceiptDTO = {
             originAccountId: this.selectedOriginAccountId,
             date: this.overrideDate,
-            contractorId: this.aiData.normalized.contractorId,
+            contractorId: this.contractor?.id ?? null,
             items: this.items.map((item): ConfirmReceiptItemDTO => ({
                 itemId: item.itemId,
                 name: item.name,

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DeleteResult, Equal, Repository, UpdateResult } from 'typeorm';
+import { DeleteResult, EntityManager, Equal, Repository, UpdateResult } from 'typeorm';
 
 import { BaseDao } from './base.dao';
 import { Contractor } from '../entities/Contractor.entity';
@@ -11,13 +11,13 @@ export class ContractorDao extends BaseDao {
         super();
     }
 
-    public async getById(id: number): Promise<Contractor> {
-        const contractor = await this.contractorRepository.findOneBy({ id: Equal(id) });
+    public async getById(id: number, manager?: EntityManager): Promise<Contractor> {
+        const contractor = await (manager?.getRepository(Contractor) ?? this.contractorRepository).findOneBy({ id: Equal(id) });
         return this.validateNotNullById(Contractor.name, id, contractor);
     }
 
-    public async getActive(): Promise<Contractor[]> {
-        return await this.contractorRepository.findBy({ isActive: true });
+    public async getActive(includeArchived = false): Promise<Contractor[]> {
+        return this.contractorRepository.findBy(includeArchived ? [{ isActive: true }, { isArchived: true }] : { isActive: true, isArchived: false });
     }
 
     public async setActive(id: number, value: boolean): Promise<UpdateResult> {

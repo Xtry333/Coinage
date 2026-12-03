@@ -15,6 +15,11 @@ export class LinkedItemsController {
         return this.linkedItems.list(itemId);
     }
 
+    @Get('items/:itemId/linked-item-rules/as-companion')
+    public listAsCompanion(@Param('itemId', ParseIntPipe) itemId: number) {
+        return this.linkedItems.list(itemId, true);
+    }
+
     @Post('items/:itemId/linked-item-rules')
     public create(@Param('itemId', ParseIntPipe) itemId: number, @Body() input: ItemLinkRuleInput) {
         return this.linkedItems.save(itemId, input);

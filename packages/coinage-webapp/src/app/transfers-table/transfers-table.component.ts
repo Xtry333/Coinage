@@ -161,7 +161,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
             }
             Rx.zip(
                 this.dataService.getCategoryList(),
-                this.dataService.getContractorList(),
+                this.dataService.getContractorList(true),
                 this.dataService.getAllAvailableAccounts(),
                 this.dataService.getTags(),
             ).subscribe(([categories, contractors, accounts, tags]) => {

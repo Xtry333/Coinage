@@ -66,7 +66,8 @@ export class NewTransferDetailsComponent implements OnInit {
                 this.accounts = [...accounts].sort(compareOptionNames);
 
                 this.selected.originAccountId = this.storage.getNumber(NewTransferDetailsComponent.LAST_USED_ACCOUNT, StorageScope.Persistent);
-                this.selected.contractorId = this.storage.getNumber(NewTransferDetailsComponent.LAST_USED_CONTRACTOR, StorageScope.Persistent);
+                const lastUsedContractor = this.storage.getNumber(NewTransferDetailsComponent.LAST_USED_CONTRACTOR, StorageScope.Persistent);
+                this.selected.contractorId = contractors.find(({ id }) => id === lastUsedContractor)?.id;
                 this.selected.transferDate = this.todayInputFormat;
                 this.detailsChanged.emit(this.selected);
             });

@@ -17,9 +17,8 @@ import { SectionComponent } from './section/section.component';
 import { TagSelectorComponent } from './tag-selector/tag-selector.component';
 
 @NgModule({
-    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective, NumberInputDirective],
+    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective, NumberInputDirective, SectionComponent],
     declarations: [
-        SectionComponent,
         ModalComponent,
         ChartComponent,
         AutoPaginationComponent,
