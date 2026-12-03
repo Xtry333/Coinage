@@ -56,7 +56,11 @@ export class TransferCreationService {
                 item.tags,
                 item.packagingId,
             ),
-            { packagingQuantityUnit: item.packagingId == null ? undefined : item.packagingQuantityUnit, linkedItems: item.linkedItems },
+            {
+                packagingQuantityUnit: item.packagingId == null ? undefined : item.packagingQuantityUnit,
+                quantityIsMeasured: item.packagingId == null && !!item.packagingQuantityUnit,
+                linkedItems: item.linkedItems,
+            },
         );
     }
 

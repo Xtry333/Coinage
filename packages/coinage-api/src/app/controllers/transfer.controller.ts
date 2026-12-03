@@ -321,7 +321,7 @@ export class TransferController {
                             [],
                             item.packagingId,
                         ),
-                        { linkedItems: item.linkedItems },
+                        { linkedItems: item.linkedItems, quantityIsMeasured: item.quantityIsMeasured },
                     ),
                 ),
                 account.currency?.symbol,

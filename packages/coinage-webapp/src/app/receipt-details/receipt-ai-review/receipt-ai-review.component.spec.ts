@@ -15,10 +15,12 @@ import { ReceiptAiReviewComponent } from './receipt-ai-review.component';
 describe('signed receipt review', () => {
     function setup(contractorId: number | null = null, getContractorList = jest.fn(() => of<ContractorDTO[]>([{ id: 1, name: 'Bakery' }]))) {
         const confirmReceipt = jest.fn().mockResolvedValue({});
+        const previewLinkedItems = jest.fn().mockResolvedValue([[], []]);
         const data = {
             getAllAvailableAccounts: () => of([{ id: 1, name: 'Cash' }]),
             getContractorList,
             confirmReceipt,
+            previewLinkedItems,
         } as unknown as CoinageDataService;
         const notifications = { push: jest.fn() };
         const component = new ReceiptAiReviewComponent(data, notifications as unknown as NotificationService, {} as HttpClient, {} as DomSanitizer);
@@ -47,7 +49,7 @@ describe('signed receipt review', () => {
             },
         };
         component.ngOnInit();
-        return { component, confirmReceipt, notifications };
+        return { component, confirmReceipt, notifications, previewLinkedItems };
     }
 
     it.each([
@@ -330,16 +332,25 @@ describe('signed receipt review', () => {
         expect(confirmReceipt.mock.calls[0][1].items[0]).toMatchObject({ packagingId: 8, quantityUnit: 'g', quantity: 420, price: 0.018 });
     });
 
-    it('still permits an explicit loose save without submitting the retained draft unit', async () => {
-        const { component, confirmReceipt } = setup();
+    it('keeps linked items aware of a measured quantity when saving a receipt line without packaging', async () => {
+        const { component, confirmReceipt, previewLinkedItems } = setup();
+        component.accounts[0].currency = { symbol: 'PLN' };
         component.selectedOriginAccountId = 1;
         component.items[1].included = false;
         const item = component.items[0];
         Object.assign(item, { quantityUnit: 'kg', quantity: 0.42, price: 18, _total: 7.56, needsPackagingConfirmation: true });
         component.onPackagingChanged(item, null);
+        expect(previewLinkedItems.mock.calls[0][0].lines[0]).toMatchObject({ packagingId: null, quantityUnit: null, quantityIsMeasured: true });
+        await Promise.resolve();
         await component.onConfirm();
         expect(item.quantityUnit).toBe('kg');
-        expect(confirmReceipt.mock.calls[0][1].items[0]).toMatchObject({ packagingId: null, quantityUnit: null, quantity: 0.42, price: 18 });
+        expect(confirmReceipt.mock.calls[0][1].items[0]).toMatchObject({
+            packagingId: null,
+            quantityUnit: null,
+            quantityIsMeasured: true,
+            quantity: 0.42,
+            price: 18,
+        });
     });
 
     it('displays the API rejection when a category total is negative despite a positive receipt total', async () => {

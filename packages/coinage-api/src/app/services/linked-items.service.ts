@@ -126,7 +126,10 @@ export class LinkedItemsService {
                 const plan = plans[parentIndex].find(({ rule }) => rule.id === choice.ruleId);
                 if (!plan) throw new ConflictException('Linked-item rules changed. Refresh the linked items and review your choices.');
                 if (choice.existingLineIndex != null) {
-                    if (!plan.option.existingLineIndices.includes(choice.existingLineIndex) || claimed.has(choice.existingLineIndex)) {
+                    if (!plan.option.existingLineIndices.includes(choice.existingLineIndex)) {
+                        throw new BadRequestException(plan.option.issue ?? 'Select a compatible receipt line to link.');
+                    }
+                    if (claimed.has(choice.existingLineIndex)) {
                         throw new BadRequestException('A matching receipt line can only be linked to one purchase line.');
                     }
                     claimed.add(choice.existingLineIndex);
@@ -188,6 +191,9 @@ export class LinkedItemsService {
             if (line.included === false || !this.isPurchase(line) || line.itemId == null) return [];
             const sourcePackage = line.packagingId == null ? undefined : packages.get(line.packagingId);
             if (line.packagingId != null && (!sourcePackage || sourcePackage.itemId !== line.itemId || sourcePackage.isArchived)) return [];
+            const pieceCount = sourcePackage?.itemCount ?? 1;
+            const isMeasured = line.quantityIsMeasured || (sourcePackage?.quantityUnit ?? line.quantityUnit) != null;
+            const hasPieceCount = !isMeasured && Number.isSafeInteger(pieceCount) && pieceCount > 0;
             const applicable = new Map<number, ItemLinkRule>();
             for (const rule of bySource.get(line.itemId) ?? []) {
                 if (rule.sourcePackagingId != null && rule.sourcePackagingId !== line.packagingId) continue;
@@ -195,13 +201,7 @@ export class LinkedItemsService {
             }
             return [...applicable.values()].map((rule) => {
                 const companionPackage = rule.companionPackagingId == null ? undefined : packages.get(rule.companionPackagingId);
-                const count = sourcePackage?.itemCount;
-                const factor =
-                    rule.quantityBasis === 'unit'
-                        ? rule.multiplier
-                        : count != null && Number.isSafeInteger(count) && count > 0
-                          ? count * rule.multiplier
-                          : null;
+                const factor = rule.quantityBasis === 'unit' ? rule.multiplier : hasPieceCount ? pieceCount * rule.multiplier : null;
                 const archived = rule.companionItem.isArchived || companionPackage?.isArchived;
                 const name = this.itemName(rule.companionItem);
                 const matches = matchExisting
@@ -222,6 +222,7 @@ export class LinkedItemsService {
                     : includedMatches.filter((candidateIndex) => {
                           const candidate = lines[candidateIndex];
                           return (
+                              !candidate.quantityIsMeasured &&
                               (candidate.packagingId ?? null) === rule.companionPackagingId &&
                               (candidate.quantityUnit ?? null) === (companionPackage?.quantityUnit ?? null)
                           );
@@ -229,8 +230,9 @@ export class LinkedItemsService {
                 let issue: string | undefined;
                 if (archived) issue = 'The companion item or package is archived. Update the linked-item rule.';
                 else if (includedMatches.length && !existingLineIndices.length)
-                    issue = 'A matching receipt line has different packaging. Review its packaging to link it.';
-                else if (factor === null && !existingLineIndices.length) issue = 'Select packaging with a declared piece count or update the linked-item rule.';
+                    issue = 'A matching receipt line has different packaging or quantity units. Review it before linking.';
+                else if (factor === null && !existingLineIndices.length)
+                    issue = 'Per-piece rules need a usable piece count. Review the purchase basis or update the linked-item rule.';
                 const unitPrice = currencySymbol === rule.currencySymbol ? rule.defaultUnitPrice : null;
                 const canAdd = !archived && !includedMatches.length && factor !== null;
                 return {

@@ -104,9 +104,10 @@ integration('saving Quick Add purchases and companions on PostgreSQL', () => {
         await new AddLinkedItemRules1796256000000().up(runner);
         await runner.query(`
             INSERT INTO product_packaging (id, item_id, name, contained_packaging_id, contained_count)
-                VALUES (12,42,'Can',NULL,NULL), (13,42,'12-pack',12,12);
+                VALUES (12,42,'Can',NULL,NULL), (13,42,'12-pack',12,12), (14,42,'Six-pack',NULL,NULL);
+            INSERT INTO packaging_measurement VALUES (14,'count',6,'pcs');
             INSERT INTO item_link_rule (source_item_id, source_packaging_id, companion_item_id, quantity_basis, multiplier, default_unit_price, currency_symbol, mode)
-                VALUES (42,NULL,43,'unit',1,.5,'PLN','auto'), (42,13,43,'piece',1,.6,'PLN','auto'), (42,12,43,'piece',1,.6,'PLN','auto'),
+                VALUES (42,NULL,43,'piece',1,.5,'PLN','auto'), (42,13,43,'piece',1,.6,'PLN','auto'), (42,12,43,'piece',1,.6,'PLN','auto'),
                        (43,NULL,44,'unit',1,1,'PLN','auto');
         `);
         dao = new TransferDao(runner.manager.getRepository(Transfer), createSpyFromClass(TemplateNameMapperService));
@@ -189,19 +190,30 @@ integration('saving Quick Add purchases and companions on PostgreSQL', () => {
         expect(await runner.query('SELECT id FROM transfer WHERE name = $1', [draft.name])).toEqual([]);
     });
 
-    it('resolves separate purchases, uses the declared multipack count once, and leaves returns independent', async () => {
-        const linkedItems = new LinkedItemsService(source);
+    it('defaults counted purchases to one piece and respects explicit and derived pack counts', async () => {
+        const linkedItems = new LinkedItemsService({ manager: runner.manager } as DataSource);
         const purchases = [
             { itemId: 42, quantity: 12, unitPrice: 3 },
             { itemId: 42, packagingId: 13, quantity: 1, unitPrice: 36 },
-            { itemId: 42, packagingId: 12, quantity: 1, unitPrice: 3 },
+            { itemId: 42, packagingId: 12, quantity: 3, unitPrice: 3 },
+            { itemId: 42, packagingId: 14, quantity: 2, unitPrice: 18 },
+            { itemId: 42, packagingId: 11, quantity: 2, unitPrice: 18 },
+            { itemId: 42, quantityUnit: 'kg', quantity: 2, unitPrice: 18 },
+            { itemId: 42, packagingId: null, quantityIsMeasured: true, quantity: 2, unitPrice: 18 },
             { itemId: 43, quantity: 12, unitPrice: -0.5 },
         ];
+        const options = await linkedItems.preview({ currencySymbol: 'PLN', lines: purchases });
+        expect(options.map((rules) => rules.map((option) => option.quantityFactor))).toEqual([[1], [12], [1], [6], [null], [null], [null], []]);
         expect(await linkedItems.resolve(purchases, 'PLN', runner.manager)).toEqual([
             expect.objectContaining({ parentIndex: 0, itemId: 43, quantity: 12, unitPrice: 0.5, quantityFactor: 1 }),
             expect.objectContaining({ parentIndex: 1, itemId: 43, quantity: 12, unitPrice: 0.6, quantityFactor: 12 }),
+            expect.objectContaining({ parentIndex: 2, itemId: 43, quantity: 3, unitPrice: 0.6, quantityFactor: 1 }),
+            expect.objectContaining({ parentIndex: 3, itemId: 43, quantity: 12, unitPrice: 0.5, quantityFactor: 6 }),
         ]);
         expect(await linkedItems.resolve(purchases, 'EUR', runner.manager)).toEqual([]);
+        expect(await runner.query('SELECT item_count, measurements FROM product_packaging_contents WHERE id = 12')).toEqual([
+            { item_count: null, measurements: [] },
+        ]);
     });
 
     it('validates rule scopes and rejects saving an out-of-date suggestion after a rule edit', async () => {
@@ -242,7 +254,7 @@ integration('saving Quick Add purchases and companions on PostgreSQL', () => {
     });
 
     it('offers an observed receipt deposit instead of a duplicate and preserves its observed price and quantity', async () => {
-        const linkedItems = new LinkedItemsService(source);
+        const linkedItems = new LinkedItemsService({ manager: runner.manager } as DataSource);
         const [product, deposit, returned] = [
             { itemId: 42, quantity: 4, unitPrice: 3 },
             { name: ' KAUCJA ', quantity: 3, unitPrice: 0.55 },
@@ -257,6 +269,16 @@ integration('saving Quick Add purchases and companions on PostgreSQL', () => {
         expect(await linkedItems.resolve([reviewed, deposit, returned], 'PLN', runner.manager, true)).toEqual([
             expect.objectContaining({ parentIndex: 0, existingLineIndex: 1, itemId: 43, quantity: 3, unitPrice: 0.55, quantityFactor: null }),
         ]);
+        const measuredDeposit = { ...deposit, packagingId: null, quantityUnit: null, quantityIsMeasured: true };
+        const [[option]] = await linkedItems.preview({
+            currencySymbol: 'PLN',
+            matchExisting: true,
+            lines: [product, measuredDeposit, returned],
+        });
+        expect(option).toMatchObject({ existingLineIndices: [], canAdd: false, autoAdd: false });
+        await expect(linkedItems.resolve([reviewed, measuredDeposit, returned], 'PLN', runner.manager, true)).rejects.toThrow(
+            'different packaging or quantity units',
+        );
         await expect(linkedItems.resolve([reviewed, deposit, reviewed], 'PLN', runner.manager, true)).rejects.toThrow('one purchase line');
     });
 

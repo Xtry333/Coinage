@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
 
-import { GranularTransferItemChanges, linkedItemQuantity, LinkedItemSourceDTO, roundMoney, ShoppingListItem, TransferAmountMode } from '@app/interfaces';
+import { GranularTransferItemChanges, linkedItemQuantity, roundMoney, ShoppingListItem, TransferAmountMode } from '@app/interfaces';
 
 import { TransferDao } from '../../daos/transfer.dao';
 import { Transfer } from '../../entities/Transfer.entity';
@@ -26,7 +26,7 @@ export class SaveTransfersService {
 
     public async resolveCompanions(
         lines: TransferItem[],
-        inputs: LinkedItemSourceDTO[],
+        inputs: ShoppingListItem[],
         currency: string | undefined,
         manager: EntityManager,
     ): Promise<TransferItem[]> {
@@ -36,6 +36,8 @@ export class SaveTransfersService {
                 packagingId,
                 quantity,
                 unitPrice,
+                quantityUnit: inputs[index].packagingQuantityUnit,
+                quantityIsMeasured: inputs[index].quantityIsMeasured,
                 linkedItems: inputs[index].linkedItems,
             })),
             currency,

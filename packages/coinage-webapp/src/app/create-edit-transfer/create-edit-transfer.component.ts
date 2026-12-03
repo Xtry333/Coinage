@@ -434,6 +434,7 @@ export class CreateEditTransferComponent implements OnInit {
                     row: item,
                     itemId: item.id,
                     packagingId: item.packagingId,
+                    quantityUnit: item.packagingQuantityUnit,
                     quantity: item.amount,
                     unitPrice: item.price,
                     initialSelections: item.linkedItems,

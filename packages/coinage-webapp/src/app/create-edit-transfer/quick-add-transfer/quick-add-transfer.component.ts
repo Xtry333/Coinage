@@ -358,6 +358,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
                     row: this,
                     itemId: this.packagingId !== undefined && !this.item?.isArchived ? this.item?.id : undefined,
                     packagingId: this.packagingId,
+                    quantityUnit: this.numericUnit,
                     quantity: this.quantity,
                     unitPrice: this.price,
                 },

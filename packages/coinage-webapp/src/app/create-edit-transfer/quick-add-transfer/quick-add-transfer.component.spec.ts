@@ -259,11 +259,14 @@ describe('Quick Add transfer', () => {
         selector().select(null);
         component.confirmedLoose = true;
         await render();
+        expect(data.previewLinkedItems).toHaveBeenLastCalledWith(
+            expect.objectContaining({ lines: [expect.objectContaining({ packagingId: null, quantityUnit: 'm3' })] }),
+        );
         data.postCreateSaveTransfer.mockReturnValue(of({ insertedId: 45 }));
         fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
         const request = data.postCreateSaveTransfer.mock.calls[0][0];
         expect(request.id).toBeUndefined();
-        expect(request.items[0]).toMatchObject({ packagingId: null, amount: 2, price: 10.12 });
+        expect(request.items[0]).toMatchObject({ packagingId: null, amount: 2, price: 10.12, quantityIsMeasured: true });
         expect(request.items[0].packagingQuantityUnit).toBeUndefined();
         expect(request.items[0].transferItemId).toBeUndefined();
     });

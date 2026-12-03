@@ -36,12 +36,13 @@ export class LinkedItemsDraft {
 
     public async refresh(lines: DraftLine[], currency: string | undefined, force = false): Promise<void> {
         // The resolver only needs presence and sign. Keep current quantities locally for immediate recalculation while typing.
-        const preview = lines.map(({ itemId, packagingId, name, included, quantityUnit, quantity, unitPrice }): LinkedItemPreviewLine => ({
+        const preview = lines.map(({ itemId, packagingId, name, included, quantityUnit, quantityIsMeasured, quantity, unitPrice }): LinkedItemPreviewLine => ({
             itemId,
             packagingId,
             name,
             included,
             quantityUnit,
+            quantityIsMeasured,
             quantity: quantity != null && quantity > 0 ? 1 : 0,
             unitPrice: unitPrice != null && unitPrice >= 0 ? 0 : -1,
         }));

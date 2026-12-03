@@ -77,6 +77,11 @@ export class LinkedItemSelection {
 }
 
 export class LinkedItemSourceDTO {
+    /** The entered quantity still has a measured basis after choosing no packaging. */
+    @IsOptional()
+    @IsBoolean()
+    public quantityIsMeasured?: boolean;
+
     /** Omitted uses automatic rules; an explicit list contains only the companions the user kept. */
     @IsOptional()
     @IsArray()
@@ -107,6 +112,10 @@ export class LinkedItemPreviewLine {
     @IsOptional()
     @IsString()
     public quantityUnit?: string | null;
+
+    @IsOptional()
+    @IsBoolean()
+    public quantityIsMeasured?: boolean;
 
     @IsNumber()
     @Min(0)

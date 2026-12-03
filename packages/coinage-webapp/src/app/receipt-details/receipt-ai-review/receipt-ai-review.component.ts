@@ -230,6 +230,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
                 name: item.name,
                 packagingId: item.packagingId,
                 quantityUnit: item.packagingId === null ? null : item.quantityUnit,
+                quantityIsMeasured: item.packagingId === null && !!item.quantityUnit,
                 quantity: item.included && item.needsPackagingConfirmation && item.packagingId === undefined ? 0 : item.quantity,
                 unitPrice: item.price,
             })),
@@ -326,9 +327,9 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
                 included: item.included,
                 packagingId: item.packagingId,
                 linkedItems: this.linkedItems.selections(item),
-                // Explicitly loose purchases have no persisted unit. Retaining
-                // the draft basis above is only for a later package reselection.
+                // Loose purchases omit the stored unit but still use the draft basis for linked items.
                 quantityUnit: item.packagingId === null ? null : item.quantityUnit,
+                quantityIsMeasured: item.packagingId === null && !!item.quantityUnit,
             })),
         };
 

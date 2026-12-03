@@ -30,7 +30,7 @@
                             </p>
                             <p class="text-gray-600">
                                 {{ rule.mode === 'auto' ? 'Automatically add' : 'Suggest' }} · {{ rule.multiplier | number: '1.0-6' }} per
-                                {{ rule.quantityBasis === 'unit' ? 'purchased unit' : 'declared piece' }}
+                                {{ rule.quantityBasis === 'unit' ? 'purchased unit' : 'piece' }}
                                 @if (rule.defaultUnitPrice !== null) {
                                     · {{ rule.defaultUnitPrice | number: '1.2-6' }} {{ rule.currencySymbol }} each
                                 }
@@ -112,7 +112,7 @@
                                 Quantity basis
                                 <select class="mt-1 block w-full rounded border-gray-300" [(ngModel)]="input.quantityBasis" name="quantityBasis">
                                     <option value="unit">Per purchased unit</option>
-                                    <option value="piece">Per declared piece in the package</option>
+                                    <option value="piece">Per piece (defaults to 1)</option>
                                 </select>
                             </label>
                             <label>
