@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { IconDefinition } from '@fortawesome/fontawesome-common-types';
 import { faClock, faFeatherAlt, faReceipt, faReply } from '@fortawesome/free-solid-svg-icons';
@@ -26,7 +26,12 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     public etherealIcon: IconDefinition = faFeatherAlt;
 
     public showPage = false;
+    public showDuplicateDialog = false;
     public transfer!: TransferDetailsDTO;
+
+    @ViewChild('duplicateDialog') private set duplicateDialog(dialog: ElementRef<HTMLDialogElement> | undefined) {
+        dialog?.nativeElement.showModal();
+    }
 
     public splitTransfer: Omit<SplitTransferDTO, 'amount'> & { amount: number | null } = { id: 0, name: '', amount: 0, categoryId: 0 };
     @ViewChild('splitAmount', { read: NumberInputDirective }) private splitAmount?: NumberInputDirective;
@@ -45,8 +50,9 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     ) {}
 
     public ngOnInit(): void {
-        this.showPage = false;
         this.routeSubscription = this.route.paramMap.subscribe((params) => {
+            this.showPage = false;
+            this.showDuplicateDialog = false;
             const id = parseInt(params.get('id') ?? '');
             if (id) {
                 this.loadTransferDetails(id);
@@ -132,16 +138,7 @@ export class TransferDetailsComponent implements OnInit, OnDestroy {
     }
 
     public onClickDuplicateTransfer(): void {
-        this.coinageData.postDuplicateTransfer(this.transfer.id).subscribe((result) => {
-            if (result && result.insertedId) {
-                this.notificationService.push({
-                    title: `Transfer Duplicated`,
-                    message: 'Remember to save edited transfer',
-                });
-
-                this.navigator.goTo(CoinageRoutes.EditTransferPage.getUrl({ id: result.insertedId }), true);
-            }
-        });
+        this.showDuplicateDialog = true;
     }
 
     public onClickEditMode(): void {

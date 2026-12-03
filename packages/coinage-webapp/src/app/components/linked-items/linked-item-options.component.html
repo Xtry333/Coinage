@@ -1,0 +1,84 @@
+@if (draft.linkedParentIndex(row) === undefined) {
+    @for (option of draft.options(row); track option.ruleId) {
+        @let matchedLine = draft.existingLineIndex(row, option);
+        <div class="mt-2 ml-4 rounded border-l-2 border-blue-200 pl-3 text-sm">
+            <p class="font-medium">↳ {{ option.name }}{{ option.packagingName ? ' · ' + option.packagingName : '' }}</p>
+            @if (option.issue) {
+                <p class="text-xs text-amber-800">{{ option.issue }}</p>
+            } @else if (option.existingLineIndices.length) {
+                @if (matchedLine !== undefined) {
+                    <span class="text-xs">Linked to receipt line {{ matchedLine + 1 }}.</span>
+                    <button class="ml-2 text-blue-700 underline" [disabled]="disabled" (click)="draft.linkExisting(row, option)" type="button">Unlink</button>
+                } @else {
+                    @for (index of option.existingLineIndices; track index) {
+                        <button
+                            class="mr-3 text-blue-700 underline disabled:text-gray-500"
+                            [disabled]="disabled || !draft.canLink(index)"
+                            (click)="draft.linkExisting(row, option, index)"
+                            type="button"
+                        >
+                            Link receipt line {{ index + 1 }}{{ draft.existingLineName(index) ? ' · ' + draft.existingLineName(index) : '' }}
+                        </button>
+                    }
+                }
+            } @else if (draft.isIncluded(row, option)) {
+                <div class="flex flex-wrap items-end gap-2">
+                    <label class="text-xs">
+                        Quantity
+                        <input
+                            class="block w-24 rounded border-gray-300 text-sm"
+                            [ngModel]="draft.quantity(row, option)"
+                            [ngModelOptions]="{ standalone: true }"
+                            [disabled]="disabled"
+                            (ngModelChange)="draft.setQuantity(row, option, $event)"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="6"
+                            min="0.000001"
+                        />
+                    </label>
+                    <label class="text-xs">
+                        Unit price {{ draft.currency }}
+                        <input
+                            class="block w-24 rounded border-gray-300 text-sm"
+                            [ngModel]="draft.unitPrice(row, option)"
+                            [ngModelOptions]="{ standalone: true }"
+                            [disabled]="disabled"
+                            (ngModelChange)="draft.setUnitPrice(row, option, $event)"
+                            type="text"
+                            inputmode="decimal"
+                            coinageNumber
+                            numberPrecision="6"
+                            min="0"
+                        />
+                    </label>
+                    @if (draft.validNumbers(row, option)) {
+                        <span class="pb-1">{{ draft.lineTotal(row, option) | number: '1.2-2' }} {{ draft.currency }}</span>
+                    }
+                    <button class="text-blue-700 underline" [disabled]="disabled" (click)="draft.setIncluded(row, option, false)" type="button">Remove</button>
+                </div>
+                @if (draft.hasQuantityOverride(row, option)) {
+                    <button class="text-xs text-blue-700 underline" [disabled]="disabled" (click)="draft.setQuantity(row, option, undefined)" type="button">
+                        Use calculated quantity
+                    </button>
+                }
+                @if (!draft.validNumbers(row, option)) {
+                    <p class="text-xs text-amber-800">Enter a positive quantity and a nonnegative unit price.</p>
+                }
+            } @else {
+                <span class="text-xs">
+                    {{ draft.quantity(row, option) | number: '1.0-6' }} suggested
+                    @if (option.unitPrice !== null) {
+                        · {{ option.unitPrice | number: '1.2-6' }} {{ draft.currency }} each
+                    } @else {
+                        · unit price needed
+                    }
+                </span>
+                <button class="ml-2 text-blue-700 underline" [disabled]="disabled" (click)="draft.setIncluded(row, option, true)" type="button">
+                    Add companion
+                </button>
+            }
+        </div>
+    }
+}

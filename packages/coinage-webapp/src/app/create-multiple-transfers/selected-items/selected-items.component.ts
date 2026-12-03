@@ -3,6 +3,7 @@ import { faTrash } from '@fortawesome/free-solid-svg-icons';
 
 import { CategoryDTO } from '@app/interfaces';
 
+import { LinkedItemsDraft } from '../../components/linked-items/linked-items-draft';
 import { SelectedTransferItemDetails } from '../item-details-for-transfer/item-details-for-transfer.component';
 
 @Component({
@@ -17,6 +18,8 @@ export class SelectedItemsComponent implements OnChanges {
 
     @Input() public items: SelectedTransferItemDetails[] = [];
     @Input() public categories: CategoryDTO[] = [];
+    @Input() public linkedItems?: LinkedItemsDraft;
+    @Input() public saving = false;
 
     @Output() public removeItemClicked = new EventEmitter<SelectedTransferItemDetails>();
 
@@ -42,16 +45,14 @@ export class SelectedItemsComponent implements OnChanges {
 
     public getTotalCategoryCost(items: SelectedTransferItemDetails[]): number {
         const a = Number(
-            items.reduce((sum: number, item: SelectedTransferItemDetails) => sum + item.unitPrice * item.amount - (item.setDiscount ?? 0), 0).toFixed(2),
+            items.reduce((sum, item) => sum + item.unitPrice * item.amount - (item.setDiscount ?? 0) + (this.linkedItems?.total(item) ?? 0), 0).toFixed(2),
         );
         //console.log(typeof a);
         return a;
     }
 
     public getItemsCost(items: SelectedTransferItemDetails[]): number {
-        return Number(
-            items.reduce((sum: number, item: SelectedTransferItemDetails) => sum + item.unitPrice * item.amount - (item.setDiscount ?? 0), 0).toFixed(2),
-        );
+        return this.getTotalCategoryCost(items);
     }
 
     public removeItem(item: SelectedTransferItemDetails): void {

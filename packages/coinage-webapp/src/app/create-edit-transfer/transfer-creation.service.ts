@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 
-import { BaseResponseDTO, CreateEditTransferModelDTO, MergePurchaseDTO, PurchaseMergeTarget, ShoppingListItem } from '@app/interfaces';
+import { BaseResponseDTO, CreateEditTransferModelDTO, MergePurchaseDTO, PurchaseMergeTarget, ShoppingListItem, TransferAmountMode } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
@@ -18,7 +18,7 @@ export class TransferCreationService {
         private readonly notifications: NotificationService,
     ) {}
 
-    public create(draft: NewTransferObject, amount: number, items: ShoppingListItem[]): Observable<number> {
+    public create(draft: NewTransferObject, amount: number, items: ShoppingListItem[], amountMode?: TransferAmountMode): Observable<number> {
         const request = new CreateEditTransferModelDTO(
             undefined,
             draft.name.trim(),
@@ -33,6 +33,7 @@ export class TransferCreationService {
             [...new Set(draft.tagIds ?? [])],
             draft.description,
         );
+        request.amountMode = amountMode;
         return this.handleSave(this.data.postCreateSaveTransfer(request), request.originAccountId, 'Transfer Added', request.name ?? 'Saved Transfer');
     }
 
@@ -55,7 +56,7 @@ export class TransferCreationService {
                 item.tags,
                 item.packagingId,
             ),
-            { packagingQuantityUnit: item.packagingId == null ? undefined : item.packagingQuantityUnit },
+            { packagingQuantityUnit: item.packagingId == null ? undefined : item.packagingQuantityUnit, linkedItems: item.linkedItems },
         );
     }
 

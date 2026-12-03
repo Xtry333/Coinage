@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
 import { NgForm } from '@angular/forms';
 import { finalize, firstValueFrom, forkJoin, Subscription } from 'rxjs';
@@ -16,7 +17,9 @@ import {
     TransferWithItemDetailsDTO,
 } from '@app/interfaces';
 
+import { LinkedItemsDraft } from '../../components/linked-items/linked-items-draft';
 import { PackagingSelectorComponent } from '../../components/packaging-selector/packaging-selector.component';
+import { compareOptionNames } from '../../core/compare-option-names';
 import { isValidNumber } from '../../core/directives/number-input.directive';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
 import { CoinageDataService } from '../../services/coinage.data-service';
@@ -79,6 +82,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
     public missingPackage = false;
     public basisChanged = false;
     public readonly unitLabel = measurementUnitLabel;
+    public readonly linkedItems: LinkedItemsDraft;
 
     private purchases: TransferWithItemDetailsDTO[] = [];
     private activeVariants: ItemPackagingDTO[] = [];
@@ -93,7 +97,9 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
         private readonly storage: CoinageStorageService,
         private readonly defaults: PurchaseDefaultsService,
         private readonly creation: TransferCreationService,
-    ) {}
+    ) {
+        this.linkedItems = new LinkedItemsDraft(data);
+    }
 
     public ngOnInit(): void {
         void this.load();
@@ -118,8 +124,10 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
             this.item = item;
             this.name = item.itemName;
             this.categoryId = item.categoryId ?? undefined;
-            this.accounts = accounts.filter((account) => account.isActive !== false && !account.isArchived && !account.isContractorAccount);
-            this.contractors = contractors;
+            this.accounts = accounts
+                .filter((account) => account.isActive !== false && !account.isArchived && !account.isContractorAccount)
+                .sort(compareOptionNames);
+            this.contractors = [...contractors].sort(compareOptionNames);
             this.categories = categories;
             this.purchases = this.defaults.purchases(item.transfersWithItems);
             this.repeat = this.context.sourceTransferItemId
@@ -147,16 +155,17 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
                 this.confirmRate = false;
                 this.setSuggestion(undefined);
                 this.missingPackage = true;
+                this.refreshLinkedItems();
             }
             return;
         }
 
         this.initializedPackaging = true;
         const requested = this.context.packagingId !== undefined ? this.context.packagingId : this.repeat?.packagingId;
-        const selected = requested === undefined
-            ? this.activeVariants.find((variant) => variant.isPreferred) ??
-              active(this.purchases.find((line) => active(line.packagingId))?.packagingId)
-            : active(requested);
+        const selected =
+            requested === undefined
+                ? (this.activeVariants.find((variant) => variant.isPreferred) ?? active(this.purchases.find((line) => active(line.packagingId))?.packagingId))
+                : active(requested);
         const initialId = selected?.id ?? (requested === null || (requested === undefined && this.activeVariants.length === 0) ? null : undefined);
         this.missingPackage = requested != null && !selected;
         if (this.accountId == null) this.changeAccount(this.defaultAccount(initialId));
@@ -178,6 +187,11 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     public onPackagingChanged(variant: ItemPackagingDTO | null): void {
+        this.applyPackaging(variant);
+        this.refreshLinkedItems();
+    }
+
+    private applyPackaging(variant: ItemPackagingDTO | null): void {
         const id = variant?.id ?? null;
         if (id === this.packagingId || this.saving) return;
         const firstChoice = this.packagingId === undefined;
@@ -286,11 +300,13 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
         this.priceEdited = price !== null;
         this.suggestion = undefined;
         this.confirmRate = false;
+        this.refreshLinkedItems();
     }
 
     public editQuantity(quantity: number | null): void {
         this.discardRetainedUnitOnEdit();
         this.quantity = quantity;
+        this.refreshLinkedItems();
     }
 
     private discardRetainedUnitOnEdit(): void {
@@ -306,6 +322,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
     private refreshRate(): void {
         if (this.priceEdited) this.confirmRate = true;
         else this.setSuggestion(this.basisChanged ? undefined : this.findSuggestion());
+        this.refreshLinkedItems();
     }
 
     private get priceContractorId(): number | null {
@@ -330,6 +347,23 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
 
     public changePackageCount(delta: number): void {
         this.quantity = Math.max(1, (this.quantity ?? 0) + delta);
+        this.refreshLinkedItems();
+    }
+
+    private refreshLinkedItems(): void {
+        if (this.editorDraft) return;
+        void this.linkedItems.refresh(
+            [
+                {
+                    row: this,
+                    itemId: this.packagingId !== undefined && !this.item?.isArchived ? this.item?.id : undefined,
+                    packagingId: this.packagingId,
+                    quantity: this.quantity,
+                    unitPrice: this.price,
+                },
+            ],
+            this.currency,
+        );
     }
 
     public get gross(): number | null {
@@ -338,10 +372,14 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
         return Number.isFinite(gross) ? gross : null;
     }
 
-    public get total(): number | null {
+    public get baseTotal(): number | null {
         const gross = this.gross;
         if (gross === null || !isValidNumber(this.discount ?? 0, 2, 0)) return null;
         return roundMoney(gross - (this.discount ?? 0));
+    }
+
+    public get total(): number | null {
+        return this.baseTotal === null ? null : roundMoney(this.baseTotal + this.linkedItems.total(this));
     }
 
     public get mergedTotal(): number | null {
@@ -356,13 +394,14 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
             this.packagingId !== undefined &&
             (this.packagingId !== null || this.confirmedLoose) &&
             !this.confirmRate &&
+            this.linkedItems.valid &&
             !this.saving
         );
     }
 
     public save(form: NgForm): void {
         const line = this.buildLine();
-        const total = this.total;
+        const total = this.baseTotal;
         if (!this.canContinue || form.invalid || this.accountId == null || !this.date) return;
         if (!this.mergeTarget && (this.categoryId == null || !this.name.trim())) return;
         if (!isValidNumber(total, 2, 0) || !isCompleteTransferItem(line)) return;
@@ -371,17 +410,25 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
         const response = this.mergeTarget
             ? this.creation.merge(this.mergeTarget, this.accountId, this.date, line, this.tagIds)
             : this.creation.create(this.buildDraft(line), total, [line]);
-        response
-            .pipe(finalize(() => (this.saving = false)))
-            .subscribe({ next: (id) => this.finish(id), error: (error) => (this.saveError = transferSaveError(error)) });
+        response.pipe(finalize(() => (this.saving = false))).subscribe({
+            next: (id) => this.finish(id),
+            error: (error) => {
+                this.saveError = transferSaveError(error);
+                if (error instanceof HttpErrorResponse && error.status === 409) this.linkedItems.retry();
+            },
+        });
     }
 
     public canHandOff(form: NgForm): boolean {
         const numericFields = ['quantity', 'price', 'discount'];
-        return !this.mergeTarget && this.canContinue && numericFields.every((name) => {
-            const errors = form.controls[name]?.errors;
-            return !errors || Object.keys(errors).every((key) => key === 'required');
-        });
+        return (
+            !this.mergeTarget &&
+            this.canContinue &&
+            numericFields.every((name) => {
+                const errors = form.controls[name]?.errors;
+                return !errors || Object.keys(errors).every((key) => key === 'required');
+            })
+        );
     }
 
     public continueInEditor(form: NgForm): void {
@@ -403,6 +450,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
             packagingId: this.packagingId,
             packagingQuantityUnit: this.numericUnit,
             confirmedLoose: this.confirmedLoose,
+            linkedItems: this.linkedItems.selections(this),
         };
     }
 
@@ -415,7 +463,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
             contractorId: this.contractorId,
             originAccountId: this.accountId,
             tagIds: this.tagIds,
-            amount: this.total,
+            amount: this.baseTotal,
             items: [line],
         };
     }

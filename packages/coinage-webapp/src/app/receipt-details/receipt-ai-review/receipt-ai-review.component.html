@@ -83,9 +83,10 @@
             <div>
                 <label class="mb-1 block text-sm text-gray-600" for="reviewAccountSelect">Origin account</label>
                 <ng-select
-                    [(ngModel)]="selectedOriginAccountId"
+                    [ngModel]="selectedOriginAccountId"
                     [items]="accounts"
                     [clearable]="false"
+                    (ngModelChange)="changeAccount($event)"
                     bindValue="id"
                     bindLabel="name"
                     placeholder="Select account..."
@@ -105,6 +106,13 @@
     </div>
 
     <!-- Items Table (editable) -->
+    @if (linkedItems.loading) {
+        <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
+    } @else if (linkedItems.error) {
+        <p class="text-sm text-red-700" role="alert">
+            Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+        </p>
+    }
     <div class="rounded-lg border border-gray-200 bg-white">
         <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <h4 class="text-sm font-semibold text-gray-700">Extracted Items <span class="ml-1 font-normal text-gray-400">(editable)</span></h4>
@@ -156,7 +164,7 @@
                                     class="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm text-gray-900 focus:border-blue-300 focus:bg-white focus:ring-1 focus:ring-blue-300 focus:outline-none"
                                     [(ngModel)]="item.name"
                                     [title]="item.brand ? 'Brand: ' + item.brand : ''"
-                                    (ngModelChange)="onNameChange(item)"
+                                    (change)="refreshLinkedItems()"
                                     type="text"
                                 />
                                 @if (item.suggestedPackaging) {
@@ -185,6 +193,11 @@
                                 @if (item.packagingId === null && item.quantityUnit) {
                                     <p class="mt-1 text-xs text-amber-800">No packaging selected: saving this loose purchase will omit its quantity unit.</p>
                                 }
+                                @let parentIndex = linkedItems.linkedParentIndex(item);
+                                @if (parentIndex !== undefined) {
+                                    <p class="mt-1 text-xs font-medium text-blue-800">Linked to receipt line {{ parentIndex + 1 }}</p>
+                                }
+                                <app-linked-item-options [draft]="linkedItems" [row]="item" [disabled]="isSubmitting"></app-linked-item-options>
                             </td>
 
                             <!-- Editable qty -->
@@ -245,7 +258,7 @@
                     <tr class="border-t-2 border-gray-200 bg-gray-50 font-semibold">
                         <td class="px-3 py-2 text-right text-sm text-gray-700" colspan="5">Selected Total ({{ includedItems.length }} items)</td>
                         <td class="px-3 py-2 text-right font-mono text-gray-900">
-                            {{ totalAmount | plnCurrency }}
+                            {{ totalAmount | appCurrency: linkedItems.currency ?? 'PLN' }}
                         </td>
                     </tr>
                 </tfoot>
@@ -288,7 +301,15 @@
         }
         <button
             class="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            [disabled]="isSubmitting || !selectedOriginAccountId || includedItems.length === 0 || totalAmount < 0 || hasUnconfirmedPackaging || hasInvalidItems"
+            [disabled]="
+                isSubmitting ||
+                !selectedOriginAccountId ||
+                includedItems.length === 0 ||
+                totalAmount < 0 ||
+                hasUnconfirmedPackaging ||
+                hasInvalidItems ||
+                !linkedItems.valid
+            "
             (click)="onConfirm()"
             type="button"
         >

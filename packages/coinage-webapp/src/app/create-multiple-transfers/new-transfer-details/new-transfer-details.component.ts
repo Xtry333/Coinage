@@ -4,6 +4,7 @@ import { finalize, zip } from 'rxjs';
 
 import { AccountDTO, ContractorDTO } from '@app/interfaces';
 
+import { compareOptionNames } from '../../core/compare-option-names';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
 import { StorageScope } from '../../core/services/storage-service/storage-scope.enum';
 import { CoinageDataService } from '../../services/coinage.data-service';
@@ -61,8 +62,8 @@ export class NewTransferDetailsComponent implements OnInit {
                 }),
             )
             .subscribe(([contractors, accounts]) => {
-                this.contractors = contractors;
-                this.accounts = accounts;
+                this.contractors = [...contractors].sort(compareOptionNames);
+                this.accounts = [...accounts].sort(compareOptionNames);
 
                 this.selected.originAccountId = this.storage.getNumber(NewTransferDetailsComponent.LAST_USED_ACCOUNT, StorageScope.Persistent);
                 this.selected.contractorId = this.storage.getNumber(NewTransferDetailsComponent.LAST_USED_CONTRACTOR, StorageScope.Persistent);
@@ -88,6 +89,7 @@ export class NewTransferDetailsComponent implements OnInit {
         }
         if (response.insertedId) {
             this.notificationService.push({ title: `Contractor Created`, message: name });
+            this.contractors = [...this.contractors, { id: response.insertedId, name }].sort(compareOptionNames);
         }
         return { id: response.insertedId ?? 0, name };
     }

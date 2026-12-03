@@ -15,6 +15,7 @@ import {
     roundMoney,
 } from '@app/interfaces';
 
+import { LinkedItemsDraft } from '../../components/linked-items/linked-items-draft';
 import { isValidNumber, NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
@@ -57,6 +58,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     public imageLoading = false;
     public imageLoadError = false;
     public readonly unitLabel = measurementUnitLabel;
+    public readonly linkedItems: LinkedItemsDraft;
     private _receiptImageObjectUrl?: string;
     @ViewChildren(NumberInputDirective) private numberInputs?: QueryList<NumberInputDirective>;
 
@@ -65,11 +67,14 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         private readonly notificationService: NotificationService,
         private readonly http: HttpClient,
         private readonly sanitizer: DomSanitizer,
-    ) {}
+    ) {
+        this.linkedItems = new LinkedItemsDraft(dataService, true);
+    }
 
     public ngOnInit(): void {
         this.dataService.getAllAvailableAccounts().subscribe((accounts) => {
             this.accounts = accounts;
+            this.refreshLinkedItems();
         });
 
         const normalized = this.aiData.normalized;
@@ -81,6 +86,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
             _lastEdited: 'price' as const,
             _total: roundMoney(item.price * item.quantity),
         }));
+        this.refreshLinkedItems();
     }
 
     public get includedItems(): ReviewItem[] {
@@ -92,7 +98,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     }
 
     public get totalAmount(): number {
-        return +this.includedItems.reduce((sum, i) => sum + (i._total ?? 0), 0).toFixed(2);
+        return roundMoney(this.includedItems.reduce((sum, i) => sum + (i._total ?? 0), 0) + this.linkedItems.total());
     }
 
     public get hasInvalidItems(): boolean {
@@ -151,10 +157,12 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
 
     public toggleItem(item: ReviewItem): void {
         item.included = !item.included;
+        this.refreshLinkedItems();
     }
 
     public toggleAll(included: boolean): void {
         this.items.forEach((i) => (i.included = included));
+        this.refreshLinkedItems();
     }
 
     // ── Magic Calculator ─────────────────────────────────────────────────────
@@ -171,6 +179,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
 
     private updateTotal(item: ReviewItem): void {
         item._total = isValidNumber(item.price, 6) && isValidNumber(item.quantity, 6, 0) ? roundMoney(item.price * item.quantity) : null;
+        this.refreshLinkedItems();
     }
 
     public onTotalChange(item: ReviewItem): void {
@@ -180,10 +189,29 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         } else if (item.quantity > 0) {
             item.price = Number((item._total / item.quantity).toFixed(item.quantityUnit ? 6 : 2));
         }
+        this.refreshLinkedItems();
     }
 
-    public onNameChange(_item: ReviewItem): void {
-        // name is bound directly; nothing extra to compute
+    public changeAccount(id: number | undefined): void {
+        this.selectedOriginAccountId = id;
+        this.refreshLinkedItems();
+    }
+
+    public refreshLinkedItems(): void {
+        const currency = this.accounts.find((account) => account.id === this.selectedOriginAccountId)?.currency?.symbol;
+        void this.linkedItems.refresh(
+            this.items.map((item) => ({
+                row: item,
+                included: item.included,
+                itemId: item.isNew ? null : item.itemId,
+                name: item.name,
+                packagingId: item.packagingId,
+                quantityUnit: item.packagingId === null ? null : item.quantityUnit,
+                quantity: item.included && item.needsPackagingConfirmation && item.packagingId === undefined ? 0 : item.quantity,
+                unitPrice: item.price,
+            })),
+            currency,
+        );
     }
 
     public onPackagingChanged(item: ReviewItem, packaging: ItemPackagingDTO | null): void {
@@ -191,6 +219,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
             // Clearing selects a loose purchase, but does not relabel the numbers.
             // Keep their basis so selecting another variant can still convert them.
             item.packagingId = null;
+            this.refreshLinkedItems();
             return;
         }
         const from = item.quantityUnit;
@@ -213,6 +242,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         }
         item.quantityUnit = to;
         item.packagingId = packaging.id;
+        this.refreshLinkedItems();
     }
 
     // ── Confirm ──────────────────────────────────────────────────────────────
@@ -242,6 +272,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
             this.notificationService.push({ title: 'Error', message: 'Correct invalid receipt numbers before creating transfers.' });
             return;
         }
+        if (!this.linkedItems.valid) return;
 
         if (this.hasUnconfirmedPackaging) {
             this.notificationService.push({
@@ -271,6 +302,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
                 isNew: item.isNew,
                 included: item.included,
                 packagingId: item.packagingId,
+                linkedItems: this.linkedItems.selections(item),
                 // Explicitly loose purchases have no persisted unit. Retaining
                 // the draft basis above is only for a later package reselection.
                 quantityUnit: item.packagingId === null ? null : item.quantityUnit,
@@ -287,6 +319,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         } catch (error) {
             const message = error instanceof HttpErrorResponse && typeof error.error?.message === 'string' ? error.error.message : 'Failed to create transfers';
             this.notificationService.push({ title: 'Error', message });
+            if (error instanceof HttpErrorResponse && error.status === 409) this.linkedItems.retry();
         } finally {
             this.isSubmitting = false;
         }

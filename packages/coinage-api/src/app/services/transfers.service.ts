@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { EntityManager } from 'typeorm';
 
 import { GetFilteredTransfersRequest, TransferDTO, TransferType } from '@app/interfaces';
 
-import { getTransferTags } from './tag-mapper';
 import { CategoryDao } from '../daos/category.dao';
 import { TransferDao } from '../daos/transfer.dao';
 import { Transfer } from '../entities/Transfer.entity';
+import { getTransferTags } from './tag-mapper';
 import { prepareTransferForSave } from './transfers/transfer-amount';
 
 @Injectable()
@@ -27,9 +28,10 @@ export class TransfersService {
         return (await this.transferDao.getRecentlyEditedTransfersForUser(userId, recentCount)).map((t) => this.toTransferDTO(t));
     }
 
-    public async saveTransfer(transfer: Transfer): Promise<Transfer> {
+    public async saveTransfer(transfer: Transfer, manager?: EntityManager): Promise<Transfer> {
         prepareTransferForSave(transfer);
-        const category = await this.categoryDao.getById(transfer.categoryId ?? transfer.category.id);
+        const categoryId = transfer.categoryId ?? transfer.category.id;
+        const category = manager ? await this.categoryDao.getById(categoryId, manager) : await this.categoryDao.getById(categoryId);
         if (category === null) {
             throw new Error('Category not found');
         }
@@ -38,7 +40,7 @@ export class TransfersService {
             transfer.name = category.name;
         }
 
-        return this.transferDao.save(transfer);
+        return manager ? this.transferDao.save(transfer, manager) : this.transferDao.save(transfer);
     }
 
     private toTransferDTO(transfer: Transfer): TransferDTO {

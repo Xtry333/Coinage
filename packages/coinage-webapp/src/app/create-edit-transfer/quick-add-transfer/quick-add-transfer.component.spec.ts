@@ -1,12 +1,15 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
-import { NgSelectModule } from '@ng-select/ng-select';
-import { of, Subject } from 'rxjs';
+import { NgSelectComponent, NgSelectModule } from '@ng-select/ng-select';
+import { of, Subject, throwError } from 'rxjs';
 
 import { BaseResponseDTO, ItemPackagingDTO, TransferWithItemDetailsDTO } from '@app/interfaces';
 
+import { LinkedItemOptionsComponent } from '../../components/linked-items/linked-item-options.component';
 import { PackagingSelectorComponent } from '../../components/packaging-selector/packaging-selector.component';
+import { DialogNgSelectDirective } from '../../core/directives/dialog-ng-select.directive';
 import { NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageStorageService } from '../../core/services/storage-service/coinage-storage.service';
 import { CoinageDataService } from '../../services/coinage.data-service';
@@ -25,6 +28,7 @@ describe('Quick Add transfer', () => {
         getPurchaseMergeTargets: jest.Mock;
         postCreateSaveTransfer: jest.Mock;
         postMergePurchase: jest.Mock;
+        previewLinkedItems: jest.Mock;
     };
 
     beforeAll(() => {
@@ -66,9 +70,10 @@ describe('Quick Add transfer', () => {
             getPurchaseMergeTargets: jest.fn().mockReturnValue(of([])),
             postCreateSaveTransfer: jest.fn(),
             postMergePurchase: jest.fn(),
+            previewLinkedItems: jest.fn().mockResolvedValue([[]]),
         };
         await TestBed.configureTestingModule({
-            imports: [NgSelectModule, NumberInputDirective],
+            imports: [NgSelectModule, DialogNgSelectDirective, NumberInputDirective, LinkedItemOptionsComponent],
             declarations: [QuickAddTransferComponent, CreateEditTransferComponent, ItemShoppingListComponent, PackagingSelectorComponent],
             providers: [
                 { provide: ActivatedRoute, useValue: { params: of({ id: '42' }) } },
@@ -78,10 +83,10 @@ describe('Quick Add transfer', () => {
                         ...data,
                         getAllAvailableAccounts: () =>
                             of([
-                                { id: 1, name: 'Cash', currency: { symbol: 'PLN' } },
                                 { id: 2, name: 'Savings', currency: { symbol: 'EUR' } },
+                                { id: 1, name: 'Cash', currency: { symbol: 'PLN' } },
                             ]),
-                        getContractorList: () => of([{ id: 5, name: 'Market' }]),
+                        getContractorList: () => of([{ id: 5, name: 'Market' }, { id: 6, name: 'Bakery' }]),
                         getCategoryList: () => of([{ id: 8, name: 'Groceries' }]),
                         getAllItems: () => Promise.resolve([]),
                     },
@@ -128,6 +133,8 @@ describe('Quick Add transfer', () => {
 
     it('never applies another fixed-package price, and submits a single 39.98 PLN purchase', async () => {
         await open([variant(11, null, { isPreferred: true }), variant(12, null)], [purchase(12, 4.49)]);
+        expect(component.accounts.map(({ name }) => name)).toEqual(['Cash', 'Savings']);
+        expect(component.contractors.map(({ name }) => name)).toEqual(['Bakery', 'Market']);
         const saved = jest.spyOn(component.saved, 'emit');
         const storage = TestBed.inject(CoinageStorageService);
         const pending = new Subject<BaseResponseDTO>();
@@ -156,6 +163,44 @@ describe('Quick Add transfer', () => {
         pending.complete();
         expect(saved).toHaveBeenCalledWith(45);
         expect(storage.setNumber).toHaveBeenCalledWith('lastUsedAccountId', 1);
+    });
+
+    it.each([false, true])('updates the subtotal for a multipack companion (removed by user: %s)', async (removed) => {
+        data.previewLinkedItems.mockResolvedValue([
+            [{ ruleId: 14, companionItemId: 43, name: 'Kaucja', quantityFactor: 12, unitPrice: 0.5, canAdd: true, autoAdd: true, existingLineIndices: [] }],
+        ]);
+        data.postCreateSaveTransfer.mockReturnValue(of({ insertedId: 45 }));
+        await open([variant(11, null, { isPreferred: true })], [purchase(11, 20)]);
+        expect(component.total).toBe(26);
+
+        if (removed) fixture.nativeElement.querySelector('app-linked-item-options button').click();
+        await enter('quantity', '2');
+        expect(component.total).toBe(removed ? 40 : 52);
+
+        fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+        expect(data.postCreateSaveTransfer).toHaveBeenCalledWith(
+            expect.objectContaining({
+                amount: 40,
+                items: [expect.objectContaining({ linkedItems: removed ? [] : [{ ruleId: 14, unitPrice: 0.5, expectedQuantityFactor: 12 }] })],
+            }),
+        );
+    });
+
+    it('refreshes changed companion rules after a save conflict and keeps the purchase open', async () => {
+        const option = { ruleId: 14, companionItemId: 43, name: 'Kaucja', quantityFactor: 12, unitPrice: 0.5, canAdd: true, autoAdd: true, existingLineIndices: [] };
+        data.previewLinkedItems.mockResolvedValue([[option]]);
+        data.postCreateSaveTransfer.mockReturnValueOnce(
+            throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Linked-item rules changed.' } })),
+        );
+        await open([variant(11, null, { isPreferred: true })], [purchase(11, 20)]);
+        data.previewLinkedItems.mockResolvedValue([[{ ...option, ruleId: 15, unitPrice: 0.75 }]]);
+
+        fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+        await render();
+
+        expect(component.saveError).toBe('Could not save transfer: Linked-item rules changed.');
+        expect(component.total).toBe(29);
+        expect(fixture.nativeElement.querySelector('dialog').close).not.toHaveBeenCalled();
     });
 
     it('converts a weighed purchase and preserves the draft in the full editor on an item route', async () => {
@@ -201,11 +246,7 @@ describe('Quick Add transfer', () => {
     });
 
     it('keeps a repeated line’s quantity and rejects a lossy conversion before changing the draft', async () => {
-        await open(
-            [variant(11, 'm3'), variant(12, 'ml')],
-            [purchase(11, 10.12, { packagingQuantityUnit: 'm3', quantity: 2 })],
-            { sourceTransferItemId: 37 },
-        );
+        await open([variant(11, 'm3'), variant(12, 'ml')], [purchase(11, 10.12, { packagingQuantityUnit: 'm3', quantity: 2 })], { sourceTransferItemId: 37 });
         expect(component).toMatchObject({ packagingId: 11, quantity: 2, price: 10.12, total: 20.24 });
         selector().select(12);
         expect(selector().selectionError).toContain('six-decimal precision');
@@ -248,10 +289,11 @@ describe('Quick Add transfer', () => {
         component.tagIds = [25];
         await render();
 
-        const select = fixture.nativeElement.querySelector('#quick-transfer-merge');
+        const select: NgSelectComponent = fixture.debugElement.query(By.css('ng-select[name="mergeTarget"]')).componentInstance;
         expect(data.getPurchaseMergeTargets).toHaveBeenCalledWith(component.date, 1);
-        select.selectedIndex = 1;
-        select.dispatchEvent(new Event('change'));
+        select.open();
+        await render();
+        fixture.nativeElement.querySelector('dialog .ng-option').click();
         await render();
         expect(component.mergedTotal).toBe(30.01);
         expect(fixture.nativeElement.querySelector('#quick-transfer-category')).toBeNull();

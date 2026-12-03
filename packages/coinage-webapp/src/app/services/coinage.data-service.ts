@@ -19,15 +19,20 @@ import {
     CreateEditTransferModelDTO,
     CreateMultipleTransfersDTO,
     CreateScheduleDTO,
+    DuplicateTransferDTO,
     FilteredTransfersDTO,
     GetFilteredTransfersRequest,
     GranularCreateEditTransferModelDTO,
     ItemDetailsDTO,
     ItemKindDTO,
+    ItemLinkRuleDTO,
+    ItemLinkRuleInput,
     ItemPackagingDTO,
     ItemPackagingSaveInput,
     ItemWithLastUsedPriceDTO,
     ItemWithPackagingDTO,
+    LinkedItemOption,
+    LinkedItemPreviewRequest,
     MergePurchaseDTO,
     NewMonthlyUserStatsDTO,
     PurchaseMergeTarget,
@@ -205,8 +210,8 @@ export class CoinageDataService {
         return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/refund`, request);
     }
 
-    public postDuplicateTransfer(transferId: number) {
-        return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/duplicate`, {});
+    public postDuplicateTransfer(transferId: number, request: DuplicateTransferDTO): Observable<BaseResponseDTO> {
+        return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/duplicate`, request);
     }
 
     public postCreateCategory(request: CreateEditCategoryDTO) {
@@ -224,6 +229,27 @@ export class CoinageDataService {
 
     public getItemPackaging(itemId: number): Promise<ItemPackagingDTO[]> {
         return lastValueFrom(this.http.get<ItemPackagingDTO[]>(`${CoinageDataService.API_URL}items/${itemId}/packaging`));
+    }
+
+    public getItemLinkRules(itemId: number): Promise<ItemLinkRuleDTO[]> {
+        return lastValueFrom(this.http.get<ItemLinkRuleDTO[]>(`${CoinageDataService.API_URL}items/${itemId}/linked-item-rules`));
+    }
+
+    public saveItemLinkRule(itemId: number, rule: ItemLinkRuleInput, id?: number): Promise<ItemLinkRuleDTO> {
+        const url = `${CoinageDataService.API_URL}items/${itemId}/linked-item-rules`;
+        return lastValueFrom(id == null ? this.http.post<ItemLinkRuleDTO>(url, rule) : this.http.put<ItemLinkRuleDTO>(`${url}/${id}`, rule));
+    }
+
+    public deleteItemLinkRule(itemId: number, id: number): Promise<void> {
+        return lastValueFrom(this.http.delete<void>(`${CoinageDataService.API_URL}items/${itemId}/linked-item-rules/${id}`));
+    }
+
+    public getLinkedItemCurrencies(): Promise<string[]> {
+        return lastValueFrom(this.http.get<string[]>(`${CoinageDataService.API_URL}linked-items/currencies`));
+    }
+
+    public previewLinkedItems(request: LinkedItemPreviewRequest): Promise<LinkedItemOption[][]> {
+        return lastValueFrom(this.http.post<LinkedItemOption[][]>(`${CoinageDataService.API_URL}linked-items/preview`, request));
     }
 
     public saveItemPackaging(itemId: number, input: ItemPackagingSaveInput, replacedId?: number): Promise<ItemPackagingDTO> {

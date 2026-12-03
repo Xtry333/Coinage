@@ -1,7 +1,9 @@
 import { EventBus } from '@nestjs/cqrs';
 import { createSpyFromClass } from 'jest-auto-spies';
+import { EntityManager } from 'typeorm';
 
 import {
+    ConfirmReceiptDTO,
     CreateEditTransferModelDTO,
     CreateMultipleTransfersDTO,
     ExistingItem,
@@ -29,6 +31,7 @@ import { DateParserService } from '../services/date-parser.service';
 import { EtherealTransferService } from '../services/ethereal-transfer.service';
 import { ItemPackagingService } from '../services/item-packaging.service';
 import { ItemsService } from '../services/items.service';
+import { LinkedItemsService } from '../services/linked-items.service';
 import { TransferItemsService } from '../services/transfer-items.service';
 import { TransfersService } from '../services/transfers.service';
 import { SaveTransfersService } from '../services/transfers/save-transfers.service';
@@ -47,6 +50,7 @@ describe('signed items across transfer and receipt endpoints', () => {
         const itemsService = createSpyFromClass(ItemsService);
         const tags = createSpyFromClass(TagDao);
         const packaging = createSpyFromClass(ItemPackagingService);
+        const linkedItems = createSpyFromClass(LinkedItemsService);
         const user = Object.assign(new User(), { id: 7 });
         const account = Object.assign(new Account(), { id: 1, userId: 7, name: 'Cash', currency: { symbol: 'PLN' } });
         const external = Object.assign(new Account(), { id: 17, userId: null, name: 'Shop', currency: account.currency });
@@ -54,19 +58,24 @@ describe('signed items across transfer and receipt endpoints', () => {
         const receipt: Receipt = Object.assign(new Receipt(), { id: 4, transfers: [] });
         const item = Object.assign(new Item(), { id: 10, name: 'Kaucja', categoryId: 2, kindCode: 'PRODUCT' });
         const saved = new Map<number, Transfer>();
+        const findRows = jest.fn().mockResolvedValue([]);
+        const manager = { getRepository: () => ({ find: findRows }) } as unknown as EntityManager;
         accounts.getById.mockImplementation(async (id) => (id === 17 ? external : account));
         categories.getById.mockResolvedValue(category);
         categories.getBySystemTag.mockResolvedValue(Object.assign(new Category(), { id: 3, name: 'Refund', type: TransferTypeEnum.INCOME }));
         receipts.getById.mockResolvedValue(receipt);
         receipts.save.mockImplementation(async (value) => value);
+        receipts.withConfirmationLock.mockImplementation((_id, operation) => operation(receipt, manager));
         items.getById.mockResolvedValue(item);
         itemsService.getByIds.mockResolvedValue([item]);
         tags.getByIds.mockResolvedValue([]);
         packaging.resolve.mockResolvedValue(null);
+        linkedItems.resolve.mockResolvedValue([]);
         transferItems.getTransferItems.mockResolvedValue([]);
         transferItems.save.mockImplementation(async (line) => line);
         const newLinePreparation = new TransferItemsService(createSpyFromClass(TransferItemDao), packaging);
-        transferItems.prepareNewLine.mockImplementation((line) => newLinePreparation.prepareNewLine(line));
+        transferItems.prepareNewLine.mockImplementation((line, transaction, previous) => newLinePreparation.prepareNewLine(line, transaction, previous));
+        transferDao.transaction.mockImplementation((operation) => operation(manager));
         transferDao.save.mockImplementation(async (value) => {
             value.id ??= saved.size + 1;
             value.originAccount ??= value.originAccountId === 17 ? external : account;
@@ -76,6 +85,7 @@ describe('signed items across transfer and receipt endpoints', () => {
             return value as Transfer;
         });
         const transfers = new TransfersService(transferDao, categories);
+        const saveTransfers = new SaveTransfersService(transferDao, transferItems, linkedItems);
         const receiptController = new ReceiptsController(
             receipts,
             createSpyFromClass(EventBus),
@@ -85,6 +95,7 @@ describe('signed items across transfer and receipt endpoints', () => {
             items,
             transfers,
             packaging,
+            linkedItems,
         );
         const transferController = new TransferController(
             transferDao,
@@ -95,7 +106,7 @@ describe('signed items across transfer and receipt endpoints', () => {
             accounts,
             receipts,
             createSpyFromClass(DateParserService),
-            createSpyFromClass(SaveTransfersService),
+            saveTransfers,
             itemsService,
             transferItems,
             tags,
@@ -117,6 +128,9 @@ describe('signed items across transfer and receipt endpoints', () => {
             transferItems,
             packaging,
             saved,
+            manager,
+            linkedItems,
+            findRows,
         };
     }
 
@@ -184,6 +198,34 @@ describe('signed items across transfer and receipt endpoints', () => {
         expect(transfer.amount).toBe(0.98);
         expect(transfer.transferItems.map((line) => line.totalSetPrice)).toEqual([-1.01, -1.01, 3]);
         expect(context.receipt.amount).toBe(0.98);
+    });
+
+    it('saves an explicitly linked receipt deposit in the parent category at its observed price', async () => {
+        const context = setup();
+        context.items.getById.mockImplementation(async (id) => Object.assign(new Item(), { id, categoryId: id === 10 ? 2 : 3 }));
+        context.linkedItems.resolve.mockResolvedValue([
+            { parentIndex: 0, existingLineIndex: 1, itemId: 11, packagingId: null, quantity: 3, unitPrice: 0.55, quantityFactor: null },
+        ]);
+        const body: ConfirmReceiptDTO = {
+            originAccountId: 1,
+            date: '2026-11-27',
+            contractorId: null,
+            items: [
+                { itemId: 10, name: 'Soda', quantity: 4, price: 3, isNew: false, included: true, linkedItems: [{ ruleId: 2, existingLineIndex: 1 }] },
+                { itemId: null, name: 'Kaucja', quantity: 3, price: 0.55, isNew: true, included: true },
+            ],
+        };
+        const result = await context.receiptController.confirmReceipt(context.user, 4, body);
+        const [transfer] = [...context.saved.values()];
+        const [product, deposit] = transfer.transferItems;
+        expect(context.saved.size).toBe(1);
+        expect(context.items.save).not.toHaveBeenCalled();
+        expect(transfer).toMatchObject({ amount: 13.65, categoryId: 2 });
+        expect(deposit).toMatchObject({ itemId: 11, quantity: 3, unitPrice: 0.55, parentLine: product, linkedQuantityFactor: null });
+        expect(context.receipt).toMatchObject({ amount: 13.65, confirmedTransferIds: [transfer.id] });
+        context.findRows.mockResolvedValue([{ id: transfer.id }]);
+        expect(await context.receiptController.confirmReceipt(context.user, 4, body)).toEqual(result);
+        expect(context.transferDao.save).toHaveBeenCalledTimes(1);
     });
 
     it('rejects a negative receipt category before creating any transfers', async () => {
@@ -273,7 +315,7 @@ describe('signed items across transfer and receipt endpoints', () => {
                 new CreateEditTransferModelDTO(undefined, 'Shopping', 2, 2, null, 1, new Date(), null, [positiveLine, line], 17),
             );
         } else {
-            context.transferDao.getById.mockResolvedValue(Object.assign(new Transfer(), { id: 1, ownerUserId: 7 }));
+            context.transferDao.getForUpdate.mockResolvedValue(Object.assign(new Transfer(), { id: 1, ownerUserId: 7 }));
             await context.transferController.saveTransferObjectGranular(
                 context.user,
                 new GranularCreateEditTransferModelDTO(
@@ -297,8 +339,28 @@ describe('signed items across transfer and receipt endpoints', () => {
             expect(transfer.transferItems).toEqual([expect.objectContaining({ unitPrice: 5 }), signedLine]);
             expect(context.transferItems.save).not.toHaveBeenCalled();
         } else {
-            expect(context.transferItems.save).toHaveBeenCalledWith(signedLine);
+            expect(context.transferDao.insertLines).toHaveBeenCalledWith(context.manager, 1, [expect.objectContaining({ unitPrice: 5 }), signedLine]);
         }
+    });
+
+    it.each([
+        { mode: 'items', amount: 0.5, discount: 10.5, expected: 0.5 },
+        { mode: 'manual', amount: 0.25, discount: 0, expected: 0.25 },
+        { mode: undefined, amount: 10, discount: 0, expected: 11 },
+    ] as const)('saves generated companions once with amount mode $mode', async ({ mode, amount, discount, expected }) => {
+        const context = setup();
+        context.linkedItems.resolve.mockResolvedValue([{ parentIndex: 0, itemId: 11, packagingId: null, quantity: 2, unitPrice: 0.5, quantityFactor: 1 }]);
+        const line = new ShoppingListItem(10, 'Soda', 2, 5, 10, discount, 2);
+        const request = new CreateEditTransferModelDTO(undefined, 'Shopping', amount, 2, null, 1, new Date(), null, [line], 17);
+        request.amountMode = mode;
+
+        await context.transferController.saveTransferObject(context.user, request);
+
+        const [transfer] = [...context.saved.values()];
+        const [product, companion] = transfer.transferItems;
+        expect(transfer.amount).toBe(expected);
+        expect(product).toMatchObject({ totalSetPrice: 10, totalSetDiscount: discount });
+        expect(companion).toMatchObject({ parentLine: product, totalSetPrice: 1 });
     });
 
     it.each([
@@ -325,7 +387,13 @@ describe('signed items across transfer and receipt endpoints', () => {
         const request = { date: '2026-11-27', originAccountId: 1, currencySymbol: 'PLN', item };
         expect(await context.transferController.mergePurchase(7, 45, request)).toEqual({ insertedId: 45 });
         expect(context.transferDao.mergePurchase).toHaveBeenCalledWith(
-            7, 45, request, expect.objectContaining({ itemId: 10, totalSetPrice: 7.56, totalSetDiscount: 0.5 }), [],
+            7,
+            45,
+            request,
+            expect.objectContaining({ itemId: 10, totalSetPrice: 7.56, totalSetDiscount: 0.5 }),
+            [],
+            [],
+            context.manager,
         );
         expect(context.transferDao.mergePurchase.mock.calls[0][3].id).toBeUndefined();
         expect(context.transferDao.save).not.toHaveBeenCalled();

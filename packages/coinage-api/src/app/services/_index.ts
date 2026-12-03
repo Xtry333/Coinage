@@ -8,6 +8,7 @@ import { DateParserService } from './date-parser.service';
 import { EtherealTransferService } from './ethereal-transfer.service';
 import { ItemPackagingService } from './item-packaging.service';
 import { ItemsService } from './items.service';
+import { LinkedItemsService } from './linked-items.service';
 import { SearchService } from './search.service';
 import { TemplateNameMapperService } from './template-name-mapper.service';
 import { TransferItemsService } from './transfer-items.service';
@@ -28,6 +29,7 @@ export default [
     AccountsService,
     ItemsService,
     ItemPackagingService,
+    LinkedItemsService,
     SearchService,
     AuthService,
 ];

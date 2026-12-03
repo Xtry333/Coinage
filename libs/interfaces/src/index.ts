@@ -15,6 +15,7 @@ export * from './lib/ItemKindDTO';
 export * from './lib/ItemPackagingDTO';
 export * from './lib/ItemWithLastUsedPriceDTO.response';
 export * from './lib/ItemWithPackagingDTO.response';
+export * from './lib/LinkedItemDTO';
 export * from './lib/MonthlyUserStatsDTO.response';
 export * from './lib/PackagingMeasurement';
 export * from './lib/ReceiptDetailsDTO.response';

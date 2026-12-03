@@ -17,6 +17,8 @@ export class TransferItemDTO {
     public packagingId?: number | null;
     public packaging?: ItemPackagingDTO | null;
     public transferItemId!: number;
+    public parentTransferItemId?: number | null;
+    public linkedQuantityFactor?: number | null;
     public tags!: TagDTO[];
 }
 

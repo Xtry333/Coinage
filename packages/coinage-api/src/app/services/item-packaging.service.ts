@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource, EntityManager, QueryFailedError } from 'typeorm';
+import { DataSource, EntityManager, In, QueryFailedError } from 'typeorm';
 
 import {
     calculatePackagingContents,
@@ -15,6 +15,7 @@ import {
 } from '@app/interfaces';
 
 import { Item } from '../entities/Item.entity';
+import { ItemLinkRule } from '../entities/ItemLinkRule.entity';
 import { ItemPackaging } from '../entities/ItemPackaging.entity';
 import { PackagingMeasurementEntity } from '../entities/PackagingMeasurement.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
@@ -118,6 +119,15 @@ export class ItemPackagingService {
             .andWhere('line.packagingId IS NOT NULL')
             .getRawMany<{ packagingId: number }>();
         const usedIds = new Set(references.map((reference) => reference.packagingId));
+        const variantIds = In(variants.map((variant) => variant.id));
+        const ruleReferences = await this.dataSource.getRepository(ItemLinkRule).find({
+            where: [{ sourcePackagingId: variantIds }, { companionPackagingId: variantIds }],
+            select: { sourcePackagingId: true, companionPackagingId: true },
+        });
+        for (const rule of ruleReferences) {
+            if (rule.sourcePackagingId != null) usedIds.add(rule.sourcePackagingId);
+            if (rule.companionPackagingId != null) usedIds.add(rule.companionPackagingId);
+        }
         const containedIds = new Set(variants.map((variant) => variant.containedPackagingId));
         return variants.map((variant) => ({
             ...toPackagingDTO(variant),
@@ -242,7 +252,7 @@ export class ItemPackagingService {
     }
 
     public async delete(itemId: number, id: number): Promise<void> {
-        const inUseMessage = 'Packaging is in use by a transfer or another package and cannot be deleted.';
+        const inUseMessage = 'Packaging is in use by a transfer, another package or a linked-item rule and cannot be deleted.';
         try {
             await this.dataSource.transaction(async (manager) => {
                 await this.lockItem(manager, itemId);
@@ -264,16 +274,16 @@ export class ItemPackagingService {
     }
 
     // Omission preserves an existing line's package; explicit null records a loose purchase.
-    public async resolve(itemId: number, id: number | null | undefined, previous?: TransferItem): Promise<ItemPackaging | null> {
+    public async resolve(itemId: number, id: number | null | undefined, previous?: TransferItem, manager?: EntityManager): Promise<ItemPackaging | null> {
         if (id === null) return null;
         if (id !== undefined) {
             if (!Number.isSafeInteger(id) || id <= 0) throw new BadRequestException('Invalid packaging variant.');
-            const packaging = await this.dataSource.getRepository(ItemPackaging).findOneBy({ id, itemId });
+            const packaging = await (manager ?? this.dataSource).getRepository(ItemPackaging).findOneBy({ id, itemId });
             if (!packaging) throw new BadRequestException('Packaging variant does not belong to this item.');
             return packaging;
         }
         if (previous?.packagingId && previous.itemId === itemId) {
-            return this.resolve(itemId, previous.packagingId);
+            return this.resolve(itemId, previous.packagingId, undefined, manager);
         }
         return null;
     }

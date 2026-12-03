@@ -39,6 +39,9 @@ export class Receipt {
     @OneToMany(() => Transfer, (transfer) => transfer.receipt, { eager: true })
     public transfers!: Transfer[];
 
+    @Column({ type: 'int', array: true, nullable: true })
+    public confirmedTransferIds?: number[] | null;
+
     @Column({ name: 'image_path', type: 'varchar', length: 500, nullable: true, default: null })
     public imagePath!: string | null;
 

@@ -49,7 +49,7 @@ describe('ItemShoppingListComponent', () => {
         const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
         component.preselectedItems = [item];
         component.ngOnChanges();
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
         await load();
         const quantity: HTMLInputElement = fixture.nativeElement.querySelector('.quantity-input');
         quantity.value = text;
@@ -57,19 +57,19 @@ describe('ItemShoppingListComponent', () => {
         await fixture.whenStable();
         expect(component.itemList[0].totalPrice).toBeNull();
         expect(component.valid).toBe(false);
-        expect(totalChanged).not.toHaveBeenCalled();
+        expect(changed).not.toHaveBeenCalled();
         quantity.value = '2,5';
         quantity.dispatchEvent(new Event('input'));
         await fixture.whenStable();
         expect(component.valid).toBe(true);
-        expect(totalChanged).toHaveBeenLastCalledWith(12.5);
+        expect(changed).toHaveBeenLastCalledWith([expect.objectContaining({ totalPrice: 12.5 })]);
     });
 
     it('keeps malformed optional discounts invalid until they are cleared or corrected', async () => {
         const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
         component.preselectedItems = [item];
         component.ngOnChanges();
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
         await load();
         const discount: HTMLInputElement = fixture.nativeElement.querySelector('.discount-input');
         discount.value = '1,2.3';
@@ -77,12 +77,12 @@ describe('ItemShoppingListComponent', () => {
         await fixture.whenStable();
         expect(component.valid).toBe(false);
         expect(component.itemList[0].setDiscount).toBeNull();
-        expect(totalChanged).not.toHaveBeenCalled();
+        expect(changed).not.toHaveBeenCalled();
         discount.value = '';
         discount.dispatchEvent(new Event('input'));
         await fixture.whenStable();
         expect(component.valid).toBe(true);
-        expect(totalChanged).toHaveBeenLastCalledWith(10);
+        expect(changed).toHaveBeenLastCalledWith([expect.objectContaining({ totalPrice: 10, setDiscount: 0 })]);
     });
 
     it.each(['.quantity-input', '.price-input', '.discount-input'])('emits removal of a malformed row immediately: %s', async (selector) => {
@@ -91,7 +91,6 @@ describe('ItemShoppingListComponent', () => {
         component.preselectedItems = [removed, retained];
         component.ngOnChanges();
         const changed = jest.spyOn(component.itemListChanged, 'emit');
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
         await load();
         const input: HTMLInputElement = fixture.nativeElement.querySelector(selector);
         input.value = 'abc';
@@ -107,7 +106,6 @@ describe('ItemShoppingListComponent', () => {
         expect(component.itemList).toEqual([retained]);
         expect(component.valid).toBe(true);
         expect(changed).toHaveBeenLastCalledWith([retained]);
-        expect(totalChanged).toHaveBeenLastCalledWith(4);
     });
 
     it('does not accept excess precision hidden by JavaScript number conversion', async () => {
@@ -244,7 +242,7 @@ describe('ItemShoppingListComponent', () => {
         const item = new ShoppingListItem(12, 'Milk', 6, 0.5, 3, 0, 5);
         component.preselectedItems = [item];
         component.ngOnChanges();
-        const totals = jest.spyOn(component.totalCostChanged, 'emit');
+        const changed = jest.spyOn(component.itemListChanged, 'emit');
         await load();
         const price: HTMLInputElement = fixture.nativeElement.querySelector('.price-input');
         expect(price.hasAttribute('min')).toBe(false);
@@ -253,7 +251,7 @@ describe('ItemShoppingListComponent', () => {
         price.dispatchEvent(new Event('input'));
         await fixture.whenStable();
         expect(item).toMatchObject({ amount: 6, price: -0.5, totalPrice: -3 });
-        expect(totals).toHaveBeenLastCalledWith(-3);
+        expect(changed).toHaveBeenLastCalledWith([item]);
     });
 
     it('waits for the picker request before showing the controls', async () => {
@@ -302,7 +300,6 @@ describe('ItemShoppingListComponent', () => {
     });
 
     it('adds the total set discount without changing the gross line price and resets it for the next item', async () => {
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
         const listChanged = jest.spyOn(component.itemListChanged, 'emit');
         component.selectedItem = new ShoppingListItem(undefined, 'Milk', 3, 5, 15, 0, 5);
         await load();
@@ -315,7 +312,6 @@ describe('ItemShoppingListComponent', () => {
         component.onClickAddNewItemToList();
 
         expect(component.itemList[0]).toMatchObject({ amount: 3, price: 5, totalPrice: 15, setDiscount: 2.25 });
-        expect(totalChanged).toHaveBeenLastCalledWith(12.75);
         expect(listChanged).toHaveBeenLastCalledWith(component.itemList);
         expect(component.selectedItem.setDiscount).toBe(0);
     });
@@ -326,11 +322,10 @@ describe('ItemShoppingListComponent', () => {
         expect(component.itemList[0].setDiscount).toBe(0);
     });
 
-    it('edits and clears a line discount, showing and emitting its net price', async () => {
+    it('edits and clears a line discount, showing its net price and emitting the line', async () => {
         const item = new ShoppingListItem(12, 'Milk', 3, 5, 15, 2, 5);
         component.preselectedItems = [item];
         component.ngOnChanges();
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
         const listChanged = jest.spyOn(component.itemListChanged, 'emit');
         await load();
 
@@ -343,63 +338,28 @@ describe('ItemShoppingListComponent', () => {
         fixture.detectChanges();
 
         expect(item).toMatchObject({ totalPrice: 15, setDiscount: 3.5 });
-        expect(totalChanged).toHaveBeenLastCalledWith(11.5);
         expect(listChanged).toHaveBeenLastCalledWith([item]);
         expect(fixture.nativeElement.querySelector('.total-price').textContent).toContain('11,50');
 
         discountInput.value = '';
         discountInput.dispatchEvent(new Event('input'));
         await fixture.whenStable();
+        fixture.detectChanges();
         expect(item.setDiscount).toBe(0);
-        expect(totalChanged).toHaveBeenLastCalledWith(15);
-    });
-
-    it('emits discount edits without overwriting a manually entered transfer total', async () => {
-        const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 0, 5);
-        component.preselectedItems = [item];
-        component.shouldOverrideTotalCostOnChange = false;
-        component.ngOnChanges();
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
-        const listChanged = jest.spyOn(component.itemListChanged, 'emit');
-        await load();
-
-        const discountInput: HTMLInputElement = fixture.nativeElement.querySelector('.discount-input');
-        expect(discountInput).not.toBeNull();
-        discountInput.value = '2';
-        discountInput.dispatchEvent(new Event('input'));
-        await fixture.whenStable();
-
-        expect(item.setDiscount).toBe(2);
         expect(listChanged).toHaveBeenLastCalledWith([item]);
-        expect(totalChanged).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('.total-price').textContent).toContain('15,00');
     });
 
     it('keeps the whole-line discount when quantities and unit prices change', () => {
         const item = new ShoppingListItem(12, 'Milk', 2, 5, 10, 2, 5);
         component.itemList = [item];
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
 
         item.amount = 3;
         component.onItemQuantityChanged(item);
         expect(item).toMatchObject({ totalPrice: 15, setDiscount: 2 });
-        expect(totalChanged).toHaveBeenLastCalledWith(13);
 
         item.price = 6;
         component.onItemPriceChanged(item);
         expect(item).toMatchObject({ totalPrice: 18, setDiscount: 2 });
-        expect(totalChanged).toHaveBeenLastCalledWith(16);
-    });
-
-    it('totals stored gross prices minus each line discount, including after removal', () => {
-        const discounted = new ShoppingListItem(12, 'Milk', 3, 3.33, 10, 1, 5);
-        const undiscounted = new ShoppingListItem(13, 'Bread', 1, 4, 4, undefined, 5);
-        const removed = new ShoppingListItem(14, 'Eggs', 1, 6, 6, 2, 5);
-        component.itemList = [discounted, undiscounted, removed];
-        const totalChanged = jest.spyOn(component.totalCostChanged, 'emit');
-
-        component.onRemoveItemFromList(removed);
-
-        expect(totalChanged).toHaveBeenLastCalledWith(13);
-        expect(component.itemList).toEqual([discounted, undiscounted]);
     });
 });

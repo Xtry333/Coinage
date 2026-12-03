@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Equal, ILike, In, Raw, Repository } from 'typeorm';
+import { EntityManager, Equal, ILike, In, Raw, Repository } from 'typeorm';
 
 import { ItemWithLastUsedPriceDTO, TagDTO } from '@app/interfaces';
 
@@ -29,14 +29,14 @@ export class ItemDao extends BaseDao {
         return await this.itemRepository.find();
     }
 
-    public async getById(id: number): Promise<Item> {
-        const item = await this.itemRepository.findOneBy({ id: Equal(id) });
+    public async getById(id: number, manager?: EntityManager): Promise<Item> {
+        const item = await (manager?.getRepository(Item) ?? this.itemRepository).findOneBy({ id: Equal(id) });
 
         return this.validateNotNullById(Item.name, id, item);
     }
 
-    public async getByIds(itemIds: number[]): Promise<Item[]> {
-        const items = await this.itemRepository.findBy({ id: In(itemIds) });
+    public async getByIds(itemIds: number[], manager?: EntityManager): Promise<Item[]> {
+        const items = await (manager?.getRepository(Item) ?? this.itemRepository).findBy({ id: In(itemIds) });
 
         return this.validateExactAmountByIds(Item.name, items, itemIds);
     }
@@ -80,8 +80,8 @@ export class ItemDao extends BaseDao {
         return [item.brand?.trim(), item.name].filter(Boolean).join(' ');
     }
 
-    public save(entity: Item): Promise<Item> {
-        return this.itemRepository.save(entity);
+    public save(entity: Item, manager?: EntityManager): Promise<Item> {
+        return (manager?.getRepository(Item) ?? this.itemRepository).save(entity);
     }
 
     public async getKinds(): Promise<Array<{ code: string; name: string }>> {

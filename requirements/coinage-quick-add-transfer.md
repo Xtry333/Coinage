@@ -320,7 +320,7 @@ The existing model is more sophisticated than a typical expense tracker, so the 
 - **Inline packaging creation:** Reuse the existing selector and validation. Packaging is saved independently; cancelling a transfer does not undo a created variant.
 - **Quantity summaries:** Keep package counts, kg, litres, etc. separate using `packagingQuantitySummary`; do not sum incompatible bases.
 - **Signed item prices:** Transfer amounts must remain nonnegative, even though individual item prices can be negative. Refunds should use an explicitly selected money direction rather than silently reversing accounts.
-- **Linked items:** The proposed [linked-item rules](https://github.com/Xtry333/Coinage/blob/master/requirements/linked-item-rules.md) could eventually allow bottle deposits or other companion items to be automatically included in the quick-add subtotal.
+- **Linked items:** [Linked-item rules](linked-item-rules.md) can include bottle deposits or other companions in the Quick Add subtotal. Review, override or remove the suggested lines before saving.
 - **Tags:** Preserve the distinction between directly assigned transfer tags and inherited item tags. Do not copy inherited tags as direct assignments.
 - **Archived items:** Disable new purchase creation while retaining historical purchase visibility.
 - **Currencies:** Never reuse a numerical historical price from a different currency without explicitly resolving its value.

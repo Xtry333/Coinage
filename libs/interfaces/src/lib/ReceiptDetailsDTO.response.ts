@@ -4,6 +4,7 @@ import { TransferDTO } from './FilteredTransferDTO.response';
 import { EffectiveTagDTO } from './TagDTO.response';
 
 export class ReceiptDetailsDTO {
+    public isConfirmed?: boolean;
     id!: number;
     description?: string | null;
     amount?: number | null;

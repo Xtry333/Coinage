@@ -1,6 +1,6 @@
 # Linked-item rules
 
-Status: Proposed; not yet implemented.
+Status: Implemented for item editing, transfer entry (including Quick Add), and receipt review.
 
 Generic linked-item rules automatically add or suggest companion items when a product is added to a purchase. The existing item/package model supports this approach without special-casing deposits.
 
@@ -24,9 +24,9 @@ For multipacks, distinguish:
 
 Missing package counts require configuration—not guessing.
 
-## Suggested model
+## Rule configuration
 
-An `item_link_rule` could contain:
+Open an item for editing and use **Linked-item rules**, below **Packaging variants**. Each rule has:
 
 | Field                          | Purpose                              |
 | ------------------------------ | ------------------------------------ |
@@ -36,7 +36,9 @@ An `item_link_rule` could contain:
 | Default unit price + currency  | Optional price suggestion            |
 | Mode                           | Automatically add or suggest         |
 
-This also supports accessories, service charges, disposal fees, and other companion items—not just deposits. Package-specific rules should override item defaults rather than apply twice.
+The same model works for accessories, service charges, disposal fees and other companion items. A package-specific rule replaces the item default for the same companion item; defaults for other companions still apply.
+
+Use **Per purchased unit** for individual cans and **Per declared piece** for multipacks. A piece-based rule uses the declared count, including counts derived from package containment. When the selected package has no count, the purchase editor asks for packaging with a count or a rule change. Default prices apply only in the payment account's currency. Automatic rules without a usable default are shown as suggestions and need an entered price.
 
 ## Required behavior
 
@@ -49,10 +51,10 @@ This also supports accessories, service charges, disposal fees, and other compan
 - Receipt imports should offer linking an already-detected deposit instead of adding another.
 - Deposit returns remain independent negative-price lines.
 
-## Initial implementation scope
+## Saving purchases
 
-Start with **one-level, item/package-scoped links**, configured in the item editor.
+Linked items follow the parent into the same transfer, even when the companion has a different catalog category. Receipt review can link a detected companion using its receipt quantity and price; it does not add a duplicate. Negative-price returns remain separate. Only original purchase lines get rules, so companions never generate more companions.
 
-A shared backend resolver should support transfer entry and receipt review, with transactional saving.
+Saved links use the quantity factor and price recorded at purchase time. Editing a companion's quantity keeps the link with a fixed quantity. Unlinking keeps the financial line independent. Removing the parent also leaves saved companions as independent lines. Rule edits apply to new purchases.
 
-Linked-item rules belong alongside packaging—not inside packaging containment.
+The database migration adds rule storage and links between purchase lines. Run `yarn migration:run` for local development; production startup applies pending migrations.

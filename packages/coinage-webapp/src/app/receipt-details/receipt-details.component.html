@@ -91,7 +91,7 @@
             }
         </div>
 
-        @if (aiExtractedData?.normalized && receiptId) {
+        @if (aiExtractedData?.normalized && receiptId && !receiptDetails.isConfirmed) {
             <app-receipt-ai-review
                 [receiptId]="receiptId"
                 [aiData]="aiExtractedData!"

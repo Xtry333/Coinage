@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Check, Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 import { Item } from './Item.entity';
 import { ItemPackaging } from './ItemPackaging.entity';
@@ -7,6 +7,12 @@ import { DecimalToNumberTransformer } from './transformers/decimal-to-number.tra
 
 @Entity()
 @Index('idx_transfer_item_packaging', ['packagingId'])
+@Unique('uq_transfer_item_identity', ['id', 'transferId'])
+@Index('uq_transfer_item_companion', ['parentTransferItemId', 'itemId'], { unique: true, where: 'parent_transfer_item_id IS NOT NULL' })
+@Check(
+    'ck_transfer_item_link',
+    "(parent_transfer_item_id IS NULL AND linked_quantity_factor IS NULL) OR (parent_transfer_item_id IS NOT NULL AND parent_transfer_item_id <> id AND unit_price >= 0 AND (linked_quantity_factor IS NULL OR (linked_quantity_factor > 0 AND linked_quantity_factor < 'Infinity'::double precision)))",
+)
 export class TransferItem {
     @PrimaryGeneratedColumn()
     public id!: number;
@@ -29,6 +35,22 @@ export class TransferItem {
     @ManyToOne(() => Transfer, (transfer) => transfer.transferItems, { eager: false, nullable: false, onUpdate: 'CASCADE', onDelete: 'CASCADE' })
     @JoinColumn({ name: 'transfer_id' })
     public transfer!: Promise<Transfer>;
+
+    @Column({ type: 'int', nullable: true })
+    public parentTransferItemId?: number | null;
+
+    @Column({ type: 'double precision', nullable: true })
+    public linkedQuantityFactor?: number | null;
+
+    @ManyToOne(() => TransferItem, { nullable: true, persistence: false })
+    @JoinColumn([
+        { name: 'parent_transfer_item_id', referencedColumnName: 'id', foreignKeyConstraintName: 'fk_transfer_item_parent' },
+        { name: 'transfer_id', referencedColumnName: 'transferId', foreignKeyConstraintName: 'fk_transfer_item_parent' },
+    ])
+    public parentTransferItem?: TransferItem;
+
+    /** Used when both lines are new and the parent's database ID is not yet available. */
+    public parentLine?: TransferItem;
 
     @Column({ nullable: false })
     public itemId!: number;

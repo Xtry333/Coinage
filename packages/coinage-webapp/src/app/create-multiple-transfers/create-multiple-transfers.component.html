@@ -13,10 +13,19 @@
         </app-section>
 
         <app-section [header]="'Selected Items'">
+            @if (linkedItems.loading) {
+                <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
+            } @else if (linkedItems.error) {
+                <p class="text-sm text-red-700" role="alert">
+                    Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                </p>
+            }
             <app-selected-items
                 #selectedItemsList
                 [items]="itemsInTransfers"
                 [categories]="categories"
+                [linkedItems]="linkedItems"
+                [saving]="saving"
                 (removeItemClicked)="onItemRemoved($event)"
             ></app-selected-items>
         </app-section>
@@ -24,14 +33,15 @@
         <div class="actions-container">
             <div class="button-group">
                 <button
-                    class="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    class="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    [disabled]="saving || !linkedItems.valid"
                     (click)="onClickCreateTransfer()"
                     type="button"
                 >
                     Create Transfer
                 </button>
                 <button
-                    class="rounded-md border border-red-300 bg-white px-4 py-2 text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    class="rounded-md border border-red-300 bg-white px-4 py-2 text-red-700 hover:bg-red-50 focus:ring-2 focus:ring-red-500 focus:outline-none"
                     (click)="onClickClearItemList()"
                     type="button"
                 >
@@ -43,7 +53,7 @@
         <div class="json-preview-container">
             <h3>Transfer Preview</h3>
             <textarea
-                class="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                class="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 [(ngModel)]="transfersJsonData"
                 [readonly]="true"
                 rows="16"

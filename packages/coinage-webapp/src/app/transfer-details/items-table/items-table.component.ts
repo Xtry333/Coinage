@@ -19,6 +19,7 @@ export class UiTransferItemDTO extends TransferItemDTO {
         this.packagingId = transferItem.packagingId;
         this.packaging = transferItem.packaging;
         this.transferItemId = transferItem.transferItemId;
+        this.parentTransferItemId = transferItem.parentTransferItemId;
         this.tags = transferItem.tags ?? [];
     }
 

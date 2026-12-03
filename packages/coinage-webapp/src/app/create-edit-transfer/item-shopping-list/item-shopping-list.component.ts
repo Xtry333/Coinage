@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnDestroy, OnInit, Output, QueryList, SimpleChanges, ViewChildren } from '@angular/core';
+import {
+    ChangeDetectionStrategy,
+    Component,
+    EventEmitter,
+    Input,
+    OnChanges,
+    OnDestroy,
+    OnInit,
+    Output,
+    QueryList,
+    SimpleChanges,
+    ViewChildren,
+} from '@angular/core';
 import { NgModel } from '@angular/forms';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { NgSelectComponent } from '@ng-select/ng-select';
@@ -8,6 +20,7 @@ import {
     CreateEditItemDTO,
     ItemPackagingDTO,
     ItemWithLastUsedPriceDTO,
+    linkedItemQuantity,
     measurementUnitLabel,
     packagingQuantityConversion,
     roundMoney,
@@ -15,11 +28,12 @@ import {
     TransferWithItemDetailsDTO,
 } from '@app/interfaces';
 
+import { LinkedItemsDraft } from '../../components/linked-items/linked-items-draft';
 import { isValidNumber, NumberInputDirective } from '../../core/directives/number-input.directive';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { NotificationService } from '../../services/notification.service';
 import { PurchaseDefaultsService, PurchasePriceSuggestion } from '../purchase-defaults.service';
-import { isCompleteTransferItem, ShoppingItemDraft, transferItemsTotal } from '../transfer-draft';
+import { isCompleteTransferItem, ShoppingItemDraft } from '../transfer-draft';
 
 export type { ShoppingItemDraft } from '../transfer-draft';
 
@@ -49,12 +63,12 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
 
     @Input() public selectedCategoryId: number | null = null;
     @Input() public preselectedItems: ShoppingItemDraft[] = [];
-    @Input() public shouldOverrideTotalCostOnChange: boolean = true;
     @Input() public currency?: string;
     @Input() public contractorId?: number | null;
+    @Input() public linkedItems?: LinkedItemsDraft;
+    @Input() public saving = false;
 
     @Output() public itemListChanged = new EventEmitter<ShoppingListItem[]>();
-    @Output() public totalCostChanged = new EventEmitter<number>();
 
     public selectedItem: ShoppingItemDraft = { ...new ShoppingListItem(undefined, '', 1, 0, 0, 0, 0, null), price: null };
     public itemList: ShoppingItemDraft[] = [];
@@ -147,11 +161,24 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     public onRemoveItemFromList(item: ShoppingItemDraft): void {
+        this.detachChildren(item);
         this.itemList = this.itemList.filter((listItem) => listItem !== item);
         this.emitItemListChanges();
     }
 
     public onItemQuantityChanged(item: ShoppingItemDraft, control?: NgModel): void {
+        if (item.parentTransferItemId != null) item.linkedQuantityFactor = null;
+        if (item.transferItemId && isValidNumber(item.amount, 6, 0)) {
+            for (const companion of this.itemList) {
+                if (companion.parentTransferItemId !== item.transferItemId || companion.linkedQuantityFactor == null) continue;
+                companion.amount = linkedItemQuantity(item.amount, companion.linkedQuantityFactor);
+                companion.totalPrice = companion.price === null ? null : roundMoney(companion.amount * companion.price);
+            }
+        }
+        this.updateLineTotal(item, control);
+    }
+
+    private updateLineTotal(item: ShoppingItemDraft, control?: NgModel): void {
         this.discardRetainedUnit(item);
         this.trackControl(item, control);
         item.totalPrice = isValidNumber(item.amount, 6, 0) && isValidNumber(item.price, 6) ? roundMoney(item.amount * item.price) : null;
@@ -160,7 +187,27 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
 
     public onItemPriceChanged(item: ShoppingItemDraft, control?: NgModel): void {
         this.staleRates.delete(item);
-        this.onItemQuantityChanged(item, control);
+        if (item.price !== null && item.price < 0) {
+            this.clearLink(item);
+            this.detachChildren(item);
+        }
+        this.updateLineTotal(item, control);
+    }
+
+    public unlinkCompanion(item: ShoppingItemDraft): void {
+        this.clearLink(item);
+        this.emitItemListChanges();
+    }
+
+    private clearLink(item: ShoppingItemDraft): void {
+        if (item.parentTransferItemId == null) return;
+        item.parentTransferItemId = null;
+        item.linkedQuantityFactor = null;
+    }
+
+    private detachChildren(parent: ShoppingItemDraft): void {
+        if (!parent.transferItemId) return;
+        this.itemList.filter((item) => item.parentTransferItemId === parent.transferItemId).forEach((item) => this.clearLink(item));
     }
 
     public onItemDiscountChanged(item: ShoppingItemDraft, control?: NgModel): void {
@@ -181,7 +228,11 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
             item.packagingId = null;
             item.confirmedLoose = false;
             if (item === this.selectedItem && !item.packagingQuantityUnit) this.suggestSelectedPrice();
-            if (this.itemList.includes(item)) this.emitItemListChanges();
+            if (this.itemList.includes(item)) {
+                this.clearLink(item);
+                this.detachChildren(item);
+                this.emitItemListChanges();
+            }
             return;
         }
         const from = item.packagingQuantityUnit;
@@ -214,7 +265,11 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
         item.packagingId = packaging.id;
         item.packagingQuantityUnit = to;
         if (item === this.selectedItem) this.suggestSelectedPrice();
-        else this.onItemQuantityChanged(item);
+        else {
+            this.clearLink(item);
+            this.detachChildren(item);
+            this.updateLineTotal(item);
+        }
     }
 
     public onItemSelected(selected?: { id: number }): void {
@@ -345,9 +400,6 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
         if (!this.valid || !items.every((item): item is ShoppingListItem => this.isValidItem(item))) return;
         // Only a genuinely empty discount defaults to zero; malformed text stays invalid.
         items.forEach((item) => (item.setDiscount = item.setDiscount ?? 0));
-        if (this.shouldOverrideTotalCostOnChange) {
-            this.totalCostChanged.emit(transferItemsTotal(items));
-        }
         this.itemListChanged.emit(items);
     }
 }

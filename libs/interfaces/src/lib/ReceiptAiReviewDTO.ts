@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 
+import { LinkedItemSourceDTO } from './LinkedItemDTO';
 import { PackagingMeasurement } from './PackagingMeasurement';
 
 export interface NormalizedReceiptItemDTO {
@@ -50,7 +51,7 @@ export interface ReceiptAiResultDTO {
     normalized: NormalizedReceiptDTO;
 }
 
-export class ConfirmReceiptItemDTO {
+export class ConfirmReceiptItemDTO extends LinkedItemSourceDTO {
     @IsOptional()
     @IsString()
     quantityUnit?: string | null;

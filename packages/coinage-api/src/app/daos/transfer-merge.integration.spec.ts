@@ -2,23 +2,37 @@ import { createSpyFromClass } from 'jest-auto-spies';
 import { DataSource, QueryRunner } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 
+import { GranularTransferItemChanges, ShoppingListItem } from '@app/interfaces';
+
+import { AddLinkedItemRules1796256000000 } from '../../database/migrations/1796256000000-AddLinkedItemRules';
+import { PRODUCT_PACKAGING_CONTENTS_V1 } from '../../database/sql/product-packaging-contents-v1';
 import entities from '../entities/_index';
 import { Transfer } from '../entities/Transfer.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 import { getPostgresConnectionOptions } from '../postgres-connection-options';
+import { ItemPackagingService } from '../services/item-packaging.service';
+import { attachCompanions, LinkedItemsService } from '../services/linked-items.service';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
+import { TransferItemsService } from '../services/transfer-items.service';
+import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { TransferDao } from './transfer.dao';
+import { TransferItemDao } from './transferItem.dao';
 
 // Opt in with COINAGE_PURCHASE_MERGE_DB_TEST=1. The schema and its contents are rolled back.
 const integration = process.env['COINAGE_PURCHASE_MERGE_DB_TEST'] === '1' ? describe : describe.skip;
 
-integration('saving Quick Add purchases on PostgreSQL', () => {
+integration('saving Quick Add purchases and companions on PostgreSQL', () => {
     let source: DataSource;
     let runner: QueryRunner;
     let dao: TransferDao;
     const context = { date: '2026-12-01', originAccountId: 1, currencySymbol: 'PLN' };
     const line = Object.assign(new TransferItem(), {
-        itemId: 42, quantity: 0.42, unitPrice: 18, totalSetPrice: 7.56, totalSetDiscount: 0.5, packagingId: 11,
+        itemId: 42,
+        quantity: 0.42,
+        unitPrice: 18,
+        totalSetPrice: 7.56,
+        totalSetDiscount: 0.5,
+        packagingId: 11,
     });
 
     beforeAll(async () => {
@@ -45,13 +59,28 @@ integration('saving Quick Add purchases on PostgreSQL', () => {
                 accounting_date DATE, owner_user_id INT, receipt_id INT, schedule_id INT, is_flagged BOOLEAN DEFAULT FALSE
             );
             CREATE TABLE transfer_item (
-                id SERIAL PRIMARY KEY, transfer_id INT NOT NULL REFERENCES transfer, item_id INT, packaging_id INT,
+                id SERIAL PRIMARY KEY, transfer_id INT NOT NULL REFERENCES transfer ON DELETE CASCADE, item_id INT, packaging_id INT,
                 quantity DOUBLE PRECISION CONSTRAINT purchase_quantity_check CHECK (quantity <= 100),
                 unit_price NUMERIC(20,6), total_set_price NUMERIC(12,2), total_set_discount NUMERIC(12,2)
             );
+            CREATE TABLE receipt (id SERIAL PRIMARY KEY);
+            CREATE TABLE item (
+                id INT PRIMARY KEY, name TEXT, brand TEXT, description TEXT, category_id INT, kind_code TEXT DEFAULT 'PRODUCT',
+                is_archived BOOLEAN DEFAULT FALSE, created_date TIMESTAMP, edited_date TIMESTAMP
+            );
+            CREATE TABLE product_packaging (
+                id INT PRIMARY KEY, item_id INT REFERENCES item, name TEXT, quantity_unit TEXT, contained_packaging_id INT,
+                contained_count INT, barcode TEXT, is_preferred BOOLEAN DEFAULT FALSE, is_archived BOOLEAN DEFAULT FALSE, UNIQUE (id, item_id)
+            );
+            CREATE TABLE packaging_measurement (packaging_id INT, kind TEXT, value NUMERIC, unit TEXT);
+            CREATE VIEW product_packaging_contents AS ${PRODUCT_PACKAGING_CONTENTS_V1};
             CREATE TABLE tag (id INT PRIMARY KEY, name TEXT, color TEXT);
             CREATE TABLE transfer_tag (transfer_id INT REFERENCES transfer, tag_id INT REFERENCES tag, PRIMARY KEY (transfer_id, tag_id));
+            CREATE TABLE item_tag (item_id INT REFERENCES item, tag_id INT REFERENCES tag, PRIMARY KEY (item_id, tag_id));
             INSERT INTO currency VALUES ('PLN'), ('EUR');
+            INSERT INTO item (id, name) VALUES (42, 'Soda'), (43, 'Kaucja'), (44, 'Service charge');
+            INSERT INTO product_packaging (id, item_id, name, contained_packaging_id, contained_count, quantity_unit)
+                VALUES (11,42,'Loose',NULL,NULL,'kg');
             INSERT INTO contractor VALUES (5, 'Market');
             INSERT INTO account (id, user_id, currency_symbol) VALUES (1, 7, 'PLN'), (2, 7, 'PLN'), (17, NULL, 'PLN'), (8, 8, 'PLN');
             INSERT INTO transfer (id, name, amount, description, date, category_id, contractor_id, currency_symbol, origin_account_id, target_account_id)
@@ -71,6 +100,14 @@ integration('saving Quick Add purchases on PostgreSQL', () => {
                 VALUES (1, 42, 11, 1, 18, 18, 0);
             INSERT INTO tag VALUES (1, 'Existing', NULL), (2, 'Added', NULL);
             INSERT INTO transfer_tag VALUES (1, 1);
+        `);
+        await new AddLinkedItemRules1796256000000().up(runner);
+        await runner.query(`
+            INSERT INTO product_packaging (id, item_id, name, contained_packaging_id, contained_count)
+                VALUES (12,42,'Can',NULL,NULL), (13,42,'12-pack',12,12);
+            INSERT INTO item_link_rule (source_item_id, source_packaging_id, companion_item_id, quantity_basis, multiplier, default_unit_price, currency_symbol, mode)
+                VALUES (42,NULL,43,'unit',1,.5,'PLN','auto'), (42,13,43,'piece',1,.6,'PLN','auto'), (42,12,43,'piece',1,.6,'PLN','auto'),
+                       (43,NULL,44,'unit',1,1,'PLN','auto');
         `);
         dao = new TransferDao(runner.manager.getRepository(Transfer), createSpyFromClass(TemplateNameMapperService));
     });
@@ -150,5 +187,163 @@ integration('saving Quick Add purchases on PostgreSQL', () => {
         await expect(dao.save(draft)).rejects.toThrow('purchase_quantity_check');
         expect(draft.id).toBeUndefined();
         expect(await runner.query('SELECT id FROM transfer WHERE name = $1', [draft.name])).toEqual([]);
+    });
+
+    it('resolves separate purchases, uses the declared multipack count once, and leaves returns independent', async () => {
+        const linkedItems = new LinkedItemsService(source);
+        const purchases = [
+            { itemId: 42, quantity: 12, unitPrice: 3 },
+            { itemId: 42, packagingId: 13, quantity: 1, unitPrice: 36 },
+            { itemId: 42, packagingId: 12, quantity: 1, unitPrice: 3 },
+            { itemId: 43, quantity: 12, unitPrice: -0.5 },
+        ];
+        expect(await linkedItems.resolve(purchases, 'PLN', runner.manager)).toEqual([
+            expect.objectContaining({ parentIndex: 0, itemId: 43, quantity: 12, unitPrice: 0.5, quantityFactor: 1 }),
+            expect.objectContaining({ parentIndex: 1, itemId: 43, quantity: 12, unitPrice: 0.6, quantityFactor: 12 }),
+        ]);
+        expect(await linkedItems.resolve(purchases, 'EUR', runner.manager)).toEqual([]);
+    });
+
+    it('validates rule scopes and rejects saving an out-of-date suggestion after a rule edit', async () => {
+        const linkedItems = new LinkedItemsService({
+            manager: runner.manager,
+            getRepository: runner.manager.getRepository.bind(runner.manager),
+            transaction: runner.manager.transaction.bind(runner.manager),
+        } as DataSource);
+        const input = {
+            sourcePackagingId: 11,
+            companionItemId: 44,
+            companionPackagingId: null,
+            quantityBasis: 'unit',
+            multiplier: 2,
+            defaultUnitPrice: null,
+            currencySymbol: null,
+            mode: 'suggest',
+        } as const;
+        await expect(linkedItems.save(43, input)).rejects.toThrow('belongs to the item');
+        const rule = await linkedItems.save(42, input);
+        expect(await linkedItems.list(42)).toContainEqual(expect.objectContaining({ id: rule.id, companionName: 'Service charge' }));
+        await expect(linkedItems.save(42, input)).rejects.toThrow('already has a rule');
+
+        const lines = [{ itemId: 42, packagingId: 11, quantity: 1, unitPrice: 3 }];
+        const [options] = await linkedItems.preview({ currencySymbol: 'PLN', lines });
+        expect(options).toContainEqual(expect.objectContaining({ ruleId: rule.id, quantityFactor: 2, autoAdd: false, canAdd: true, unitPrice: null }));
+        const reviewed = [{ ...lines[0], linkedItems: [{ ruleId: rule.id, unitPrice: 1 }] }];
+        expect(await linkedItems.resolve(reviewed, 'PLN', runner.manager)).toEqual([expect.objectContaining({ quantity: 2, unitPrice: 1 })]);
+        const replacement = await linkedItems.save(42, { ...input, multiplier: 3 }, rule.id);
+        await expect(linkedItems.resolve(reviewed, 'PLN', runner.manager)).rejects.toThrow('rules changed');
+        await linkedItems.delete(42, replacement.id);
+    });
+
+    it('offers an observed receipt deposit instead of a duplicate and preserves its observed price and quantity', async () => {
+        const linkedItems = new LinkedItemsService(source);
+        const [product, deposit, returned] = [
+            { itemId: 42, quantity: 4, unitPrice: 3 },
+            { name: ' KAUCJA ', quantity: 3, unitPrice: 0.55 },
+            { itemId: 43, quantity: 2, unitPrice: -0.5 },
+        ];
+        const [automatic] = await linkedItems.resolve([product], 'PLN', runner.manager, true);
+        expect(automatic.itemId).toBe(43);
+        expect(await linkedItems.resolve([product, deposit, returned], 'PLN', runner.manager, true)).toEqual([]);
+        expect(await linkedItems.resolve([product, { ...deposit, included: false }, returned], 'PLN', runner.manager, true)).toEqual([]);
+        const [rule] = await runner.query('SELECT id FROM item_link_rule WHERE source_item_id = 42 AND source_packaging_id IS NULL');
+        const reviewed = { ...product, linkedItems: [{ ruleId: rule.id, existingLineIndex: 1 }] };
+        expect(await linkedItems.resolve([reviewed, deposit, returned], 'PLN', runner.manager, true)).toEqual([
+            expect.objectContaining({ parentIndex: 0, existingLineIndex: 1, itemId: 43, quantity: 3, unitPrice: 0.55, quantityFactor: null }),
+        ]);
+        await expect(linkedItems.resolve([reviewed, deposit, reviewed], 'PLN', runner.manager, true)).rejects.toThrow('one purchase line');
+    });
+
+    it('saves the companion below its actual purchase line, uses its saved factor on edit, and never regenerates a removed companion', async () => {
+        const linkedItems = new LinkedItemsService(source);
+        const draftLine = { ...line, packagingId: 13, quantity: 1, unitPrice: 30, totalSetPrice: 30, totalSetDiscount: 0 };
+        const resolved = await linkedItems.resolve([draftLine], 'PLN', runner.manager);
+        const [deposit] = attachCompanions([draftLine], resolved);
+        const saved = await dao.save(newPurchase('Multipack', [draftLine, deposit]));
+        const [parent, child] = saved.transferItems;
+        expect(child).toMatchObject({ parentTransferItemId: parent.id, linkedQuantityFactor: 12, quantity: 12, totalSetPrice: 7.2 });
+
+        const packaging = new ItemPackagingService(source);
+        const transferItems = new TransferItemsService(new TransferItemDao(runner.manager.getRepository(TransferItem)), packaging);
+        const editor = new SaveTransfersService(dao, transferItems, linkedItems);
+        const parentEdit = new ShoppingListItem(42, 'Soda', 2, 30, 60, 0, 2, parent.id, [], 13);
+        await runner.query('UPDATE item_link_rule SET multiplier = 2, default_unit_price = 9 WHERE source_packaging_id = 13');
+        await dao.transaction(async (manager) => {
+            const transfer = await dao.getForUpdate(saved.id, manager);
+            transfer.amount = 67.2;
+            await editor.editLines(transfer, new GranularTransferItemChanges([], [parentEdit], []), manager, 'items');
+            expect(transfer.amount).toBe(74.4);
+            await dao.save(transfer, manager);
+        });
+        const getChild = () => runner.manager.getRepository(TransferItem).findOne({ where: { id: child.id }, loadEagerRelations: false });
+        expect(await getChild()).toMatchObject({ parentTransferItemId: parent.id, quantity: 24, unitPrice: 0.6, totalSetPrice: 14.4 });
+
+        parentEdit.amount = 3;
+        parentEdit.totalPrice = 90;
+        await dao.transaction(async (manager) => {
+            const transfer = await dao.getForUpdate(saved.id, manager);
+            transfer.amount = 95;
+            await editor.editLines(transfer, new GranularTransferItemChanges([], [parentEdit], []), manager, 'manual');
+            await dao.save(transfer, manager);
+        });
+        expect(await runner.query('SELECT amount FROM transfer WHERE id = $1', [saved.id])).toEqual([{ amount: '95.00' }]);
+        expect(await getChild()).toMatchObject({ quantity: 36, unitPrice: 0.6, totalSetPrice: 21.6 });
+
+        const override = Object.assign(new ShoppingListItem(43, 'Kaucja', 4, 0.75, 3, 0, 2, child.id), { linkedQuantityFactor: null });
+        await dao.transaction(async (manager) => {
+            const transfer = await dao.getForUpdate(saved.id, manager);
+            await editor.editLines(transfer, new GranularTransferItemChanges([], [override], []), manager, 'items');
+            expect(transfer.amount).toBe(93);
+            parentEdit.amount = 2;
+            parentEdit.totalPrice = 60;
+            await editor.editLines(transfer, new GranularTransferItemChanges([], [parentEdit], []), manager, 'items');
+            expect(transfer.amount).toBe(63);
+            expect(await getChild()).toMatchObject({ parentTransferItemId: parent.id, quantity: 4, linkedQuantityFactor: null, unitPrice: 0.75 });
+            await editor.editLines(transfer, new GranularTransferItemChanges([], [], [child.id]), manager, 'items');
+            await dao.save(transfer, manager);
+        });
+        expect(await runner.query('SELECT amount FROM transfer WHERE id = $1', [saved.id])).toEqual([{ amount: '60.00' }]);
+        expect(await getChild()).toBeNull();
+        expect(await runner.manager.getRepository(TransferItem).countBy({ transferId: saved.id })).toBe(1);
+    });
+
+    it('inserts edited duplicate lines under new IDs without changing the source lines', async () => {
+        const purchase = { ...line, quantity: 1, totalSetPrice: 18, totalSetDiscount: 0 };
+        const deposit = Object.assign(new TransferItem(), {
+            itemId: 43,
+            quantity: 2,
+            unitPrice: 0.6,
+            totalSetPrice: 1.2,
+            totalSetDiscount: 0,
+            parentLine: purchase,
+            linkedQuantityFactor: 2,
+        });
+        const original = await dao.save(newPurchase('Original shopping', [purchase, deposit]));
+        const [parent, child] = original.transferItems;
+        await runner.query('UPDATE product_packaging SET is_archived = TRUE WHERE id = $1', [parent.packagingId]);
+
+        const packaging = new ItemPackagingService(source);
+        const transferItems = new TransferItemsService(new TransferItemDao(runner.manager.getRepository(TransferItem)), packaging);
+        const editor = new SaveTransfersService(dao, transferItems, new LinkedItemsService(source));
+        const parentEdit = new ShoppingListItem(42, 'Soda', 2, 18, 36, 0, 2, parent.id, [], parent.packagingId);
+        const draft = newPurchase('Edited copy', original.transferItems);
+        draft.amount = 37.2;
+        const duplicate = await dao.transaction(async (manager) => {
+            await editor.copyLines(draft, new GranularTransferItemChanges([], [parentEdit], []), manager);
+            return dao.save(draft, manager);
+        });
+
+        expect(duplicate.amount).toBe(38.4);
+        const [copiedParent, copiedChild] = duplicate.transferItems;
+        expect(copiedParent.id).not.toBe(parent.id);
+        expect(copiedParent).toMatchObject({ transferId: duplicate.id, packagingId: parent.packagingId, quantity: 2 });
+        expect(copiedChild.id).not.toBe(child.id);
+        expect(copiedChild).toMatchObject({ transferId: duplicate.id, parentTransferItemId: copiedParent.id, quantity: 4, totalSetPrice: 2.4 });
+        expect(await runner.manager.getRepository(TransferItem).find({ where: { transferId: original.id }, loadEagerRelations: false })).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ id: parent.id, quantity: 1 }),
+                expect.objectContaining({ id: child.id, parentTransferItemId: parent.id, quantity: 2 }),
+            ]),
+        );
     });
 });

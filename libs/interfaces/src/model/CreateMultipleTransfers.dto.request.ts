@@ -1,7 +1,9 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsDate, IsInt, IsNotIn, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 
-export class ExistingItem {
+import { LinkedItemSourceDTO } from '../lib/LinkedItemDTO';
+
+export class ExistingItem extends LinkedItemSourceDTO {
     @IsNumber()
     @Min(1)
     @IsNotIn([NaN])
@@ -25,7 +27,13 @@ export class ExistingItem {
     @Min(0)
     public totalSetDiscount: number;
 
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    public packagingId?: number | null;
+
     public constructor(itemId: number, quantity: number, unitPrice: number, totalSetPrice: number, totalSetDiscount: number) {
+        super();
         this.itemId = itemId;
         this.quantity = quantity;
         this.unitPrice = unitPrice;

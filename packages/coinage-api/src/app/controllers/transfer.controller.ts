@@ -1,9 +1,23 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import {
+    BadRequestException,
+    Body,
+    ConflictException,
+    Controller,
+    Delete,
+    Get,
+    NotFoundException,
+    Param,
+    ParseIntPipe,
+    Post,
+    Query,
+    UseGuards,
+} from '@nestjs/common';
 
 import {
     BaseResponseDTO,
     CreateEditTransferModelDTO,
     CreateMultipleTransfersDTO,
+    DuplicateTransferDTO,
     GranularCreateEditTransferModelDTO,
     MergePurchaseDTO,
     PurchaseMergeQuery,
@@ -38,7 +52,7 @@ import { getReceiptTags, getTransferTags } from '../services/tag-mapper';
 import { TransferItemsService } from '../services/transfer-items.service';
 import { TransfersService } from '../services/transfers.service';
 import { SaveTransfersService } from '../services/transfers/save-transfers.service';
-import { assertNonnegativeTransferAmount } from '../services/transfers/transfer-amount';
+import { assertNonnegativeTransferAmount, transferLinesTotal } from '../services/transfers/transfer-amount';
 
 @UseGuards(AuthGuard)
 @Controller('transfer')
@@ -83,13 +97,27 @@ export class TransferController {
         if (item.id == null || item.amount <= 0) throw new BadRequestException('Select a catalog item and enter a positive quantity.');
         const catalogItem = await this.itemsService.getById(item.id);
         if (catalogItem.isArchived) throw new BadRequestException('New purchases require an active catalog item.');
-        const line = await this.transferItemsService.prepareNewLine({
-            ...item,
-            id: item.id,
-            totalPrice: roundMoney(item.amount * item.price),
-        });
         const tags = await this.tagDao.getByIds(request.tagIds ?? []);
-        await this.transferDao.mergePurchase(userId, transferId, request, line, tags.map((tag) => tag.id));
+        await this.transferDao.transaction(async (manager) => {
+            const line = await this.transferItemsService.prepareNewLine(
+                {
+                    ...item,
+                    id: catalogItem.id,
+                    totalPrice: roundMoney(item.amount * item.price),
+                },
+                manager,
+            );
+            const companions = await this.saveTransfersService.resolveCompanions([line], [item], request.currencySymbol, manager);
+            await this.transferDao.mergePurchase(
+                userId,
+                transferId,
+                request,
+                line,
+                tags.map((tag) => tag.id),
+                companions,
+                manager,
+            );
+        });
         return { insertedId: transferId };
     }
 
@@ -166,14 +194,18 @@ export class TransferController {
             contractorId: transfer.contractor?.id,
             categoryId: transfer.category.id,
             tags: getTransferTags(transfer),
-            originAccount: { id: transfer.originAccount?.id ?? 0, name: transfer.originAccount?.name ?? '' },
+            originAccount: {
+                id: transfer.originAccount?.id ?? 0,
+                name: transfer.originAccount?.name ?? '',
+                currency: transfer.originAccount?.currency ? { symbol: transfer.originAccount.currency.symbol } : undefined,
+            },
             targetAccount: { id: transfer.targetAccount?.id ?? 0, name: transfer.targetAccount?.name ?? '' },
             otherTransfers: otherTransfers,
             receipt: receiptDto,
             categoryPath: categoryPath.reverse().map((cat) => {
                 return { id: cat.id, name: cat.name };
             }),
-            items: transfer.transferItems.map((item) => {
+            items: this.orderPurchaseLines(transfer.transferItems).map((item) => {
                 return {
                     id: item.itemId,
                     itemName: item.item.name,
@@ -186,6 +218,8 @@ export class TransferController {
                     packagingId: item.packagingId ?? null,
                     packaging: item.packaging ? toPackagingDTO(item.packaging) : null,
                     transferItemId: item.id,
+                    parentTransferItemId: item.parentTransferItemId ?? null,
+                    linkedQuantityFactor: item.linkedQuantityFactor ?? null,
                     tags: uniqueTags(item.item.tags),
                 };
             }),
@@ -196,6 +230,18 @@ export class TransferController {
             isEthereal: transfer.isEthereal,
             isInternal: transfer.originAccount.userId === transfer.targetAccount?.userId,
         };
+    }
+
+    private orderPurchaseLines(lines: TransferItem[]): TransferItem[] {
+        const children = new Map<number, TransferItem[]>();
+        const ordered = [...lines].sort((a, b) => a.id - b.id);
+        for (const line of ordered) {
+            if (line.parentTransferItemId == null) continue;
+            const group = children.get(line.parentTransferItemId) ?? [];
+            group.push(line);
+            children.set(line.parentTransferItemId, group);
+        }
+        return ordered.filter((line) => line.parentTransferItemId == null).flatMap((line) => [line, ...(children.get(line.id) ?? [])]);
     }
 
     private toTransferDTO(transfer: Transfer): TransferDTO {
@@ -253,188 +299,73 @@ export class TransferController {
     public async createTransfersFromAdvancedObject(@RequestingUser() user: User, @Body() requestBody: CreateMultipleTransfersDTO): Promise<BaseResponseDTO> {
         assertNonnegativeTransferAmount(requestBody.amount);
         const directTags = requestBody.tagIds !== undefined ? await this.tagDao.getByIds(requestBody.tagIds) : [];
-        const transferEntities: Transfer[] = [];
-        const items = await this.itemsService.getByIds(requestBody.items.map((item) => item.itemId));
+        const items = await this.itemsService.getByIds([...new Set(requestBody.items.map((item) => item.itemId))]);
         const contractor = requestBody.contractorId !== null ? await this.contractorDao.getById(requestBody.contractorId) : null;
         const account = await this.accountDao.getById(requestBody.originAccountId);
+        const byItemId = new Map(items.map((item) => [item.id, item.categoryId]));
 
-        // Create transfers from items
-        const itemCategoriesIds = [...new Set(items.filter((v) => v !== null).map((i) => i.categoryId) as number[])];
-        const groups = itemCategoriesIds.map((categoryId) => {
-            const itemsForCategory = items.filter((item) => item.categoryId === categoryId);
-            const categoryItemIds = new Set(itemsForCategory.map((item) => item.id));
-            const requestedItemsForCategory = requestBody.items.filter((item) => categoryItemIds.has(item.itemId));
-            const amount = roundMoney(requestedItemsForCategory.reduce((sum, item) => sum + item.calculatedPrice, 0));
-            assertNonnegativeTransferAmount(amount);
-            return { categoryId, requestedItemsForCategory, amount };
-        });
-
-        for (const { categoryId, requestedItemsForCategory, amount } of groups) {
-            const category = await this.categoryDao.getById(categoryId);
-
-            const entity = new Transfer();
-            entity.amount = amount;
-            entity.currency = account.currency;
-            entity.date = requestBody.date;
-            entity.categoryId = category.id;
-            entity.type = category.type;
-            entity.tags = directTags;
-            entity.contractorId = contractor?.id ?? null;
-
-            entity.ownerUserId = user.id;
-            entity.originAccountId = account.id;
-            entity.targetAccountId = 17; // TODO: Fix this
-
-            entity.receiptId = requestBody.receiptId ?? null;
-
-            entity.isEthereal = true;
-
-            await this.transfersService.saveTransfer(entity);
-
-            entity.transferItems = [];
-            for (const item of requestedItemsForCategory) {
-                const transferItem = new TransferItem();
-                transferItem.transferId = entity.id;
-                transferItem.itemId = item.itemId;
-                transferItem.quantity = item.quantity;
-                transferItem.unitPrice = item.unitPrice;
-                transferItem.totalSetPrice = item.totalSetPrice;
-                transferItem.totalSetDiscount = item.totalSetDiscount;
-                entity.transferItems.push(transferItem);
+        return this.transferDao.transaction(async (manager) => {
+            const lines = await this.saveTransfersService.prepareLines(
+                requestBody.items.map((item) =>
+                    Object.assign(
+                        new ShoppingListItem(
+                            item.itemId,
+                            '',
+                            item.quantity,
+                            item.unitPrice,
+                            item.totalSetPrice,
+                            item.totalSetDiscount,
+                            null,
+                            null,
+                            [],
+                            item.packagingId,
+                        ),
+                        { linkedItems: item.linkedItems },
+                    ),
+                ),
+                account.currency?.symbol,
+                manager,
+            );
+            const groups = new Map<number, TransferItem[]>();
+            for (const line of lines) {
+                const categoryId = byItemId.get((line.parentLine ?? line).itemId) ?? requestBody.mainCategoryId;
+                const group = groups.get(categoryId) ?? [];
+                group.push(line);
+                groups.set(categoryId, group);
             }
 
-            transferEntities.push(entity);
-        }
-
-        const newTransferIds: number[] = [];
-        for (const entity of transferEntities) {
-            const inserted = await this.transfersService.saveTransfer(entity);
-            newTransferIds.push(inserted.id);
-        }
-
-        return { insertedIds: newTransferIds };
+            const purchases = [...groups].map(([categoryId, transferItems]) => {
+                const amount = transferLinesTotal(transferItems);
+                assertNonnegativeTransferAmount(amount);
+                return { categoryId, transferItems, amount };
+            });
+            const insertedIds: number[] = [];
+            for (const { categoryId, transferItems, amount } of purchases) {
+                const category = await this.categoryDao.getById(categoryId, manager);
+                const entity = Object.assign(new Transfer(), {
+                    amount,
+                    currency: account.currency,
+                    date: requestBody.date,
+                    categoryId: category.id,
+                    type: category.type,
+                    tags: directTags,
+                    contractorId: contractor?.id ?? null,
+                    ownerUserId: user.id,
+                    originAccountId: account.id,
+                    targetAccountId: 17,
+                    receiptId: requestBody.receiptId ?? null,
+                    isEthereal: true,
+                    transferItems,
+                });
+                insertedIds.push((await this.transfersService.saveTransfer(entity, manager)).id);
+            }
+            return { insertedIds };
+        });
     }
 
     @Post('save')
-    public async saveTransferObject(@RequestingUser() user: User, @Body() transfer: CreateEditTransferModelDTO): Promise<BaseResponseDTO> {
-        assertNonnegativeTransferAmount(transfer.amount);
-        const directTags = transfer.tagIds !== undefined ? await this.tagDao.getByIds(transfer.tagIds) : undefined;
-        let entity: Transfer;
-        const category = await this.categoryDao.getById(transfer.categoryId);
-        const account = await this.accountDao.getById(transfer.originAccountId);
-        const targetAccount = await this.accountDao.getById(transfer.targetAccountId ?? 17);
-        const contractor = transfer.contractorId !== null ? await this.contractorDao.getById(transfer.contractorId) : null;
-        const receipt = transfer.receiptId !== null ? await this.receiptDao.getById(transfer.receiptId) : null;
-
-        if (transfer.id !== undefined) {
-            entity = await this.transferDao.getById(transfer.id);
-        } else {
-            entity = new Transfer();
-        }
-
-        entity.name = transfer.name === undefined ? category?.name : transfer.name.trim();
-        if (transfer.description !== undefined) {
-            entity.description = transfer.description?.trim() ? transfer.description : null;
-        }
-        entity.amount = transfer.amount;
-        entity.currency = account.currency;
-        entity.date = transfer.date;
-        entity.category = category;
-        entity.categoryId = category.id;
-        entity.type = category.type;
-        if (directTags !== undefined) entity.tags = directTags;
-
-        if (entity.ownerUserId === undefined) {
-            entity.ownerUser = user;
-            entity.ownerUserId = user.id;
-        }
-
-        entity.originAccount = account;
-        entity.originAccountId = account.id;
-
-        entity.targetAccount = targetAccount;
-        entity.targetAccountId = targetAccount.id;
-
-        entity.contractor = contractor;
-        entity.contractorId = contractor?.id ?? null;
-
-        // entity.receipt = Promise.resolve(receipt);
-        entity.receiptId = receipt?.id ?? null;
-
-        if (entity.category.name === 'Paliwo') {
-            try {
-                entity.metadata = {
-                    ...entity.metadata,
-                    unitPrice: parseFloat(entity.name.split(' ')[1].replace(',', '.')),
-                    location: entity.name.split(' ')[3],
-                };
-            } catch (e) {
-                console.error('Could not set metadata for transfer on', entity.date);
-                console.error(e);
-            }
-        }
-
-        if (transfer.id === undefined) {
-            const lines = transfer.items.filter((item): item is ShoppingListItem & { id: number } => item.id !== undefined);
-            if (lines.length > 0) {
-                const items = await this.itemsService.getByIds([...new Set(lines.map((line) => line.id))]);
-                const activeIds = new Set(items.filter((item) => !item.isArchived).map((item) => item.id));
-                if (lines.some((line) => !activeIds.has(line.id))) throw new BadRequestException('New transfers require active catalog items.');
-                entity.transferItems = await Promise.all(lines.map((line) => this.transferItemsService.prepareNewLine(line)));
-            }
-            const inserted = await this.transfersService.saveTransfer(entity);
-            return { insertedId: inserted.id };
-        }
-
-        const inserted = await this.transfersService.saveTransfer(entity);
-
-        // Get existing transfer items for comparison
-        const existingItems = await this.transferItemsService.getTransferItems(inserted.id);
-        const existingItemsMap = new Map(existingItems.map((item) => [item.id, item]));
-
-        // Track which items are being updated/preserved
-        const incomingTransferItemIds: number[] = [];
-
-        // Process incoming items
-        for (const item of transfer.items) {
-            if (item.id !== undefined) {
-                // Only process items with valid catalog item IDs
-                if (item.transferItemId && existingItemsMap.has(item.transferItemId)) {
-                    // Update existing transfer item
-                    const existingItem = existingItemsMap.get(item.transferItemId)!;
-                    existingItem.itemId = item.id;
-                    existingItem.quantity = item.amount;
-                    existingItem.unitPrice = item.price;
-                    existingItem.packagingId = item.packagingId;
-                    existingItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
-                    existingItem.totalSetDiscount = item.setDiscount ?? 0;
-
-                    await this.transferItemsService.save(existingItem);
-                    incomingTransferItemIds.push(item.transferItemId);
-                } else {
-                    // Create new transfer item
-                    const transferItem = new TransferItem();
-                    transferItem.itemId = item.id;
-                    transferItem.quantity = item.amount;
-                    transferItem.transferId = inserted.id;
-                    transferItem.unitPrice = item.price;
-                    transferItem.packagingId = item.packagingId;
-                    transferItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
-                    transferItem.totalSetDiscount = item.setDiscount ?? 0;
-
-                    await this.transferItemsService.save(transferItem);
-                }
-            }
-        }
-
-        // Delete items that are no longer present
-        const itemsToDelete = existingItems.filter((item) => !incomingTransferItemIds.includes(item.id)).map((item) => item.id);
-
-        if (itemsToDelete.length > 0) {
-            await this.transferItemsService.deleteTransferItems(itemsToDelete);
-        }
-
-        return { insertedId: inserted.id };
+    public saveTransferObject(@RequestingUser() user: User, @Body() transfer: CreateEditTransferModelDTO): Promise<BaseResponseDTO> {
+        return this.saveTransfer(user, transfer);
     }
 
     @Post('save-granular')
@@ -442,102 +373,81 @@ export class TransferController {
         if (!transfer.id) {
             throw new BadRequestException('Transfer ID is required for granular save');
         }
+        return this.saveTransfer(user, transfer);
+    }
+
+    private async saveTransfer(
+        user: User,
+        transfer: CreateEditTransferModelDTO | GranularCreateEditTransferModelDTO,
+        duplicate?: Transfer,
+    ): Promise<BaseResponseDTO> {
         assertNonnegativeTransferAmount(transfer.amount);
         const directTags = transfer.tagIds !== undefined ? await this.tagDao.getByIds(transfer.tagIds) : undefined;
-
-        let entity: Transfer;
         const category = await this.categoryDao.getById(transfer.categoryId);
         const account = await this.accountDao.getById(transfer.originAccountId);
         const targetAccount = await this.accountDao.getById(transfer.targetAccountId ?? 17);
         const contractor = transfer.contractorId !== null ? await this.contractorDao.getById(transfer.contractorId) : null;
-        const receipt = transfer.receiptId !== null ? await this.receiptDao.getById(transfer.receiptId) : null;
+        const receipt = !duplicate && transfer.receiptId !== null ? await this.receiptDao.getById(transfer.receiptId) : null;
 
-        entity = await this.transferDao.getById(transfer.id);
-
-        // Update transfer basic properties
-        entity.name = transfer.name === undefined ? category?.name : transfer.name.trim();
-        if (transfer.description !== undefined) {
-            entity.description = transfer.description?.trim() ? transfer.description : null;
-        }
-        entity.amount = transfer.amount;
-        entity.currency = account.currency;
-        entity.date = transfer.date;
-        entity.category = category;
-        entity.categoryId = category.id;
-        entity.type = category.type;
-        if (directTags !== undefined) entity.tags = directTags;
-
-        entity.originAccount = account;
-        entity.originAccountId = account.id;
-
-        entity.targetAccount = targetAccount;
-        entity.targetAccountId = targetAccount.id;
-
-        entity.contractor = contractor;
-        entity.contractorId = contractor?.id ?? null;
-
-        entity.receiptId = receipt?.id ?? null;
-
-        if (entity.category.name === 'Paliwo') {
-            try {
-                entity.metadata = {
-                    ...entity.metadata,
-                    unitPrice: parseFloat(entity.name.split(' ')[1].replace(',', '.')),
-                    location: entity.name.split(' ')[3],
-                };
-            } catch (e) {
-                console.error('Could not set metadata for transfer on', entity.date);
-                console.error(e);
+        return this.transferDao.transaction(async (manager) => {
+            const entity = duplicate ?? (transfer.id === undefined ? new Transfer() : await this.transferDao.getForUpdate(transfer.id, manager));
+            Object.assign(entity, {
+                name: transfer.name === undefined ? category.name : transfer.name.trim(),
+                amount: transfer.amount,
+                currency: account.currency,
+                date: transfer.date,
+                category,
+                categoryId: category.id,
+                type: category.type,
+                originAccount: account,
+                originAccountId: account.id,
+                targetAccount,
+                targetAccountId: targetAccount.id,
+                contractor,
+                contractorId: contractor?.id ?? null,
+                receiptId: duplicate?.receiptId ?? receipt?.id ?? null,
+            });
+            if (transfer.description !== undefined) entity.description = transfer.description?.trim() ? transfer.description : null;
+            if (directTags !== undefined) entity.tags = directTags;
+            if (!duplicate && transfer.id === undefined) {
+                entity.ownerUser = user;
+                entity.ownerUserId = user.id;
             }
-        }
-
-        const inserted = await this.transfersService.saveTransfer(entity);
-
-        // Process granular item changes
-        const { addedItems, editedItems, removedItemIds } = transfer.itemChanges;
-
-        // Remove items first
-        if (removedItemIds.length > 0) {
-            await this.transferItemsService.deleteTransferItems(removedItemIds);
-        }
-
-        // Update existing items
-        for (const item of editedItems) {
-            if (item.transferItemId && item.id !== undefined) {
-                const existingItem = await this.transferItemsService
-                    .getTransferItems(inserted.id)
-                    .then((items) => items.find((ti) => ti.id === item.transferItemId));
-
-                if (existingItem) {
-                    existingItem.itemId = item.id;
-                    existingItem.quantity = item.amount;
-                    existingItem.unitPrice = item.price;
-                    existingItem.packagingId = item.packagingId;
-                    existingItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
-                    existingItem.totalSetDiscount = item.setDiscount ?? 0;
-
-                    await this.transferItemsService.save(existingItem);
+            if (category.name === 'Paliwo') {
+                try {
+                    entity.metadata = {
+                        ...entity.metadata,
+                        unitPrice: parseFloat(entity.name.split(' ')[1].replace(',', '.')),
+                        location: entity.name.split(' ')[3],
+                    };
+                } catch (e) {
+                    console.error('Could not set metadata for transfer on', entity.date, e);
                 }
             }
-        }
-
-        // Add new items
-        for (const item of addedItems) {
-            if (item.id !== undefined) {
-                const transferItem = new TransferItem();
-                transferItem.itemId = item.id;
-                transferItem.quantity = item.amount;
-                transferItem.transferId = inserted.id;
-                transferItem.unitPrice = item.price;
-                transferItem.packagingId = item.packagingId;
-                transferItem.totalSetPrice = item.totalPrice ?? item.amount * item.price;
-                transferItem.totalSetDiscount = item.setDiscount ?? 0;
-
-                await this.transferItemsService.save(transferItem);
+            const changes = 'itemChanges' in transfer ? transfer.itemChanges : transfer.items;
+            if (duplicate) {
+                await this.saveTransfersService.copyLines(duplicate, changes, manager, transfer.amountMode);
+            } else if (transfer.id === undefined && Array.isArray(changes)) {
+                const ids = [...new Set(changes.map((line) => line.id).filter((id): id is number => id != null))];
+                if (ids.length > 0) {
+                    const items = await this.itemsService.getByIds(ids, manager);
+                    if (items.length !== ids.length || items.some((item) => item.isArchived)) {
+                        throw new BadRequestException('New transfers require active catalog items.');
+                    }
+                    entity.transferItems = await this.saveTransfersService.prepareLines(changes, entity.currency?.symbol, manager);
+                }
+                if (transfer.amountMode === 'items') {
+                    entity.amount = transferLinesTotal(entity.transferItems ?? []);
+                } else if (transfer.amountMode == null && entity.transferItems) {
+                    entity.amount = roundMoney(entity.amount + transferLinesTotal(entity.transferItems.filter((line) => line.parentLine)));
+                }
+            } else {
+                await this.saveTransfersService.editLines(entity, changes, manager, transfer.amountMode);
             }
-        }
 
-        return { insertedId: inserted.id };
+            const inserted = await this.transfersService.saveTransfer(entity, manager);
+            return { insertedId: inserted.id };
+        });
     }
 
     @Post(':transferId/split')
@@ -626,35 +536,28 @@ export class TransferController {
     }
 
     @Post(':transferId/duplicate')
-    public async duplicateTransfer(@Param('transferId') transferId: number): Promise<BaseResponseDTO> {
-        if (!transferId || transferId < 1) {
+    public async duplicateTransfer(
+        @RequestingUser() user: User,
+        @Param('transferId', ParseIntPipe) transferId: number,
+        @Body() request: DuplicateTransferDTO,
+    ): Promise<BaseResponseDTO> {
+        if (transferId < 1) {
             throw new BadRequestException(TransferController.INVALID_ID_MESSAGE);
         }
 
         const transfer = await this.transferDao.getById(transferId);
+        if (transfer.editedDate.getTime() !== request.sourceEditedDate.getTime()) {
+            throw new ConflictException('The original transfer changed. Reload its details before duplicating.');
+        }
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (transfer as any).id = undefined;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (transfer as any).createdDate = undefined;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (transfer as any).editedDate = undefined;
-        transfer.metadata.refundedBy = undefined;
-        transfer.accountingDate = null;
-
-        const transferItems = transfer.transferItems;
-        transfer.transferItems = [];
-
-        const inserted = await this.transferDao.save(transfer);
-
-        transferItems.forEach(async (transferItem) => {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (transferItem as any).id = undefined;
-            transferItem.transferId = inserted.id;
-            await this.transferItemsService.save(transferItem);
+        const duplicate = Object.assign(new Transfer(), transfer, {
+            id: undefined,
+            createdDate: undefined,
+            editedDate: undefined,
+            accountingDate: null,
+            metadata: { ...transfer.metadata, refundedBy: undefined },
         });
-
-        return { insertedId: inserted.id };
+        return this.saveTransfer(user, request, duplicate);
     }
 
     @Delete(':id')

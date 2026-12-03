@@ -14,6 +14,7 @@ import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging'
 import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagingComposition';
 import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-AddOptionalPackagingMeasurements';
 import { RetireLegacySizing1795996801000 } from './1795996801000-RetireLegacySizing';
+import { AddLinkedItemRules1796256000000 } from './1796256000000-AddLinkedItemRules';
 
 // Opt in with COINAGE_PACKAGING_DB_TEST=1. All DDL and fixture data are isolated in
 // a disposable schema inside a transaction which is always rolled back.
@@ -41,7 +42,7 @@ integration('item packaging migration on PostgreSQL', () => {
         await runner.query(`SET LOCAL search_path TO "${schema}"`);
         await runner.query(`
             CREATE TABLE item (
-                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), category_id INT,
+                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), description TEXT, category_id INT,
                 kind_code VARCHAR(32) DEFAULT 'PRODUCT', is_archived BOOLEAN NOT NULL DEFAULT FALSE,
                 container_size DOUBLE PRECISION, container_size_unit VARCHAR(16),
                 created_date TIMESTAMP DEFAULT NOW(), edited_date TIMESTAMP DEFAULT NOW()
@@ -51,6 +52,8 @@ integration('item packaging migration on PostgreSQL', () => {
                 volume DOUBLE PRECISION, volume_unit VARCHAR(8), item_count INT
             );
             CREATE TABLE transfer (id SERIAL PRIMARY KEY, date TIMESTAMP);
+            CREATE TABLE receipt (id SERIAL PRIMARY KEY);
+            CREATE TABLE currency (symbol VARCHAR(16) PRIMARY KEY);
             CREATE TABLE transfer_item (
                 id SERIAL PRIMARY KEY, item_id INT NOT NULL, container_id INT, transfer_id INT,
                 quantity DOUBLE PRECISION NOT NULL DEFAULT 1, unit_price NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -82,6 +85,7 @@ integration('item packaging migration on PostgreSQL', () => {
         await new RetireLegacySizing1795996801000().up(runner);
         // Keep this historical migration fixture readable by the current entity.
         await runner.query('ALTER TABLE product_packaging ADD COLUMN quantity_unit VARCHAR(8)');
+        await new AddLinkedItemRules1796256000000().up(runner);
     });
 
     afterAll(async () => {

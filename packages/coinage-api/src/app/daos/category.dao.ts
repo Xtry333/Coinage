@@ -1,13 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, DeleteResult, Equal, InsertResult, Repository } from 'typeorm';
+import { DataSource, DeleteResult, EntityManager, Equal, InsertResult, Repository } from 'typeorm';
 
 import { TotalInMonthByCategory } from '@app/interfaces';
 
-import { BaseDao } from './base.dao';
 import { Account } from '../entities/Account.entity';
 import { Category, TransferTypeEnum } from '../entities/Category.entity';
 import { Transfer } from '../entities/Transfer.entity';
+import { BaseDao } from './base.dao';
 
 @Injectable()
 export class CategoryDao extends BaseDao {
@@ -20,8 +20,8 @@ export class CategoryDao extends BaseDao {
         super();
     }
 
-    public async getById(id: number): Promise<Category> {
-        const category = await this.categoryRepository.findOneBy({ id: Equal(id) });
+    public async getById(id: number, manager?: EntityManager): Promise<Category> {
+        const category = await (manager?.getRepository(Category) ?? this.categoryRepository).findOneBy({ id: Equal(id) });
 
         return this.validateNotNullById(Category.name, id, category);
     }
@@ -34,8 +34,8 @@ export class CategoryDao extends BaseDao {
         return category;
     }
 
-    public async getAll(): Promise<Category[]> {
-        return await this.categoryRepository.find({ order: { name: 'ASC' } });
+    public async getAll(manager?: EntityManager): Promise<Category[]> {
+        return await (manager?.getRepository(Category) ?? this.categoryRepository).find({ order: { name: 'ASC' } });
     }
 
     public async getTotalByCategoryMonth(year: number, month: number | undefined, day: number | undefined, userId: number): Promise<TotalInMonthByCategory[]> {

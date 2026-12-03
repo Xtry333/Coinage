@@ -1,9 +1,11 @@
 <dialog
-    #dialog
     class="fixed inset-0 m-auto max-h-[90dvh] w-11/12 overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-gray-950/50 sm:p-6"
+    id="quick-transfer-dialog"
+    #dialog
     [class.max-w-5xl]="!!editorDraft"
     [class.max-w-xl]="!editorDraft"
     (cancel)="cancel($event)"
+    appDialogNgSelect
     aria-labelledby="quick-transfer-title"
 >
     <header class="mb-4 flex items-start justify-between gap-4">
@@ -142,14 +144,32 @@
                         }
                     </div>
                 </div>
+                @if (linkedItems.loading) {
+                    <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
+                } @else if (linkedItems.error) {
+                    <p class="text-sm text-red-700" role="alert">
+                        Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                    </p>
+                }
+                <app-linked-item-options [draft]="linkedItems" [row]="this" [disabled]="saving"></app-linked-item-options>
                 <div class="space-y-1">
                     <label class="block text-sm font-medium text-gray-700" for="quick-transfer-account">Paid from</label>
-                    <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-account" [ngModel]="accountId" (ngModelChange)="changeAccount($event)" name="account" required>
-                        <option [ngValue]="undefined">Select an account</option>
-                        @for (account of accounts; track account.id) {
-                            <option [ngValue]="account.id">{{ account.name }}{{ account.currency ? ' · ' + account.currency.symbol : '' }}</option>
-                        }
-                    </select>
+                    <ng-select
+                        [items]="accounts"
+                        [ngModel]="accountId"
+                        [disabled]="saving"
+                        (ngModelChange)="changeAccount($event ?? undefined)"
+                        name="account"
+                        labelForId="quick-transfer-account"
+                        bindValue="id"
+                        bindLabel="name"
+                        placeholder="Select an account"
+                        required
+                    >
+                        <ng-template ng-label-tmp ng-option-tmp let-account="item">
+                            {{ account.name }}{{ account.currency ? ' · ' + account.currency.symbol : '' }}
+                        </ng-template>
+                    </ng-select>
                     @if (accounts.length === 0) {
                         <p class="text-xs text-amber-900">No active payment accounts are available.</p>
                     }
@@ -161,12 +181,17 @@
                             <p class="px-3 py-2 text-sm text-gray-700">{{ mergeTarget.contractorName || 'Unspecified' }}</p>
                         } @else {
                             <label class="block text-sm font-medium text-gray-700" for="quick-transfer-contractor">Contractor</label>
-                            <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-contractor" [ngModel]="contractorId" (ngModelChange)="changeContractor($event)" name="contractor">
-                                <option [ngValue]="null">Unspecified</option>
-                                @for (contractor of contractors; track contractor.id) {
-                                    <option [ngValue]="contractor.id">{{ contractor.name }}</option>
-                                }
-                            </select>
+                            <ng-select
+                                [items]="contractors"
+                                [ngModel]="contractorId"
+                                [disabled]="saving"
+                                (ngModelChange)="changeContractor($event)"
+                                name="contractor"
+                                labelForId="quick-transfer-contractor"
+                                bindValue="id"
+                                bindLabel="name"
+                                placeholder="Unspecified"
+                            ></ng-select>
                         }
                     </div>
                     <div class="space-y-1">
@@ -176,15 +201,23 @@
                 </div>
                 <div class="space-y-1">
                     <label class="block text-sm font-medium text-gray-700" for="quick-transfer-merge">Save to</label>
-                    <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-merge" [ngModel]="mergeTarget?.id ?? null" (ngModelChange)="changeMergeTarget($event)" name="mergeTarget">
-                        <option [ngValue]="null">New transfer</option>
-                        @for (target of mergeTargets; track target.id) {
-                            <option [ngValue]="target.id">
-                                {{ target.name }}{{ target.contractorName ? ' · ' + target.contractorName : '' }} ·
-                                {{ target.amount | number: '1.2-2' }} {{ target.currencySymbol }}
-                            </option>
-                        }
-                    </select>
+                    <ng-select
+                        [items]="mergeTargets"
+                        [ngModel]="mergeTarget?.id ?? null"
+                        [disabled]="saving"
+                        (ngModelChange)="changeMergeTarget($event)"
+                        name="mergeTarget"
+                        labelForId="quick-transfer-merge"
+                        bindValue="id"
+                        bindLabel="name"
+                        placeholder="New transfer"
+                        clearAllText="Save to a new transfer"
+                    >
+                        <ng-template ng-label-tmp ng-option-tmp let-target="item">
+                            {{ target.name }}{{ target.contractorName ? ' · ' + target.contractorName : '' }} · {{ target.amount | number: '1.2-2' }}
+                            {{ target.currencySymbol }}
+                        </ng-template>
+                    </ng-select>
                     @if (loadingMergeTargets) {
                         <p class="text-xs text-gray-600" role="status">Looking for transfers on this date…</p>
                     } @else if (mergeTargetsError) {
@@ -215,12 +248,18 @@
                         @if (!mergeTarget) {
                             <div class="space-y-1">
                                 <label class="block text-sm font-medium text-gray-700" for="quick-transfer-category">Category</label>
-                                <select class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-category" [(ngModel)]="categoryId" name="category" required>
-                                    <option [ngValue]="undefined">Select a category</option>
-                                    @for (category of categories; track category.id) {
-                                        <option [ngValue]="category.id">{{ category.name }}</option>
-                                    }
-                                </select>
+                                <ng-select
+                                    [items]="categories"
+                                    [ngModel]="categoryId"
+                                    [disabled]="saving"
+                                    (ngModelChange)="categoryId = $event ?? undefined"
+                                    name="category"
+                                    labelForId="quick-transfer-category"
+                                    bindValue="id"
+                                    bindLabel="name"
+                                    placeholder="Select a category"
+                                    required
+                                ></ng-select>
                             </div>
                         }
                     </div>
@@ -241,11 +280,12 @@
                     </div>
                 </details>
             </fieldset>
-            @if ((total ?? 0) < 0) {
+            @if ((baseTotal ?? 0) < 0) {
                 <p class="text-sm text-red-700" role="alert">A purchase cannot have a negative total. Use the refund workflow for returns.</p>
             }
             @if (saveError) {
                 <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
+                <button class="text-sm text-blue-700 underline" [disabled]="saving" (click)="linkedItems.retry()" type="button">Refresh linked items</button>
                 @if (mergeTarget) {
                     <button class="text-sm text-blue-700 underline" [disabled]="saving" (click)="loadMergeTargets()" type="button">Refresh transfers</button>
                 }
@@ -258,7 +298,11 @@
                         <p class="text-sm text-gray-600">Transfer total after merge: {{ mergedTotal | number: '1.2-2' }} {{ currency }}</p>
                     }
                 </div>
-                <button class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50" [disabled]="!canContinue || purchaseForm.invalid || total === null || total < 0" type="submit">
+                <button
+                    class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    [disabled]="!canContinue || purchaseForm.invalid || baseTotal === null || baseTotal < 0"
+                    type="submit"
+                >
                     {{ saving ? 'Saving…' : mergeTarget ? 'Merge into transfer' : 'Save transfer' }}
                 </button>
                 @if (!mergeTarget) {

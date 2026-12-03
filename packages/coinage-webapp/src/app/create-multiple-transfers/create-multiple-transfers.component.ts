@@ -14,12 +14,14 @@ import {
 } from '@app/interfaces';
 
 import { NavigatorService } from '../app-routing/navigator.service';
-import { SelectedTransferItemDetails } from './item-details-for-transfer/item-details-for-transfer.component';
-import { NewTransferDetailsComponent, SelectedDetails } from './new-transfer-details/new-transfer-details.component';
+import { LinkedItemsDraft } from '../components/linked-items/linked-items-draft';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { StorageScope } from '../core/services/storage-service/storage-scope.enum';
+import { transferSaveError } from '../create-edit-transfer/transfer-creation.service';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
+import { SelectedTransferItemDetails } from './item-details-for-transfer/item-details-for-transfer.component';
+import { NewTransferDetailsComponent, SelectedDetails } from './new-transfer-details/new-transfer-details.component';
 
 export interface NewTransferObject {
     name: string;
@@ -50,6 +52,8 @@ export class CreateMultipleTransfersComponent implements OnInit {
     public selectedDetails?: SelectedDetails;
 
     public itemsInTransfers: SelectedTransferItemDetails[] = [];
+    public readonly linkedItems: LinkedItemsDraft;
+    public saving = false;
 
     public shouldDisplayShoppingList = false;
     public shouldOverrideTotalCostOnChange = true;
@@ -69,6 +73,7 @@ export class CreateMultipleTransfersComponent implements OnInit {
         private readonly notificationService: NotificationService,
         private readonly storage: CoinageStorageService,
     ) {
+        this.linkedItems = new LinkedItemsDraft(dataService);
         this.initInputData();
     }
 
@@ -92,17 +97,20 @@ export class CreateMultipleTransfersComponent implements OnInit {
                 this.allItems = items;
 
                 this.initInputData();
+                this.refreshLinkedItems();
             });
     }
 
     public onCommonDetailsChanged(selected: SelectedDetails): void {
         this.selectedDetails = selected;
+        this.refreshLinkedItems();
     }
 
     public onItemAdded(item: SelectedTransferItemDetails) {
         this.itemsInTransfers.push(item);
         this.itemsInTransfers = Object.assign([], this.itemsInTransfers);
         this.storage.setObject(CreateMultipleTransfersComponent.SAVED_ITEMS, this.itemsInTransfers, StorageScope.Session);
+        this.refreshLinkedItems();
     }
 
     public onItemRemoved(item: SelectedTransferItemDetails) {
@@ -112,6 +120,7 @@ export class CreateMultipleTransfersComponent implements OnInit {
         }
         this.itemsInTransfers = Object.assign([], this.itemsInTransfers);
         this.storage.setObject(CreateMultipleTransfersComponent.SAVED_ITEMS, this.itemsInTransfers, StorageScope.Session);
+        this.refreshLinkedItems();
     }
 
     private initInputData(): void {
@@ -121,10 +130,24 @@ export class CreateMultipleTransfersComponent implements OnInit {
     private clearItemList(): void {
         this.itemsInTransfers = [];
         this.storage.setObject(CreateMultipleTransfersComponent.SAVED_ITEMS, [], StorageScope.Session);
+        this.refreshLinkedItems();
+    }
+
+    private refreshLinkedItems(): void {
+        const currency = this.accounts.find((account) => account.id === this.selectedDetails?.originAccountId)?.currency?.symbol;
+        void this.linkedItems.refresh(
+            this.itemsInTransfers.map((item) => ({
+                row: item,
+                itemId: item.id,
+                quantity: item.amount,
+                unitPrice: item.unitPrice,
+            })),
+            currency,
+        );
     }
 
     public async onClickCreateTransfer(): Promise<void> {
-        console.log(this.itemsInTransfers);
+        if (this.saving || !this.linkedItems.valid) return;
         if (!this.selectedDetails?.originAccountId) {
             this.newTransferDetailsComponent?.first.highlightAccountSelect();
             throw new Error('Select account!');
@@ -136,26 +159,30 @@ export class CreateMultipleTransfersComponent implements OnInit {
             originAccountId: this.selectedDetails?.originAccountId,
             receiptId: null,
             date: new Date(`${this.selectedDetails.transferDate} 12:00`),
-            items: this.itemsInTransfers.map((i) => new ExistingItem(i.id ?? 0, i.amount, i.unitPrice, i.totalPrice, i.setDiscount ?? 0)),
+            items: this.itemsInTransfers.map((item) =>
+                Object.assign(new ExistingItem(item.id ?? 0, item.amount, item.unitPrice, item.totalPrice, item.setDiscount ?? 0), {
+                    linkedItems: this.linkedItems.selections(item),
+                }),
+            ),
             tagIds: [...new Set(this.selectedDetails.tagIds ?? [])],
         };
-        const result = await this.dataService.postCreateAdvancedTransfers(dto);
-        console.log(result);
-        if (result.insertedIds) {
-            this.notificationService.push({
-                title: `Transfers Created`,
-                message: `Inserted IDs: ${result.insertedIds.join(', ')}`,
-            });
-            this.initInputData();
-            this.saveSuccess.emit(result.insertedIds);
-            this.navigator.goToDashboardPage();
-        } else {
-            this.notificationService.push({
-                title: `There was an error`,
-                message: result.error ?? ':',
-            });
+        this.saving = true;
+        try {
+            const result = await this.dataService.postCreateAdvancedTransfers(dto);
+            if (result.insertedIds) {
+                this.notificationService.push({ title: 'Transfers Created', message: `Inserted IDs: ${result.insertedIds.join(', ')}` });
+                this.clearItemList();
+                this.saveSuccess.emit(result.insertedIds);
+                this.navigator.goToDashboardPage();
+            } else {
+                this.notificationService.error(result.error ?? 'Could not create transfers.');
+            }
+        } catch (error) {
+            this.notificationService.error(transferSaveError(error));
+            this.linkedItems.retry();
+        } finally {
+            this.saving = false;
         }
-        this.clearItemList();
     }
 
     public onClickClearItemList(): void {

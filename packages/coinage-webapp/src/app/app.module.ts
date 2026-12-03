@@ -19,7 +19,9 @@ import { CategoryListItemComponent } from './category-manager/category-list-item
 import { CategoryManagerComponent } from './category-manager/category-manager.component';
 import { CreateEditCategoryComponent } from './category-manager/create-edit-category/create-edit-category.component';
 import { CommonComponentsModule } from './components/common-components.module';
+import { LinkedItemOptionsComponent } from './components/linked-items/linked-item-options.component';
 import { CoreModule } from './core/core.module';
+import { DialogNgSelectDirective } from './core/directives/dialog-ng-select.directive';
 import { NumberInputDirective } from './core/directives/number-input.directive';
 import { CreateEditTransferComponent } from './create-edit-transfer/create-edit-transfer.component';
 import { ItemShoppingListComponent } from './create-edit-transfer/item-shopping-list/item-shopping-list.component';
@@ -27,6 +29,7 @@ import { QuickAddTransferComponent } from './create-edit-transfer/quick-add-tran
 import { ItemizedTransfersModule } from './create-multiple-transfers/itemized-transfer.module';
 import { ChatComponent } from './demo/chat/chat.component';
 import { EditItemComponent } from './edit-item/edit-item.component';
+import { ItemLinkRulesComponent } from './edit-item/item-link-rules.component';
 import { ItemsListTableComponent } from './items-list-table/items-list-table.component';
 import { NetworkInterceptor } from './loaderGadget/network.interceptor';
 import { SpinnerComponent } from './loaderGadget/spinner/spinner.component';
@@ -76,7 +79,10 @@ Chart.register(zoomPlugin);
         AppRoutingModule,
         NgSelectModule,
         FormsModule,
+        DialogNgSelectDirective,
         NumberInputDirective,
+        LinkedItemOptionsComponent,
+        ItemLinkRulesComponent,
         FontAwesomeModule,
         BaseChartDirective,
         SocketIoModule.forRoot(socketIoConfig),

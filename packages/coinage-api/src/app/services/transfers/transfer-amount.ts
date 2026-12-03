@@ -3,6 +3,11 @@ import { BadRequestException } from '@nestjs/common';
 import { roundMoney } from '@app/interfaces';
 
 import { Transfer, TransferTypeEnum } from '../../entities/Transfer.entity';
+import { TransferItem } from '../../entities/TransferItem.entity';
+
+export function transferLinesTotal(lines: readonly TransferItem[]): number {
+    return roundMoney(lines.reduce((sum, line) => sum + line.totalSetPrice - line.totalSetDiscount, 0));
+}
 
 export function assertNonnegativeTransferAmount(amount: number): void {
     if (!Number.isFinite(amount)) throw new BadRequestException('Transfer amount must be finite.');

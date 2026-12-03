@@ -1,3 +1,28 @@
+@if (showDuplicateDialog) {
+    <dialog
+        class="fixed inset-0 m-auto max-h-[90dvh] w-11/12 max-w-5xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-gray-950/50 sm:p-6"
+        id="duplicate-transfer-dialog"
+        #duplicateDialog
+        (cancel)="editor.saving ? $event.preventDefault() : undefined"
+        (close)="showDuplicateDialog = false"
+        appDialogNgSelect
+        aria-labelledby="duplicate-transfer-title"
+    >
+        <header class="mb-4 flex items-start justify-between gap-4">
+            <h2 class="text-xl font-semibold text-gray-900" id="duplicate-transfer-title" tabindex="-1" autofocus>Duplicate transfer</h2>
+            <button
+                class="rounded-md border border-gray-300 px-3 py-1 text-sm disabled:opacity-50"
+                [disabled]="editor.saving"
+                (click)="duplicateDialog.close()"
+                type="button"
+            >
+                Cancel
+            </button>
+        </header>
+        <app-create-transfer #editor [embedded]="true" [duplicateOf]="transfer" (saveSuccess)="duplicateDialog.close()"></app-create-transfer>
+    </dialog>
+}
+
 @if (showPage) {
     <div class="bg-gray-50 p-4 sm:ml-auto md:px-4">
         <!-- Breadcrumb -->
@@ -269,10 +294,10 @@
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block text-sm font-medium text-gray-700" for="amount">Price</label>
+                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitAmount">Price</label>
                         <input
                             class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="amount"
+                            id="splitAmount"
                             #splitAmount
                             [(ngModel)]="splitTransfer.amount"
                             [min]="0"
@@ -285,10 +310,10 @@
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block text-sm font-medium text-gray-700" for="category">Category</label>
+                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitCategory">Category</label>
                         <select
                             class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="category"
+                            id="splitCategory"
                             [(ngModel)]="splitTransfer.categoryId"
                             required
                         >

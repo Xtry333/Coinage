@@ -1,4 +1,5 @@
 import { createSpyFromClass } from 'jest-auto-spies';
+import { EntityManager } from 'typeorm';
 
 import { CreateEditItemDTO, CreateEditTransferModelDTO, GranularCreateEditTransferModelDTO, GranularTransferItemChanges } from '@app/interfaces';
 
@@ -25,6 +26,8 @@ import { ItemsController } from './items.controller';
 import { TransferController } from './transfer.controller';
 
 describe('transfer names and optional descriptions', () => {
+    const manager = {} as EntityManager;
+
     function setup() {
         const dao = createSpyFromClass(TransferDao);
         const transfers = createSpyFromClass(TransfersService);
@@ -44,6 +47,8 @@ describe('transfer names and optional descriptions', () => {
             tags: [],
         });
         dao.getById.mockResolvedValue(transfer);
+        dao.getForUpdate.mockResolvedValue(transfer);
+        dao.transaction.mockImplementation((operation) => operation(manager));
         dao.getTransfersByDate.mockResolvedValue([]);
         categories.getById.mockResolvedValue(category);
         accounts.getById.mockResolvedValue(account);
@@ -107,7 +112,7 @@ describe('transfer names and optional descriptions', () => {
             const description = '  First line.\nSecond line.  ';
             const { transfer, transfers } = await save(description);
             expect(transfer).toMatchObject({ name: 'Updated name', description });
-            expect(transfers.saveTransfer).toHaveBeenCalledWith(transfer);
+            expect(transfers.saveTransfer).toHaveBeenCalledWith(transfer, manager);
         });
 
         it.each([null, '', ' \n '])('clears the description to null for %p', async (description) => {
@@ -129,7 +134,7 @@ describe('transfer names and optional descriptions', () => {
             new User(),
             new CreateEditTransferModelDTO(undefined, 'Shopping', 10, 2, null, 1, new Date(), null, [], null, undefined, description),
         );
-        expect(transfers.saveTransfer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Shopping', description: expected }));
+        expect(transfers.saveTransfer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Shopping', description: expected }), manager);
     });
 });
 

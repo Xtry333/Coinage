@@ -1,8 +1,8 @@
 import { createSpyFromClass, Spy } from 'jest-auto-spies';
+import { EntityManager } from 'typeorm';
 
 import { CreateEditTransferModelDTO, GranularCreateEditTransferModelDTO, GranularTransferItemChanges } from '@app/interfaces';
 
-import { TransferController } from './transfer.controller';
 import { AccountDao } from '../daos/account.dao';
 import { CategoryDao } from '../daos/category.dao';
 import { ContractorDao } from '../daos/contractor.dao';
@@ -18,8 +18,9 @@ import { DateParserService } from '../services/date-parser.service';
 import { EtherealTransferService } from '../services/ethereal-transfer.service';
 import { ItemsService } from '../services/items.service';
 import { TransferItemsService } from '../services/transfer-items.service';
-import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { TransfersService } from '../services/transfers.service';
+import { SaveTransfersService } from '../services/transfers/save-transfers.service';
+import { TransferController } from './transfer.controller';
 
 describe('direct tags in full and granular transfer saves', () => {
     let controller: TransferController;
@@ -28,6 +29,7 @@ describe('direct tags in full and granular transfer saves', () => {
     let entity: Transfer;
     const tag = Object.assign(new Tag(), { id: 1, name: 'Holiday', color: null });
     const user = Object.assign(new User(), { id: 7 });
+    const manager = {} as EntityManager;
 
     beforeEach(() => {
         const transferDao = createSpyFromClass(TransferDao);
@@ -37,7 +39,8 @@ describe('direct tags in full and granular transfer saves', () => {
         transfers = createSpyFromClass(TransfersService);
         tagDao = createSpyFromClass(TagDao);
         entity = Object.assign(new Transfer(), { id: 3, tags: [tag], ownerUserId: 7 });
-        transferDao.getById.mockResolvedValue(entity);
+        transferDao.getForUpdate.mockResolvedValue(entity);
+        transferDao.transaction.mockImplementation((operation) => operation(manager));
         categoryDao.getById.mockResolvedValue(Object.assign(new Category(), { id: 2, name: 'Food', type: 'OUTCOME' }));
         accountDao.getById.mockResolvedValue(Object.assign(new Account(), { id: 7, currency: { symbol: 'PLN' } }));
         transferItems.getTransferItems.mockResolvedValue([]);
@@ -79,7 +82,7 @@ describe('direct tags in full and granular transfer saves', () => {
         else await controller.saveTransferObjectGranular(user, granularRequest([]));
         expect(entity.tags).toEqual([]);
         expect(tagDao.getByIds).toHaveBeenCalledWith([]);
-        expect(transfers.saveTransfer).toHaveBeenCalledWith(entity);
+        expect(transfers.saveTransfer).toHaveBeenCalledWith(entity, manager);
     });
 
     it.each(['full', 'granular'])('validates unknown tags before any %s transfer writes', async (mode) => {

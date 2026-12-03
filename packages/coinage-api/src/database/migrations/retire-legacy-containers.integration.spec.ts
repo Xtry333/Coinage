@@ -14,6 +14,7 @@ import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-A
 import { RetireLegacySizing1795996801000 } from './1795996801000-RetireLegacySizing';
 import { RetireLegacyContainers1796083200000 } from './1796083200000-RetireLegacyContainers';
 import { AddVariablePackagingQuantity1796083201000 } from './1796083201000-AddVariablePackagingQuantity';
+import { AddLinkedItemRules1796256000000 } from './1796256000000-AddLinkedItemRules';
 
 const integration = process.env['COINAGE_PACKAGING_DB_TEST'] === '1' ? describe : describe.skip;
 
@@ -58,6 +59,7 @@ integration('final legacy container retirement on PostgreSQL', () => {
             CREATE TABLE tag (id SERIAL PRIMARY KEY, name VARCHAR(64), color VARCHAR(7));
             CREATE TABLE item_tag (item_id INT, tag_id INT);
             CREATE TABLE receipt (id SERIAL PRIMARY KEY, ai_extracted_data JSONB, raw_ai_response TEXT);
+            CREATE TABLE currency (symbol VARCHAR(16) PRIMARY KEY);
             CREATE TABLE typeorm_metadata (type TEXT, schema TEXT, name TEXT, value TEXT);
             INSERT INTO typeorm_metadata (type, schema, name) VALUES
                 ('VIEW', CURRENT_SCHEMA(), 'items_with_containers'),
@@ -91,6 +93,7 @@ integration('final legacy container retirement on PostgreSQL', () => {
                     (1, NULL, NULL, 1, 0.5, -2, -1, 0);
         `);
         await new RetireLegacySizing1795996801000().up(runner);
+        await new AddLinkedItemRules1796256000000().up(runner);
     });
 
     beforeEach(async () => {

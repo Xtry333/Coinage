@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnInit, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { NgForm } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -9,17 +10,21 @@ import {
     AccountDTO,
     CategoryDTO,
     ContractorDTO,
+    effectiveTags,
     GranularCreateEditTransferModelDTO,
     GranularTransferItemChanges,
+    roundMoney,
     ShoppingListItem,
     TagDTO,
+    TransferAmountMode,
     TransferDetailsDTO,
     TransferItemDTO,
-    effectiveTags,
 } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
 import { NavigatorService } from '../app-routing/navigator.service';
+import { LinkedItemsDraft } from '../components/linked-items/linked-items-draft';
+import { compareOptionNames } from '../core/compare-option-names';
 import { isValidNumber } from '../core/directives/number-input.directive';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { CoinageDataService } from '../services/coinage.data-service';
@@ -29,6 +34,9 @@ import { TransferCreationService, transferSaveError } from './transfer-creation.
 import { isCompleteTransferItem, localDateInputValue, NewTransferObject, ShoppingItemDraft, transferItemsTotal } from './transfer-draft';
 
 export type { NewTransferObject } from './transfer-draft';
+
+// The API resolves a null target to this account.
+const CONTRACTOR_ACCOUNT_ID = 17;
 
 @Component({
     selector: 'app-create-transfer',
@@ -45,6 +53,8 @@ export class CreateEditTransferComponent implements OnInit {
     public categories: CategoryDTO[] = [];
     public contractors: ContractorDTO[] = [];
     public accounts: AccountDTO[] = [];
+    public readonly contractorTarget = 'contractor';
+    public targetAccounts: { id: number | 'contractor'; name: string }[] = [];
     public availableTags: TagDTO[] = [];
     public editMode = false;
     public transferDTO?: TransferDetailsDTO;
@@ -53,6 +63,8 @@ export class CreateEditTransferComponent implements OnInit {
     public itemsInTransfer: ShoppingItemDraft[] = [];
     public originalItemsInTransfer: ShoppingListItem[] = [];
     public saving = false;
+    public saveError = '';
+    public readonly linkedItems: LinkedItemsDraft;
 
     public shouldDisplayShoppingList = false;
     public shouldOverrideTotalCostOnChange = true;
@@ -67,6 +79,7 @@ export class CreateEditTransferComponent implements OnInit {
     @Input() public embedded = false;
     @Input() public selectedTransferInputs!: Omit<NewTransferObject, 'items'>;
     @Input() public initialData?: NewTransferObject;
+    @Input() public duplicateOf?: TransferDetailsDTO;
 
     @Output() public saveSuccess = new EventEmitter<number>();
     @ViewChild(NgForm) private transferForm?: NgForm;
@@ -79,35 +92,23 @@ export class CreateEditTransferComponent implements OnInit {
         private readonly notificationService: NotificationService,
         private readonly coinageLocalStorageService: CoinageStorageService,
         private readonly transferCreation: TransferCreationService,
-    ) {}
+    ) {
+        this.linkedItems = new LinkedItemsDraft(coinageData);
+    }
 
     public ngOnInit(): void {
         this.showPage = false;
         this.clearInputData();
-        if (!this.embedded && !this.initialData) {
+        if (this.duplicateOf) {
+            this.loadTransferIntoForm(this.duplicateOf);
+        } else if (!this.embedded && !this.initialData) {
             this.route.params.subscribe((params) => {
                 const id = parseInt(params['id']);
                 if (!id) return;
                 this.transferId = id;
                 this.coinageData.getTransferDetails(id).then((transfer) => {
-                    this.transferDTO = transfer;
-                    this.itemsInTransfer = this.mapToTransferItems(transfer.items);
-                    this.originalItemsInTransfer = JSON.parse(JSON.stringify(this.itemsInTransfer)); // Deep copy
-                    this.shouldDisplayShoppingList = transfer.items.length > 0;
                     this.editMode = true;
-                    this.shouldOverrideTotalCostOnChange = false;
-                    this.selectedTransferInputs = {
-                        amount: transfer.amount,
-                        categoryId: transfer.categoryId,
-                        date: transfer.date.toISOString().slice(0, 10),
-                        name: transfer.name,
-                        description: transfer.description,
-                        contractorId: transfer.contractorId ?? undefined,
-                        originAccountId: transfer.originAccount.id,
-                        targetAccountId: transfer.targetAccount.id,
-                        tagIds: (transfer.tags ?? []).filter((tag) => tag.isDirect).map((tag) => tag.id),
-                    };
-                    this.includeTransferAccounts();
+                    this.loadTransferIntoForm(transfer);
                 });
             });
         }
@@ -119,31 +120,55 @@ export class CreateEditTransferComponent implements OnInit {
             )
             .subscribe(([categories, contractors, accounts]) => {
                 this.categories = categories;
-                this.contractors = contractors;
+                this.contractors = [...contractors].sort(compareOptionNames);
                 this.accounts = accounts;
                 this.includeTransferAccounts();
+                this.refreshLinkedItems();
             });
+    }
+
+    private loadTransferIntoForm(transfer: TransferDetailsDTO): void {
+        this.transferDTO = transfer;
+        this.itemsInTransfer = this.mapToTransferItems(transfer.items);
+        this.originalItemsInTransfer = JSON.parse(JSON.stringify(this.itemsInTransfer));
+        this.shouldDisplayShoppingList = transfer.items.length > 0;
+        this.shouldOverrideTotalCostOnChange = this.shouldDisplayShoppingList && transferItemsTotal(this.itemsInTransfer) === transfer.amount;
+        this.selectedTransferInputs = {
+            amount: transfer.amount,
+            categoryId: transfer.categoryId,
+            date: transfer.date.toISOString().slice(0, 10),
+            name: transfer.name,
+            description: transfer.description,
+            contractorId: transfer.contractorId ?? undefined,
+            originAccountId: transfer.originAccount.id,
+            targetAccountId: transfer.targetAccount.id === CONTRACTOR_ACCOUNT_ID ? null : transfer.targetAccount.id || null,
+            tagIds: (transfer.tags ?? []).filter((tag) => tag.isDirect).map((tag) => tag.id),
+        };
+        this.includeTransferAccounts();
+        this.refreshLinkedItems();
     }
 
     public onClickSaveTransfer(): void {
         if (this.saving) return;
-        const amount = this.selectedTransferInputs.amount;
+        this.saveError = '';
+        const amount = this.transferAmount;
         if (!isValidNumber(amount, 2, 0) || this.hasNegativePurchaseSubtotal) {
-            this.notificationService.error('Transfer amount must be zero or positive. Use an explicit refund for returns.');
+            this.reportSaveError('Transfer amount must be zero or positive. Use an explicit refund for returns.');
             return;
         }
         const items = this.itemsInTransfer;
         if (this.transferForm?.invalid || !this.areItemsValid || !items.every(isCompleteTransferItem)) {
             this.transferForm?.form.markAllAsTouched();
-            this.notificationService.error('Correct invalid fields before saving.');
+            this.reportSaveError('Correct invalid fields before saving.');
             return;
         }
+        // A draft may include a cost without a catalog item to persist as a line.
+        const amountMode: TransferAmountMode = this.autoUpdatesAmount && items.every((item) => item.id != null) ? 'items' : 'manual';
         this.saving = true;
-        if (this.editMode && this.transferId) {
-            // Use granular saving for existing transfers
+        if (this.duplicateOf || (this.editMode && this.transferId)) {
             const itemChanges = this.calculateItemChanges(items);
             const granularTransfer = new GranularCreateEditTransferModelDTO(
-                this.transferId,
+                this.duplicateOf ? undefined : this.transferId,
                 this.selectedTransferInputs.name,
                 amount,
                 this.selectedTransferInputs.categoryId ?? 0,
@@ -156,31 +181,44 @@ export class CreateEditTransferComponent implements OnInit {
                 [...new Set(this.selectedTransferInputs.tagIds ?? [])],
                 this.selectedTransferInputs.description ?? null,
             );
-            this.coinageData
-                .postGranularSaveTransfer(granularTransfer)
-                .pipe(finalize(() => (this.saving = false)))
-                .subscribe({
-                    next: (result) => {
-                        if (result.error) this.notificationService.error(result.error);
-                        if (!result.insertedId) return;
-                        this.notificationService.push({
-                            title: 'Transfer Saved',
-                            message: granularTransfer.name ?? 'Saved Transfer',
-                            linkTo: CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }),
-                        });
-                        this.handleSaveSuccess(result.insertedId);
-                    },
-                    error: (error) => this.notificationService.error(transferSaveError(error)),
-                });
+            granularTransfer.amountMode = amountMode;
+            const duplicateOf = this.duplicateOf;
+            const response = duplicateOf
+                ? this.coinageData.postDuplicateTransfer(duplicateOf.id, { ...granularTransfer, sourceEditedDate: duplicateOf.editedDate })
+                : this.coinageData.postGranularSaveTransfer(granularTransfer);
+            response.pipe(finalize(() => (this.saving = false))).subscribe({
+                next: (result) => {
+                    if (result.error) this.reportSaveError(result.error);
+                    if (!result.insertedId) return;
+                    this.handleSaveSuccess(result.insertedId);
+                    this.notificationService.push({
+                        title: duplicateOf ? 'Transfer Duplicated' : 'Transfer Saved',
+                        message: granularTransfer.name ?? 'Saved Transfer',
+                        linkTo: CoinageRoutes.TransferDetailsPage.getUrl({ id: result.insertedId }),
+                    });
+                },
+                error: (error) => this.onSaveError(error),
+            });
         } else {
+            const reviewedItems = items.map((item) => this.withLinkedItems(item));
             this.transferCreation
-                .create(this.selectedTransferInputs, amount, items)
+                .create(this.selectedTransferInputs, amount, reviewedItems, amountMode)
                 .pipe(finalize(() => (this.saving = false)))
                 .subscribe({
                     next: (id) => this.handleSaveSuccess(id),
-                    error: (error) => this.notificationService.error(transferSaveError(error)),
+                    error: (error) => this.onSaveError(error),
                 });
         }
+    }
+
+    private onSaveError(error: unknown): void {
+        this.reportSaveError(transferSaveError(error));
+        if (error instanceof HttpErrorResponse && error.status === 409) this.linkedItems.retry();
+    }
+
+    private reportSaveError(message: string): void {
+        if (this.duplicateOf) this.saveError = message;
+        else this.notificationService.error(message);
     }
 
     private handleSaveSuccess(id: number): void {
@@ -227,6 +265,7 @@ export class CreateEditTransferComponent implements OnInit {
         }
         if (response.insertedId) {
             this.notificationService.push({ title: `Contractor Created`, message: name });
+            this.contractors = [...this.contractors, { id: response.insertedId, name }].sort(compareOptionNames);
         }
         return { id: response.insertedId ?? 0, name };
     }
@@ -241,12 +280,18 @@ export class CreateEditTransferComponent implements OnInit {
         if (this.selectedTransferInputs.originAccountId === id) return;
         this.selectedTransferInputs.originAccountId = id;
         this.shoppingList?.markEnteredRatesForReview();
+        this.refreshLinkedItems();
     }
 
     public changeContractor(id: number | null): void {
         if ((this.selectedTransferInputs.contractorId ?? null) === id) return;
         this.selectedTransferInputs.contractorId = id;
+        this.updateTargetAccounts();
         this.shoppingList?.markEnteredRatesForReview();
+    }
+
+    public changeTargetAccount(id: number | 'contractor' | null): void {
+        this.selectedTransferInputs.targetAccountId = id === this.contractorTarget ? null : id;
     }
 
     public get todayInputFormat(): string {
@@ -260,10 +305,14 @@ export class CreateEditTransferComponent implements OnInit {
                 ...fields,
                 date: this.initialData.date || this.todayInputFormat,
                 originAccountId: fields.originAccountId ?? (this.embedded ? undefined : this.coinageLocalStorageService.getNumber('lastUsedAccountId')),
+                targetAccountId: fields.targetAccountId === CONTRACTOR_ACCOUNT_ID ? null : (fields.targetAccountId ?? null),
                 tagIds: [...new Set(this.initialData.tagIds ?? [])],
             };
+            this.updateTargetAccounts();
             this.itemsInTransfer = items?.map((item) => ({ ...item, tags: (item.tags ?? []).map((tag) => ({ ...tag })) })) ?? [];
             this.shouldDisplayShoppingList = this.itemsInTransfer.length > 0;
+            this.shouldOverrideTotalCostOnChange &&= fields.amount == null || fields.amount === transferItemsTotal(this.itemsInTransfer);
+            this.refreshLinkedItems();
             return;
         } else {
             this.selectedTransferInputs = {
@@ -273,6 +322,7 @@ export class CreateEditTransferComponent implements OnInit {
                 categoryId: this.selectedTransferInputs?.categoryId,
                 contractorId: this.selectedTransferInputs?.contractorId,
                 originAccountId: this.selectedTransferInputs?.originAccountId ?? this.coinageLocalStorageService.getNumber('lastUsedAccountId'),
+                targetAccountId: null,
                 tagIds: [],
             };
             this.itemsInTransfer = [];
@@ -280,25 +330,54 @@ export class CreateEditTransferComponent implements OnInit {
         }
         this.categorySelect?.first.handleClearClick();
         this.contractorSelect?.first.handleClearClick();
+        this.updateTargetAccounts();
+        this.refreshLinkedItems();
     }
 
     public openShoppingList(): void {
         this.shouldDisplayShoppingList = true;
     }
 
-    public onTotalCostChanged(cost: number): void {
-        this.selectedTransferInputs.amount = cost;
+    public changeAutoUpdateAmount(enabled: boolean): void {
+        this.selectedTransferInputs.amount = this.transferAmount;
+        this.shouldOverrideTotalCostOnChange = enabled;
     }
 
     private includeTransferAccounts(): void {
-        if (!this.transferDTO) return;
-        for (const account of [this.transferDTO.originAccount, this.transferDTO.targetAccount]) {
-            if (account && !this.accounts.some((existing) => existing.id === account.id)) this.accounts.push(account);
+        const accounts = [...this.accounts];
+        for (const account of [this.transferDTO?.originAccount, this.transferDTO?.targetAccount]) {
+            if (account && !accounts.some((existing) => existing.id === account.id)) accounts.push(account);
         }
+        this.accounts = accounts.sort(compareOptionNames);
+        this.updateTargetAccounts();
+    }
+
+    private updateTargetAccounts(): void {
+        const contractorId = this.selectedTransferInputs.contractorId;
+        const contractorName =
+            this.contractors.find(({ id }) => id === contractorId)?.name ??
+            (this.transferDTO?.contractorId === contractorId ? this.transferDTO?.contractor : undefined);
+        this.targetAccounts = [
+            { id: this.contractorTarget, name: contractorName ? `${contractorName} [Contractor]` : 'Contractor' },
+            ...this.accounts.filter(({ id }) => id !== CONTRACTOR_ACCOUNT_ID),
+        ];
     }
 
     public get signedItemsTotal(): number {
-        return transferItemsTotal(this.itemsInTransfer);
+        return roundMoney(transferItemsTotal(this.itemsInTransfer) + this.linkedItems.total());
+    }
+
+    private get autoUpdatesAmount(): boolean {
+        return this.shouldDisplayShoppingList && this.shouldOverrideTotalCostOnChange;
+    }
+
+    public get transferAmount(): number | null {
+        return this.autoUpdatesAmount ? this.signedItemsTotal : (this.selectedTransferInputs?.amount ?? null);
+    }
+
+    public set transferAmount(amount: number | null) {
+        this.shouldOverrideTotalCostOnChange = false;
+        this.selectedTransferInputs.amount = amount;
     }
 
     public get currency(): string | undefined {
@@ -306,7 +385,7 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public get isTransferAmountValid(): boolean {
-        return isValidNumber(this.selectedTransferInputs?.amount, 2, 0) && !this.hasNegativePurchaseSubtotal;
+        return isValidNumber(this.transferAmount, 2, 0) && !this.hasNegativePurchaseSubtotal;
     }
 
     private get hasNegativePurchaseSubtotal(): boolean {
@@ -314,19 +393,39 @@ export class CreateEditTransferComponent implements OnInit {
     }
 
     public get areItemsValid(): boolean {
-        return (this.shoppingList?.valid ?? true) && this.itemsInTransfer.every(isCompleteTransferItem);
+        return this.linkedItems.valid && (this.shoppingList?.valid ?? true) && this.itemsInTransfer.every(isCompleteTransferItem);
     }
 
     public onItemListChanged(items: ShoppingListItem[]): void {
-        console.log(items);
         this.itemsInTransfer = items;
+        this.refreshLinkedItems();
         if (this.itemsInTransfer.length === 0) {
-            this.categorySelect?.first.handleClearClick();
+            if (!this.duplicateOf) this.categorySelect?.first.handleClearClick();
         } else {
             if (this.selectedTransferInputs.categoryId == undefined && items[0].categoryId !== null) {
                 this.selectedTransferInputs.categoryId = items[0].categoryId;
             }
         }
+    }
+
+    private refreshLinkedItems(): void {
+        void this.linkedItems.refresh(
+            this.itemsInTransfer
+                .filter((item) => !item.transferItemId)
+                .map((item) => ({
+                    row: item,
+                    itemId: item.id,
+                    packagingId: item.packagingId,
+                    quantity: item.amount,
+                    unitPrice: item.price,
+                    initialSelections: item.linkedItems,
+                })),
+            this.currency,
+        );
+    }
+
+    private withLinkedItems(item: ShoppingListItem): ShoppingListItem {
+        return { ...item, linkedItems: this.linkedItems.selections(item) };
     }
 
     public get effectiveTags() {
@@ -359,7 +458,11 @@ export class CreateEditTransferComponent implements OnInit {
                     item.tags,
                     item.packagingId,
                 ),
-                { packagingQuantityUnit: item.packaging?.quantityUnit ?? null },
+                {
+                    packagingQuantityUnit: item.packaging?.quantityUnit ?? null,
+                    parentTransferItemId: item.parentTransferItemId,
+                    linkedQuantityFactor: item.linkedQuantityFactor,
+                },
             );
         });
     }
@@ -390,7 +493,7 @@ export class CreateEditTransferComponent implements OnInit {
         // Find added items (no transferItemId or transferItemId not in original)
         items.forEach((item) => {
             if (!item.transferItemId || !originalItemsMap.has(item.transferItemId)) {
-                addedItems.push(item);
+                addedItems.push(this.withLinkedItems(item));
             }
         });
 
@@ -417,6 +520,8 @@ export class CreateEditTransferComponent implements OnInit {
             original.totalPrice !== current.totalPrice ||
             (original.setDiscount ?? 0) !== (current.setDiscount ?? 0) ||
             original.packagingId !== current.packagingId ||
+            original.parentTransferItemId !== current.parentTransferItemId ||
+            original.linkedQuantityFactor !== current.linkedQuantityFactor ||
             original.name !== current.name ||
             original.id !== current.id
         );

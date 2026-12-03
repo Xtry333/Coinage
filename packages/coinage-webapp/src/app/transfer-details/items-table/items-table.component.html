@@ -12,7 +12,10 @@
             @for (item of tableItems; track idTracker($index, item)) {
                 <tr class="transition-colors duration-200 hover:bg-gray-50">
                     <td class="px-4 py-3 text-sm">
-                        <div class="flex flex-wrap items-center gap-1">
+                        <div class="flex flex-wrap items-center gap-1" [class.pl-4]="item.parentTransferItemId">
+                            @if (item.parentTransferItemId) {
+                                <span class="text-gray-500" title="Linked companion">↳</span>
+                            }
                             <a
                                 class="font-medium text-blue-600 hover:text-blue-700 hover:underline"
                                 [routerLink]="CoinageRoutes.TransferItemDetailsPage.getUrl({ id: item.id })"

@@ -36,6 +36,9 @@
                                     }
                                 </div>
                             </div>
+                            @if (linkedItems) {
+                                <app-linked-item-options [draft]="linkedItems" [row]="item" [disabled]="saving"></app-linked-item-options>
+                            }
                         </li>
                     }
                     @if (categorisedItemList.length > 1) {

@@ -9,9 +9,9 @@
                             class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                             id="name"
                             [(ngModel)]="selectedTransferInputs.name"
+                            [minlength]="initialData || duplicateOf ? 1 : 3"
                             name="name"
                             type="text"
-                            [minlength]="initialData ? 1 : 3"
                             required
                             placeholder="Enter transfer name"
                         />
@@ -21,7 +21,7 @@
                         <input
                             class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                             id="amount"
-                            [(ngModel)]="selectedTransferInputs.amount"
+                            [(ngModel)]="transferAmount"
                             [min]="0"
                             name="amount"
                             type="text"
@@ -38,12 +38,13 @@
                             </p>
                         }
                         @if (shouldDisplayShoppingList) {
-                            <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | appCurrency: (currency ?? 'PLN') }}</p>
+                            <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | appCurrency: currency ?? 'PLN' }}</p>
                             <div class="flex items-center">
                                 <input
                                     class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                     id="overrideTotalCostOnChange"
-                                    [(ngModel)]="shouldOverrideTotalCostOnChange"
+                                    [ngModel]="shouldOverrideTotalCostOnChange"
+                                    (ngModelChange)="changeAutoUpdateAmount($event)"
                                     name="overrideTotalCostOnChange"
                                     type="checkbox"
                                 />
@@ -75,11 +76,11 @@
                         <ng-select
                             #contractorSelect
                             [ngModel]="selectedTransferInputs.contractorId"
-                            (ngModelChange)="changeContractor($event)"
                             [clearable]="true"
                             [editableSearchTerm]="true"
                             [items]="contractors"
                             [addTag]="onAddNewContractor.bind(this)"
+                            (ngModelChange)="changeContractor($event)"
                             name="contractor"
                             labelForId="contractor"
                             bindValue="id"
@@ -92,11 +93,11 @@
                         <label class="block text-sm font-medium text-gray-700" for="originAccount">Origin account</label>
                         <ng-select
                             [ngModel]="selectedTransferInputs.originAccountId"
-                            (ngModelChange)="changeOriginAccount($event)"
-                            [required]="embedded && !!initialData"
+                            [required]="embedded && !!(initialData || duplicateOf)"
                             [clearable]="false"
                             [editableSearchTerm]="true"
                             [items]="accounts"
+                            (ngModelChange)="changeOriginAccount($event)"
                             name="originAccount"
                             labelForId="originAccount"
                             bindValue="id"
@@ -107,10 +108,11 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="targetAccount">Target Account</label>
                         <ng-select
-                            [(ngModel)]="selectedTransferInputs.targetAccountId"
-                            [clearable]="true"
+                            [ngModel]="selectedTransferInputs.targetAccountId ?? contractorTarget"
+                            [clearable]="(selectedTransferInputs.targetAccountId ?? null) !== null"
                             [editableSearchTerm]="true"
-                            [items]="accounts"
+                            [items]="targetAccounts"
+                            (ngModelChange)="changeTargetAccount($event)"
                             name="targetAccount"
                             labelForId="targetAccount"
                             bindValue="id"
@@ -146,7 +148,7 @@
                     </div>
                 </div>
 
-                @if (editMode || initialData) {
+                @if (editMode || initialData || duplicateOf) {
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="description">Description</label>
                         <textarea
@@ -162,19 +164,24 @@
                 }
 
                 <!-- Action Buttons -->
+                @if (saveError) {
+                    <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
+                }
                 <div class="flex flex-wrap gap-3 border-t border-gray-200 pt-6">
                     <button
                         class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
                         [disabled]="saving || transferForm.invalid || !isTransferAmountValid || !areItemsValid"
                         type="submit"
                     >
-                        @if (editMode) {
+                        @if (duplicateOf) {
+                            <span>{{ saving ? 'Saving…' : 'Save duplicate' }}</span>
+                        } @else if (editMode) {
                             <span>Save Changes</span>
                         } @else {
                             <span>Create Transfer</span>
                         }
                     </button>
-                    @if (!editMode) {
+                    @if (!editMode && !duplicateOf) {
                         <button
                             class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
                             [disabled]="saving"
@@ -235,16 +242,25 @@
         }
         @if (shouldDisplayShoppingList) {
             <app-section class="mt-6" header="Transfer Items">
+                @if (linkedItems.loading) {
+                    <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
+                } @else if (linkedItems.error) {
+                    <p class="text-sm text-red-700" role="alert">
+                        Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                    </p>
+                }
                 <app-item-shopping-list
                     [selectedCategoryId]="selectedTransferInputs.categoryId ?? null"
                     [preselectedItems]="itemsInTransfer"
                     [currency]="currency"
                     [contractorId]="selectedTransferInputs.contractorId"
-                    [shouldOverrideTotalCostOnChange]="shouldOverrideTotalCostOnChange"
-                    (totalCostChanged)="onTotalCostChanged($event)"
+                    [linkedItems]="linkedItems"
+                    [saving]="saving"
                     (itemListChanged)="onItemListChanged($event)"
                 ></app-item-shopping-list>
             </app-section>
         }
     </div>
+} @else if (duplicateOf) {
+    <p class="text-sm text-gray-600" role="status">Loading transfer editor…</p>
 }

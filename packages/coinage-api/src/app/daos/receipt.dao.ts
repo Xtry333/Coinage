@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, DeleteResult, Equal, InsertResult, Not, Repository } from 'typeorm';
+import { DataSource, DeleteResult, EntityManager, Equal, InsertResult, Not, Repository } from 'typeorm';
 
-import { BaseDao } from './base.dao';
 import { Receipt, ReceiptProcessingStatus } from '../entities/Receipt.entity';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
+import { BaseDao } from './base.dao';
 
 @Injectable()
 export class ReceiptDao extends BaseDao {
@@ -40,8 +40,19 @@ export class ReceiptDao extends BaseDao {
         return await this.dataSource.getRepository(Receipt).insert(receipt);
     }
 
-    public async save(receipt: Receipt): Promise<Receipt> {
-        return await this.dataSource.getRepository(Receipt).save(receipt);
+    public async save(receipt: Receipt, manager?: EntityManager): Promise<Receipt> {
+        return await (manager ?? this.dataSource).getRepository(Receipt).save(receipt);
+    }
+
+    public withConfirmationLock<T>(id: number, operation: (receipt: Receipt, manager: EntityManager) => Promise<T>): Promise<T> {
+        return this.dataSource.transaction(async (manager) => {
+            const receipt = await manager.getRepository(Receipt).findOne({
+                where: { id },
+                loadEagerRelations: false,
+                lock: { mode: 'pessimistic_write' },
+            });
+            return operation(this.validateNotNullById(Receipt.name, id, receipt), manager);
+        });
     }
 
     public async deleteById(id: number): Promise<DeleteResult> {

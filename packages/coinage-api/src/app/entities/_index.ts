@@ -4,6 +4,7 @@ import { Contractor } from './Contractor.entity';
 import { Currency } from './Currency.entity';
 import { Item } from './Item.entity';
 import { ItemKind } from './ItemKind.entity';
+import { ItemLinkRule } from './ItemLinkRule.entity';
 import { ItemPackaging } from './ItemPackaging.entity';
 import { PackagingMeasurementEntity } from './PackagingMeasurement.entity';
 import { Receipt } from './Receipt.entity';
@@ -22,6 +23,7 @@ export default [
     Transfer,
     Item,
     ItemKind,
+    ItemLinkRule,
     ItemPackaging,
     PackagingMeasurementEntity,
     TransferItem,

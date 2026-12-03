@@ -7,6 +7,7 @@ import { ItemPackagingService } from '../../app/services/item-packaging.service'
 import { AddItemPackaging1795176000000 } from './1795176000000-AddItemPackaging';
 import { AddPackagingComposition1795176001000 } from './1795176001000-AddPackagingComposition';
 import { AddOptionalPackagingMeasurements1795900000000 } from './1795900000000-AddOptionalPackagingMeasurements';
+import { AddLinkedItemRules1796256000000 } from './1796256000000-AddLinkedItemRules';
 
 const integration = process.env['COINAGE_PACKAGING_DB_TEST'] === '1' ? describe : describe.skip;
 
@@ -16,6 +17,9 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
     let legacyRows: unknown[];
     let purchases: unknown[];
     let previousTotals: unknown[];
+    const purchaseValues = `
+        SELECT id, item_id, container_id, transfer_id, packaging_id, quantity, unit_price, total_set_price, total_set_discount
+        FROM transfer_item ORDER BY id`;
 
     beforeAll(async () => {
         source = new DataSource({
@@ -34,7 +38,7 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
         await runner.query(`SET LOCAL search_path TO "${schema}"`);
         await runner.query(`
             CREATE TABLE item (
-                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), category_id INT,
+                id SERIAL PRIMARY KEY, brand VARCHAR(50), name VARCHAR(50), description TEXT, category_id INT,
                 kind_code VARCHAR(32) DEFAULT 'PRODUCT', is_archived BOOLEAN NOT NULL DEFAULT FALSE,
                 container_size DOUBLE PRECISION, container_size_unit VARCHAR(16),
                 created_date TIMESTAMP DEFAULT NOW(), edited_date TIMESTAMP DEFAULT NOW()
@@ -44,6 +48,8 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
                 volume DOUBLE PRECISION, volume_unit VARCHAR(8), item_count INT
             );
             CREATE TABLE transfer (id SERIAL PRIMARY KEY, date TIMESTAMP);
+            CREATE TABLE receipt (id SERIAL PRIMARY KEY);
+            CREATE TABLE currency (symbol VARCHAR(16) PRIMARY KEY);
             CREATE TABLE transfer_item (
                 id SERIAL PRIMARY KEY, item_id INT NOT NULL, container_id INT, transfer_id INT,
                 quantity DOUBLE PRECISION NOT NULL DEFAULT 1, unit_price NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -73,7 +79,7 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
                 VALUES (1, 20, 1, 1, 60, 60)
         `);
         legacyRows = await runner.query('SELECT * FROM item_packaging ORDER BY id');
-        purchases = await runner.query('SELECT * FROM transfer_item ORDER BY id');
+        purchases = await runner.query(purchaseValues);
         previousTotals = await runner.query(`
             SELECT id, weight, weight_unit, volume, volume_unit, item_count, nesting_depth, contained_name
             FROM item_packaging_contents WHERE id <> 50 ORDER BY id
@@ -81,6 +87,7 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
         await new AddOptionalPackagingMeasurements1795900000000().up(runner);
         // This suite tests the older migration while using the current API reader.
         await runner.query('ALTER TABLE product_packaging ADD COLUMN quantity_unit VARCHAR(8)');
+        await new AddLinkedItemRules1796256000000().up(runner);
     });
 
     afterAll(async () => {
@@ -108,7 +115,7 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
 
     it('retains every deprecated row and every historical purchase exactly', async () => {
         expect(await runner.query('SELECT * FROM item_packaging ORDER BY id')).toEqual(legacyRows);
-        expect(await runner.query('SELECT * FROM transfer_item ORDER BY id')).toEqual(purchases);
+        expect(await runner.query(purchaseValues)).toEqual(purchases);
         expect(await runner.query('SELECT id FROM product_packaging ORDER BY id')).toEqual([{ id: 1 }, { id: 20 }, { id: 30 }, { id: 40 }, { id: 50 }]);
         expect(await runner.query("SELECT OBJ_DESCRIPTION('item_packaging'::regclass) AS description")).toEqual([
             { description: expect.stringContaining('DEPRECATED') },
@@ -167,7 +174,7 @@ integration('optional packaging measurement backfill on PostgreSQL', () => {
             { kind: 'volume', value: 1, unit: 'm3' },
         ]);
         expect(await runner.query('SELECT * FROM item_packaging ORDER BY id')).toEqual(legacyRows);
-        expect(await runner.query('SELECT * FROM transfer_item ORDER BY id')).toEqual(purchases);
+        expect(await runner.query(purchaseValues)).toEqual(purchases);
     });
 
     it('keeps old versions and their containing packages unchanged when replacing a measured variant', async () => {

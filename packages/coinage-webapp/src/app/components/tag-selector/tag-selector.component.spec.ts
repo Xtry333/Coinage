@@ -14,12 +14,14 @@ describe('TagSelectorComponent', () => {
         component = new TagSelectorComponent(data as unknown as CoinageDataService);
     });
 
-    it('loads the shared catalog and emits unique selected IDs', async () => {
+    it('loads the shared catalog alphabetically and emits unique selected IDs', async () => {
+        const earlierTag = { id: 2, name: 'Food', color: null };
+        data.getTags.mockReturnValue(of([tag, earlierTag]));
         const loaded = jest.spyOn(component.tagsLoaded, 'emit');
         const changed = jest.spyOn(component.tagIdsChange, 'emit');
         await component.ngOnInit();
         component.onChange([1, 1]);
-        expect(loaded).toHaveBeenCalledWith([tag]);
+        expect(loaded).toHaveBeenCalledWith([earlierTag, tag]);
         expect(changed).toHaveBeenCalledWith([1]);
         component.onChange(null);
         expect(changed).toHaveBeenLastCalledWith([]);

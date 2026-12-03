@@ -5,6 +5,7 @@ import { ContractorController } from './contractors.controller';
 import { DashboardComponent } from './dashboard.controller';
 import { ItemPackagingController } from './item-packaging.controller';
 import { ItemsController } from './items.controller';
+import { LinkedItemsController } from './linked-items.controller';
 import { ReceiptsController } from './receipts.controller';
 import { SchedulesController } from './schedules.controller';
 import { SearchController } from './search.controller';
@@ -26,6 +27,7 @@ export default [
     TransferController,
     ItemsController,
     ItemPackagingController,
+    LinkedItemsController,
     UserController,
     AuthController,
 ];

@@ -1,17 +1,17 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, DeleteResult, Equal, FindOptionsWhere, ILike, In, InsertResult, LessThanOrEqual, Raw, Repository } from 'typeorm';
+import { Between, DeleteResult, EntityManager, Equal, FindOptionsWhere, ILike, In, InsertResult, LessThanOrEqual, Raw, Repository } from 'typeorm';
 
 import { GetFilteredTransfersRequest, PurchaseMergeQuery, Range, roundMoney, TransferType } from '@app/interfaces';
 
-import { BaseDao } from './base.dao';
-import { transferTagExistsCondition } from './tag-search';
 import { Tag } from '../entities/Tag.entity';
 import { Transfer, TransferTypeEnum } from '../entities/Transfer.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
 import { assertNonnegativeTransferAmount, prepareTransferForSave } from '../services/transfers/transfer-amount';
 import { Writeable } from '../types/Writeable.type';
+import { BaseDao } from './base.dao';
+import { transferTagExistsCondition } from './tag-search';
 
 type KeysOfType<O, T> = {
     [P in keyof Required<O>]: Required<O>[P] extends T ? P : never;
@@ -34,6 +34,19 @@ export class TransferDao extends BaseDao {
         this.templateNameMapperService.mapTransfersTemplateNames([transfer]);
         transfer.type = transferType.value;
         return transfer;
+    }
+
+    public transaction<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
+        return this.transferRepository.manager.transaction(operation);
+    }
+
+    public async getForUpdate(id: number, manager: EntityManager): Promise<Transfer> {
+        const transfer = await manager.getRepository(Transfer).findOne({
+            where: { id },
+            loadEagerRelations: false,
+            lock: { mode: 'pessimistic_write' },
+        });
+        return this.validateNotNullById(Transfer.name, id, transfer);
     }
 
     public async getAll() {
@@ -185,10 +198,13 @@ export class TransferDao extends BaseDao {
         context: PurchaseMergeQuery & { currencySymbol: string },
         line: TransferItem,
         tagIds: number[],
+        companions: TransferItem[] = [],
+        transaction?: EntityManager,
     ): Promise<void> {
-        const net = roundMoney(line.totalSetPrice - line.totalSetDiscount);
+        const lines = [line, ...companions];
+        const net = roundMoney(lines.reduce((sum, item) => sum + item.totalSetPrice - item.totalSetDiscount, 0));
         assertNonnegativeTransferAmount(net);
-        await this.transferRepository.manager.transaction(async (manager) => {
+        const save = async (manager: EntityManager) => {
             const transfers = manager.getRepository(Transfer);
             const target = await this.purchaseMergeTargetsQuery(transfers, userId, context)
                 .andWhere('transfer.id = :transferId', { transferId })
@@ -198,7 +214,7 @@ export class TransferDao extends BaseDao {
             if (!target) throw new ConflictException('This transfer is no longer available to merge. Choose another transfer or save a new one.');
 
             await transfers.update(target.id, { amount: roundMoney(target.amount + net), editedDate: new Date() });
-            await manager.getRepository(TransferItem).insert({ ...line, transferId: target.id });
+            await this.insertLines(manager, target.id, lines);
 
             if (tagIds.length > 0) {
                 const tags = transfers.createQueryBuilder().relation(Transfer, 'tags').of(target.id);
@@ -206,7 +222,9 @@ export class TransferDao extends BaseDao {
                 const missingIds = tagIds.filter((id) => !assignedIds.has(id));
                 if (missingIds.length > 0) await tags.add(missingIds);
             }
-        });
+        };
+        if (transaction) await save(transaction);
+        else await this.transaction(save);
     }
 
     private purchaseMergeTargetsQuery(transfers: Repository<Transfer>, userId: number, { date, originAccountId }: PurchaseMergeQuery) {
@@ -240,22 +258,58 @@ export class TransferDao extends BaseDao {
         return await this.transferRepository.insert(prepareTransferForSave(transfer));
     }
 
-    public async save(transfer: Writeable<Transfer>): Promise<Transfer> {
+    public async save(transfer: Writeable<Transfer>, transaction?: EntityManager): Promise<Transfer> {
         prepareTransferForSave(transfer);
         transfer.editedDate = new Date();
         if (transfer.id !== undefined || !transfer.transferItems?.length) {
-            return this.transferRepository.save(transfer);
+            return (transaction?.getRepository(Transfer) ?? this.transferRepository).save(transfer);
         }
 
         // The cascade does not populate the required foreign key for items on a new transfer.
         const { transferItems, ...fields } = transfer;
-        const saved = await this.transferRepository.manager.transaction(async (manager) => {
+        const save = async (manager: EntityManager) => {
             const parent = await manager.getRepository(Transfer).save(fields);
-            const items = transferItems.map((item) => ({ ...item, transferId: parent.id }));
-            await manager.getRepository(TransferItem).insert(items);
+            const items = await this.insertLines(manager, parent.id, transferItems);
             return Object.assign(parent, { transferItems: items });
-        });
+        };
+        const saved = transaction ? await save(transaction) : await this.transaction(save);
         return Object.assign(transfer, saved);
+    }
+
+    public async insertLines(manager: EntityManager, transferId: number, lines: TransferItem[]): Promise<TransferItem[]> {
+        if (!lines.length) return [];
+        const repository = manager.getRepository(TransferItem);
+        const roots = lines.filter((line) => !line.parentLine);
+        const toInsert = (line: TransferItem, parentTransferItemId: number | null) => ({
+            transferId,
+            itemId: line.itemId,
+            packagingId: line.packagingId ?? null,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            totalSetPrice: line.totalSetPrice,
+            totalSetDiscount: line.totalSetDiscount,
+            parentTransferItemId,
+            linkedQuantityFactor: parentTransferItemId === null ? null : (line.linkedQuantityFactor ?? null),
+        });
+        const rootResult = await repository.insert(roots.map((line) => toInsert(line, null)));
+        // TypeORM populates insert inputs with returned decimal strings. Keep the prepared numeric values.
+        const saved = new Map(roots.map((line, index) => [line, { ...toInsert(line, null), id: rootResult.identifiers[index].id as number }]));
+        const children = lines.flatMap((line) => {
+            if (!line.parentLine) return [];
+            const parentId = saved.get(line.parentLine)?.id;
+            if (!parentId) throw new Error('A companion must have a parent in the same transfer.');
+            return [{ line, parentId }];
+        });
+        if (children.length) {
+            const childResult = await repository.insert(children.map(({ line, parentId }) => toInsert(line, parentId)));
+            children.forEach(({ line, parentId }, index) =>
+                saved.set(line, {
+                    ...toInsert(line, parentId),
+                    id: childResult.identifiers[index].id as number,
+                }),
+            );
+        }
+        return lines.map((line) => Object.assign(new TransferItem(), saved.get(line)));
     }
 
     public async setTags(id: number, tags: Tag[]): Promise<void> {

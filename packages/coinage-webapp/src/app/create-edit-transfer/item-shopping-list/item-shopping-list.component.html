@@ -45,8 +45,8 @@
                 />
                 @if (selectedSuggestion; as suggested) {
                     <p class="text-xs text-gray-600">
-                        Suggested from {{ suggested.source.transferContractorName || 'a purchase without a contractor' }} ·
-                        {{ suggested.source.date | date }} · {{ suggested.source.unitPrice | number: '1.0-6' }} {{ suggested.source.currencySymbol
+                        Suggested from {{ suggested.source.transferContractorName || 'a purchase without a contractor' }} · {{ suggested.source.date | date }} ·
+                        {{ suggested.source.unitPrice | number: '1.0-6' }} {{ suggested.source.currencySymbol
                         }}{{ suggested.source.packagingQuantityUnit ? '/' + unitLabel(suggested.source.packagingQuantityUnit) : '' }}
                     </p>
                 }
@@ -81,7 +81,9 @@
                 />
             </div>
             <div class="item-input-discount">
-                <label class="block text-sm font-medium text-gray-700" for="itemSetDiscount">Total set discount{{ currency ? ' (' + currency + ')' : '' }}</label>
+                <label class="block text-sm font-medium text-gray-700" for="itemSetDiscount"
+                    >Total set discount{{ currency ? ' (' + currency + ')' : '' }}</label
+                >
                 <input
                     class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
                     id="itemSetDiscount"
@@ -110,7 +112,11 @@
                 ></app-packaging-selector>
                 @if (needsLooseConfirmation(selectedItem)) {
                     <p class="text-xs text-amber-800">
-                        {{ selectedItem.packagingQuantityUnit ? 'Saving without packaging will omit the quantity unit.' : 'This rate will be saved without packaging.' }}
+                        {{
+                            selectedItem.packagingQuantityUnit
+                                ? 'Saving without packaging will omit the quantity unit.'
+                                : 'This rate will be saved without packaging.'
+                        }}
                         <button class="text-blue-700 underline" (click)="confirmLoose(selectedItem)" type="button">Confirm no packaging</button>
                     </p>
                 }
@@ -130,16 +136,33 @@
         <div class="shopping-list">
             <ol>
                 @for (item of itemList; track item; let i = $index) {
-                    <li class="shopping-item inline-editable">
+                    <li class="shopping-item inline-editable" [class.ml-5]="item.parentTransferItemId">
                         <div class="item-details">
-                            <div class="item-name">{{ item.name | ifNull: 'Unnamed' }}</div>
+                            <div class="item-name">
+                                @if (item.parentTransferItemId) {
+                                    <span title="Linked companion">↳</span>
+                                }
+                                {{ item.name | ifNull: 'Unnamed' }}
+                                @if (item.parentTransferItemId) {
+                                    <span class="ml-1 text-xs text-gray-600">{{
+                                        item.linkedQuantityFactor ? 'Quantity follows parent' : 'Fixed quantity'
+                                    }}</span>
+                                    <button class="ml-2 text-xs text-blue-700 underline" [disabled]="saving" (click)="unlinkCompanion(item)" type="button">
+                                        Unlink
+                                    </button>
+                                }
+                            </div>
                             <div class="item-inputs">
                                 <label class="sr-only">Quantity</label>
                                 <input
                                     class="quantity-input"
                                     #lineQuantity="ngModel"
                                     [(ngModel)]="item.amount"
-                                    [attr.aria-label]="item.packagingId !== null && item.packagingQuantityUnit ? 'Quantity in ' + unitLabel(item.packagingQuantityUnit) : 'Quantity'"
+                                    [attr.aria-label]="
+                                        item.packagingId !== null && item.packagingQuantityUnit
+                                            ? 'Quantity in ' + unitLabel(item.packagingQuantityUnit)
+                                            : 'Quantity'
+                                    "
                                     (ngModelChange)="onItemQuantityChanged(item, lineQuantity)"
                                     type="text"
                                     inputmode="decimal"
@@ -158,7 +181,11 @@
                                     class="price-input"
                                     #linePrice="ngModel"
                                     [(ngModel)]="item.price"
-                                    [attr.aria-label]="item.packagingId !== null && item.packagingQuantityUnit ? 'Price per ' + unitLabel(item.packagingQuantityUnit) : 'Unit price'"
+                                    [attr.aria-label]="
+                                        item.packagingId !== null && item.packagingQuantityUnit
+                                            ? 'Price per ' + unitLabel(item.packagingQuantityUnit)
+                                            : 'Unit price'
+                                    "
                                     (ngModelChange)="onItemPriceChanged(item, linePrice)"
                                     type="text"
                                     inputmode="decimal"
@@ -172,6 +199,7 @@
                                     class="discount-input"
                                     #lineDiscount="ngModel"
                                     [(ngModel)]="item.setDiscount"
+                                    [attr.aria-label]="'Total set discount' + (currency ? ' (' + currency + ')' : '')"
                                     (ngModelChange)="onItemDiscountChanged(item, lineDiscount)"
                                     type="text"
                                     inputmode="decimal"
@@ -179,12 +207,11 @@
                                     numberPrecision="2"
                                     min="0"
                                     placeholder="0.00"
-                                    [attr.aria-label]="'Total set discount' + (currency ? ' (' + currency + ')' : '')"
                                     title="Discount for the whole line, not per unit"
                                 />
                                 <span class="equals-symbol">=</span>
                                 <span class="total-price">{{
-                                    item.totalPrice === null ? '—' : (item.totalPrice - (item.setDiscount ?? 0) | appCurrency: (currency ?? 'PLN'))
+                                    item.totalPrice === null ? '—' : (item.totalPrice - (item.setDiscount ?? 0) | appCurrency: currency ?? 'PLN')
                                 }}</span>
                             </div>
                             <div class="container-selection">
@@ -197,7 +224,11 @@
                                 ></app-packaging-selector>
                                 @if (needsLooseConfirmation(item)) {
                                     <p class="text-xs text-amber-800">
-                                        {{ item.packagingQuantityUnit ? 'Saving without packaging will omit the quantity unit.' : 'This rate will be saved without packaging.' }}
+                                        {{
+                                            item.packagingQuantityUnit
+                                                ? 'Saving without packaging will omit the quantity unit.'
+                                                : 'This rate will be saved without packaging.'
+                                        }}
                                         <button class="text-blue-700 underline" (click)="confirmLoose(item)" type="button">Confirm no packaging</button>
                                     </p>
                                 }
@@ -208,6 +239,9 @@
                                     </p>
                                 }
                             </div>
+                            @if (linkedItems && !item.transferItemId) {
+                                <app-linked-item-options [draft]="linkedItems" [row]="item" [disabled]="saving"></app-linked-item-options>
+                            }
                         </div>
                         <span (click)="onRemoveItemFromList(item)"><fa-icon class="remove-icon" [icon]="removeIcon" [fixedWidth]="true"></fa-icon></span>
                     </li>

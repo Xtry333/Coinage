@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { EntityManager } from 'typeorm';
 
 import { roundMoney, ShoppingListItem } from '@app/interfaces';
 
@@ -13,10 +14,12 @@ export class TransferItemsService {
         private readonly packagingService: ItemPackagingService,
     ) {}
 
-    public async prepareNewLine(item: ShoppingListItem & { id: number }): Promise<TransferItem> {
+    public async prepareNewLine(item: ShoppingListItem & { id: number }, manager?: EntityManager, previous?: TransferItem): Promise<TransferItem> {
         this.validateRate(item.price);
-        const packaging = await this.packagingService.resolve(item.id, item.packagingId);
-        if (packaging?.isArchived) throw new BadRequestException('Select active packaging or explicitly choose no packaging.');
+        const packaging = await this.packagingService.resolve(item.id, item.packagingId, previous, manager);
+        if (packaging?.isArchived && packaging.id !== previous?.packagingId) {
+            throw new BadRequestException('Select active packaging or explicitly choose no packaging.');
+        }
         if (packaging && item.packagingQuantityUnit !== undefined && (packaging.quantityUnit ?? null) !== item.packagingQuantityUnit) {
             throw new BadRequestException('The price basis does not match the selected packaging.');
         }
