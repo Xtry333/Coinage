@@ -253,14 +253,14 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     public changeAccount(accountId: number | undefined): void {
-        if (this.accountId === accountId) return;
+        if (this.mergeTarget || this.accountId === accountId) return;
         this.accountId = accountId;
         this.loadMergeTargets();
         this.refreshRate();
     }
 
     public changeDate(date: string): void {
-        if (this.date === date) return;
+        if (this.mergeTarget || this.date === date) return;
         this.date = date;
         this.loadMergeTargets();
     }

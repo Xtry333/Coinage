@@ -157,7 +157,7 @@
                     <ng-select
                         [items]="accounts"
                         [ngModel]="accountId"
-                        [disabled]="saving"
+                        [disabled]="saving || !!mergeTarget"
                         (ngModelChange)="changeAccount($event ?? undefined)"
                         name="account"
                         labelForId="quick-transfer-account"
@@ -196,7 +196,16 @@
                     </div>
                     <div class="space-y-1">
                         <label class="block text-sm font-medium text-gray-700" for="quick-transfer-date">Purchase date</label>
-                        <input class="w-full rounded-md border border-gray-300 px-3 py-2" id="quick-transfer-date" [ngModel]="date" (ngModelChange)="changeDate($event)" type="date" name="date" required />
+                        <input
+                            class="w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-50 disabled:text-gray-600"
+                            id="quick-transfer-date"
+                            [ngModel]="date"
+                            [disabled]="!!mergeTarget"
+                            (ngModelChange)="changeDate($event)"
+                            type="date"
+                            name="date"
+                            required
+                        />
                     </div>
                 </div>
                 <div class="space-y-1">
@@ -231,7 +240,11 @@
                         <p class="text-xs text-gray-600">No eligible transfers on this date for this account.</p>
                     } @else {
                         <p class="text-xs text-gray-600">
-                            {{ mergeTarget ? 'This purchase uses the selected transfer’s category and contractor.' : 'Choose a same-day transfer to merge this purchase.' }}
+                            {{
+                                mergeTarget
+                                    ? 'Clear the selected transfer to change the payment account, contractor, or date.'
+                                    : 'Choose a same-day transfer to merge this purchase.'
+                            }}
                         </p>
                     }
                 </div>
