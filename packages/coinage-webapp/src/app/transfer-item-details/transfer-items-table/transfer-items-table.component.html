@@ -47,7 +47,7 @@
                                 {{ formatPackaging(details) }}
                             </td>
                             <td class="px-4 py-3 text-right font-mono text-sm text-gray-900">
-                                {{ details.unitPrice | appCurrency: (details.currencySymbol ?? 'PLN') : 6 }}
+                                {{ details.unitPrice | appCurrency: details.currencySymbol ?? 'PLN' }}
                                 @if (details.packagingQuantityUnit) {
                                     /{{ unitLabel(details.packagingQuantityUnit) }}
                                 }

@@ -59,7 +59,7 @@ describe('ItemsTableComponent', () => {
         expect(link?.getAttribute('href')).toBe(component.getItemLink(component.items[0]));
     });
 
-    it('shows precise variable rates and unit-bearing quantities without mixing package counts into the summary', () => {
+    it('shows variable rates to two decimal places without mixing package counts into the quantity summary', () => {
         const cells = renderItem({
             packagingId: 7,
             packaging: { id: 7, name: 'Loose', quantityUnit: 'g', measurements: [] } as ItemPackagingDTO,
@@ -68,7 +68,7 @@ describe('ItemsTableComponent', () => {
             totalPrice: 7.56,
             setDiscount: 0,
         });
-        expect(cells[1].textContent?.replace(/\s+/g, ' ').trim()).toBe('0,018 zł /g');
+        expect(cells[1].textContent?.replace(/\s+/g, ' ').trim()).toBe('0,02 zł /g');
         expect(cells[2].textContent?.replace(/\s+/g, ' ').trim()).toBe('420 g');
         expect(cells[3].textContent?.trim()).toBe('7,56 zł');
         component.items.push({ amount: 2 } as TransferItemDTO);

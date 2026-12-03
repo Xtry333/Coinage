@@ -25,8 +25,9 @@ describe('TransferTableComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('compares variable kg rates and does not add kg to package counts', () => {
+    it('shows variable unit prices to two decimal places and does not add kg to package counts', () => {
         const line = {
+            transferId: 1,
             packagingId: 7,
             packagingName: 'Loose',
             packagingQuantityUnit: 'kg',
@@ -39,6 +40,11 @@ describe('TransferTableComponent', () => {
         component.transfersWithItem = [line, { quantity: 2, unitPrice: 3 } as TransferWithItemDetailsDTO];
         expect(component.quantitySummary).toBe('0.42 kg · 2');
         expect(component.averageQuantity).toBe('—');
+
+        fixture.componentRef.setInput('transfersWithItem', [line]);
+        fixture.detectChanges();
+        const cells: NodeListOf<HTMLTableCellElement> = fixture.nativeElement.querySelectorAll('tbody tr:first-child td');
+        expect(cells[3].textContent?.replace(/\s+/g, ' ').trim()).toBe('18,00 zł /kg');
     });
 
     it.each([null, 7])('does not infer a legacy size for packaging selection %p with unknown contents', (packagingId) => {
