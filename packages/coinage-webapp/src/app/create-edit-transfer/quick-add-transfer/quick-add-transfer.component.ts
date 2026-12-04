@@ -282,14 +282,14 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     public changeMergeTarget(id: number | null): void {
-        const previousContractor = this.priceContractorId;
+        const previousContractor = this.selectedContractorId;
         this.mergeTarget = this.mergeTargets.find((target) => target.id === id);
         this.saveError = '';
-        if (previousContractor !== this.priceContractorId) this.refreshRate();
+        if (previousContractor !== this.selectedContractorId) this.refreshRate();
     }
 
     public changeContractor(contractorId: number | null): void {
-        if (this.contractorId === contractorId) return;
+        if (this.mergeTarget || this.contractorId === contractorId) return;
         this.contractorId = contractorId;
         this.refreshRate();
     }
@@ -325,7 +325,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
         this.refreshLinkedItems();
     }
 
-    private get priceContractorId(): number | null {
+    public get selectedContractorId(): number | null {
         return this.mergeTarget ? this.mergeTarget.contractorId : this.contractorId;
     }
 
@@ -334,7 +334,7 @@ export class QuickAddTransferComponent implements OnInit, AfterViewInit, OnDestr
             packagingId: this.packagingId,
             quantityUnit: this.numericUnit,
             currency: this.currency,
-            contractorId: this.priceContractorId,
+            contractorId: this.selectedContractorId,
             repeat: this.repeat,
         });
     }

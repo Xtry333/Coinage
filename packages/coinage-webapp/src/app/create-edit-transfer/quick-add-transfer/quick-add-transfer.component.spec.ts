@@ -283,7 +283,7 @@ describe('Quick Add transfer', () => {
     });
 
     it('merges into the selected transfer without requiring the draft’s category or name', async () => {
-        const target = { id: 45, name: 'Weekly shopping', amount: 24.44, currencySymbol: 'PLN', contractorId: 5, contractorName: 'Market' };
+        const target = { id: 45, name: 'Weekly shopping', amount: 24.44, currencySymbol: 'PLN', contractorId: null, contractorName: null };
         data.getPurchaseMergeTargets.mockReturnValue(of([target]));
         data.postMergePurchase.mockReturnValue(of({ insertedId: 45 }));
         await open([variant(11, null, { isPreferred: true })], [purchase(11, 5.57)]);
@@ -301,6 +301,7 @@ describe('Quick Add transfer', () => {
         expect(component.mergedTotal).toBe(30.01);
         expect(fixture.nativeElement.querySelector('#quick-transfer-account').disabled).toBe(true);
         expect(fixture.nativeElement.querySelector('#quick-transfer-date').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('ng-select[name="contractor"]').textContent).toContain('Unspecified');
         expect(fixture.nativeElement.querySelector('#quick-transfer-category')).toBeNull();
         const submit: HTMLButtonElement = fixture.nativeElement.querySelector('button[type="submit"]');
         expect(submit.disabled).toBe(false);
@@ -318,8 +319,8 @@ describe('Quick Add transfer', () => {
         expect(saved).toHaveBeenCalledWith(45);
     });
 
-    it('locks the date and payment account until the merge selection is cleared, then ignores stale results', async () => {
-        const target = { id: 45, name: 'Weekly shopping', amount: 24.44, currencySymbol: 'PLN', contractorId: 5, contractorName: 'Market' };
+    it('locks the contractor, date and payment account until the merge selection is cleared, then ignores stale results', async () => {
+        const target = { id: 45, name: 'Weekly shopping', amount: 24.44, currencySymbol: 'PLN', contractorId: 7, contractorName: 'Old store' };
         const onAnotherDate = new Subject();
         data.getPurchaseMergeTargets.mockReturnValueOnce(of([target])).mockReturnValueOnce(onAnotherDate);
         component.date = '2026-11-20';
@@ -327,9 +328,13 @@ describe('Quick Add transfer', () => {
         component.changeMergeTarget(45);
         await render();
 
+        const contractor: HTMLElement = fixture.nativeElement.querySelector('ng-select[name="contractor"]');
+        expect(contractor.querySelector('input')?.disabled).toBe(true);
+        expect(contractor.textContent).toContain('Old store');
+        component.changeContractor(6);
         component.changeDate('2026-11-30');
         component.changeAccount(2);
-        expect(component).toMatchObject({ mergeTarget: target, date: '2026-11-20', accountId: 1 });
+        expect(component).toMatchObject({ mergeTarget: target, date: '2026-11-20', accountId: 1, contractorId: 5 });
         expect(data.getPurchaseMergeTargets).toHaveBeenCalledTimes(1);
 
         fixture.nativeElement.querySelector('[title="Save to a new transfer"]').click();
@@ -337,6 +342,8 @@ describe('Quick Add transfer', () => {
         expect(component.mergeTarget).toBeUndefined();
         expect(fixture.nativeElement.querySelector('#quick-transfer-account').disabled).toBe(false);
         expect(fixture.nativeElement.querySelector('#quick-transfer-date').disabled).toBe(false);
+        expect(contractor.querySelector('input')?.disabled).toBe(false);
+        expect(contractor.textContent).toContain('Market');
 
         component.changeDate('2026-11-30');
         expect(data.getPurchaseMergeTargets).toHaveBeenLastCalledWith('2026-11-30', 1);

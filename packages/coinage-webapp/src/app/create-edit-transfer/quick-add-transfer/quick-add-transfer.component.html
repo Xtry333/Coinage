@@ -176,23 +176,22 @@
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div class="space-y-1">
-                        @if (mergeTarget) {
-                            <span class="block text-sm font-medium text-gray-700">Contractor</span>
-                            <p class="px-3 py-2 text-sm text-gray-700">{{ mergeTarget.contractorName || 'Unspecified' }}</p>
-                        } @else {
-                            <label class="block text-sm font-medium text-gray-700" for="quick-transfer-contractor">Contractor</label>
-                            <ng-select
-                                [items]="contractors"
-                                [ngModel]="contractorId"
-                                [disabled]="saving"
-                                (ngModelChange)="changeContractor($event)"
-                                name="contractor"
-                                labelForId="quick-transfer-contractor"
-                                bindValue="id"
-                                bindLabel="name"
-                                placeholder="Unspecified"
-                            ></ng-select>
-                        }
+                        <label class="block text-sm font-medium text-gray-700" for="quick-transfer-contractor">Contractor</label>
+                        <ng-select
+                            [items]="
+                                mergeTarget && mergeTarget.contractorId !== null
+                                    ? [{ id: mergeTarget.contractorId, name: mergeTarget.contractorName || 'Unspecified' }]
+                                    : contractors
+                            "
+                            [ngModel]="selectedContractorId"
+                            [disabled]="saving || !!mergeTarget"
+                            (ngModelChange)="changeContractor($event)"
+                            name="contractor"
+                            labelForId="quick-transfer-contractor"
+                            bindValue="id"
+                            bindLabel="name"
+                            placeholder="Unspecified"
+                        ></ng-select>
                     </div>
                     <div class="space-y-1">
                         <label class="block text-sm font-medium text-gray-700" for="quick-transfer-date">Purchase date</label>
