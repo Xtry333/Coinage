@@ -6,6 +6,10 @@ import * as Rx from 'rxjs';
 import { TransferDTO, TransferType, TransferTypeEnum } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
+import { AppliedFilter } from '../components/applied-filters/applied-filters.component';
+import { MoneyAmountComponentData } from '../components/money-amount/money-amount.component';
+import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
+import { CoinageDataService } from '../services/coinage.data-service';
 import {
     FilterOption,
     FilterType,
@@ -17,10 +21,6 @@ import {
     PopupSide,
     TableFilterComponent,
 } from './table-filter/table-filter.component';
-import { AppliedFilter } from '../components/applied-filters/applied-filters.component';
-import { MoneyAmountComponentData } from '../components/money-amount/money-amount.component';
-import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
-import { CoinageDataService } from '../services/coinage.data-service';
 
 export enum TableColumn {
     Category = 'Category',
@@ -339,7 +339,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
         addTextFilter('name', 'Name', this.filter.name);
         addTextFilter('tagIds', 'Tags (any)', selectedNames(this.filter.tagIds, this.optionsForCheckboxFilters.tags));
         addTextFilter('excludedTagIds', 'Tags (none)', selectedNames(this.filter.excludedTagIds, this.optionsForCheckboxFilters.tags));
-        addTextFilter('accountIds', 'Origin account', selectedNames(this.filter.accountIds, this.optionsForCheckboxFilters.accounts, this.filter.account));
+        addTextFilter('accountIds', 'Origin Account', selectedNames(this.filter.accountIds, this.optionsForCheckboxFilters.accounts, this.filter.account));
         if (this.filter.amountFrom !== undefined && this.filter.amountTo !== undefined) {
             filters.push({ key: 'amount', label: 'Amount', value: `${this.filter.amountFrom} – ${this.filter.amountTo}` });
         }

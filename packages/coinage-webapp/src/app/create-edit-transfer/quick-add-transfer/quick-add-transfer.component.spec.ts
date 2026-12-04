@@ -86,7 +86,11 @@ describe('Quick Add transfer', () => {
                                 { id: 2, name: 'Savings', currency: { symbol: 'EUR' } },
                                 { id: 1, name: 'Cash', currency: { symbol: 'PLN' } },
                             ]),
-                        getContractorList: () => of([{ id: 5, name: 'Market' }, { id: 6, name: 'Bakery' }]),
+                        getContractorList: () =>
+                            of([
+                                { id: 5, name: 'Market' },
+                                { id: 6, name: 'Bakery' },
+                            ]),
                         getCategoryList: () => of([{ id: 8, name: 'Groceries' }]),
                         getAllItems: () => Promise.resolve([]),
                     },
@@ -187,7 +191,16 @@ describe('Quick Add transfer', () => {
     });
 
     it('refreshes changed companion rules after a save conflict and keeps the purchase open', async () => {
-        const option = { ruleId: 14, companionItemId: 43, name: 'Kaucja', quantityFactor: 12, unitPrice: 0.5, canAdd: true, autoAdd: true, existingLineIndices: [] };
+        const option = {
+            ruleId: 14,
+            companionItemId: 43,
+            name: 'Kaucja',
+            quantityFactor: 12,
+            unitPrice: 0.5,
+            canAdd: true,
+            autoAdd: true,
+            existingLineIndices: [],
+        };
         data.previewLinkedItems.mockResolvedValue([[option]]);
         data.postCreateSaveTransfer.mockReturnValueOnce(
             throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Linked-item rules changed.' } })),

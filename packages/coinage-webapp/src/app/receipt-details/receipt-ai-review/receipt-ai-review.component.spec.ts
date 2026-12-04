@@ -68,7 +68,10 @@ describe('signed receipt review', () => {
 
     it('loads accounts independently and preserves the contractor match when a failed check is retried', async () => {
         const pending = new Subject<ContractorDTO[]>();
-        const getContractorList = jest.fn().mockReturnValueOnce(pending).mockReturnValueOnce(of([{ id: 1, name: 'Bakery' }]));
+        const getContractorList = jest
+            .fn()
+            .mockReturnValueOnce(pending)
+            .mockReturnValueOnce(of([{ id: 1, name: 'Bakery' }]));
         const { component, confirmReceipt } = setup(1, getContractorList);
         component.selectedOriginAccountId = 1;
         component.items[1].included = false;

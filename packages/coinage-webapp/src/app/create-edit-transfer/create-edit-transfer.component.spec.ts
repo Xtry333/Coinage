@@ -93,8 +93,18 @@ describe('CreateEditTransferComponent', () => {
         TestBed.inject(ActivatedRoute).params = of({ id: '3' });
         jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
         jest.spyOn(data, 'getCategoryList').mockResolvedValue([]);
-        jest.spyOn(data, 'getContractorList').mockReturnValue(of([{ id: 2, name: 'Market' }, { id: 1, name: 'Bakery' }]));
-        jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(of([{ id: 18, name: 'Wallet' }, { id: 1, name: 'Cash' }]));
+        jest.spyOn(data, 'getContractorList').mockReturnValue(
+            of([
+                { id: 2, name: 'Market' },
+                { id: 1, name: 'Bakery' },
+            ]),
+        );
+        jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(
+            of([
+                { id: 18, name: 'Wallet' },
+                { id: 1, name: 'Cash' },
+            ]),
+        );
         jest.spyOn(data, 'getTransferDetails').mockResolvedValue(
             Object.assign(new TransferDetailsDTO(), {
                 id: 3,
@@ -138,7 +148,12 @@ describe('CreateEditTransferComponent', () => {
     it('updates the default target label when the contractor changes and saves that option as null', async () => {
         const data = TestBed.inject(CoinageDataService);
         jest.spyOn(data, 'getCategoryList').mockReturnValue(of([]));
-        jest.spyOn(data, 'getContractorList').mockReturnValue(of([{ id: 1, name: 'Bakery' }, { id: 2, name: 'Market' }]));
+        jest.spyOn(data, 'getContractorList').mockReturnValue(
+            of([
+                { id: 1, name: 'Bakery' },
+                { id: 2, name: 'Market' },
+            ]),
+        );
         jest.spyOn(data, 'getAllAvailableAccounts').mockReturnValue(
             of([
                 { id: 3, name: 'Cash' },

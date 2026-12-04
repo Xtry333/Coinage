@@ -46,12 +46,12 @@ Introduce three entry points, all using the same underlying workflow.
 └─────────────────────────────────────────────┘
 ```
 
-*Proposed item details layout using illustrative data.*
+_Proposed item details layout using illustrative data._
 
-| Entry point | Behaviour |
-|---|---|
-| Add transfer | Opens a purchase dialog with the item preselected. |
-| Packaging `+` | Opens the dialog with a specific packaging variant selected. |
+| Entry point         | Behaviour                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add transfer        | Opens a purchase dialog with the item preselected.                                                                                                                               |
+| Packaging `+`       | Opens the dialog with a specific packaging variant selected.                                                                                                                     |
 | Historical purchase | Suggests the historical packaging, price and contractor; requires confirmation or a replacement for archived packaging. Creates a new line, never reuses the historical line ID. |
 
 Make **Add transfer** the primary action and demote **Edit item** to a secondary action. Recording purchases is likely to be more frequent than modifying product definitions.
@@ -92,13 +92,13 @@ The dialog should prioritise the actual purchase information rather than expose 
 
 Expanded additional details:
 
-| Field | Example |
-|---|---|
-| Discount (PLN) | 0 |
-| Name | Coca-Cola Original |
-| Description (optional) | Empty |
-| Category | Groceries / Beverages |
-| Transfer tags | Add tags |
+| Field                  | Example               |
+| ---------------------- | --------------------- |
+| Discount (PLN)         | 0                     |
+| Name                   | Coca-Cola Original    |
+| Description (optional) | Empty                 |
+| Category               | Groceries / Beverages |
+| Transfer tags          | Add tags              |
 
 Prototype behaviour:
 
@@ -133,22 +133,22 @@ The selected package's `quantityUnit` controls the purchase basis, not its fixed
 
 Coinage should suggest values based on historical usage while avoiding assumptions that could introduce incorrect financial records.
 
-| Field | Default |
-|---|---|
-| Item | Selected item |
-| Name | Item name |
-| Description | Empty; optional note |
-| Date | Today |
-| Quantity | 1 for fixed/unspecified packages; blank for variable quantities until entered (historical quantity only for an explicit repeat action) |
-| Packaging | Explicit active variant from entry context; otherwise active preferred variant, then last used active variant. Preserve explicit null. |
-| Unit price | Last compatible purchase rate for selected package, quantity basis and currency; otherwise blank |
-| Category | Item category |
-| Origin account | Last used compatible account |
-| Target account | Existing expense account resolution |
-| Contractor | Last contractor used for this item |
-| Discount | 0 |
-| Transfer tags | None directly assigned |
-| Inherited tags | Automatically derived from item |
+| Field          | Default                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Item           | Selected item                                                                                                                          |
+| Name           | Item name                                                                                                                              |
+| Description    | Empty; optional note                                                                                                                   |
+| Date           | Today                                                                                                                                  |
+| Quantity       | 1 for fixed/unspecified packages; blank for variable quantities until entered (historical quantity only for an explicit repeat action) |
+| Packaging      | Explicit active variant from entry context; otherwise active preferred variant, then last used active variant. Preserve explicit null. |
+| Unit price     | Last compatible purchase rate for selected package, quantity basis and currency; otherwise blank                                       |
+| Category       | Item category                                                                                                                          |
+| Origin Account | Last used compatible account                                                                                                           |
+| Target Account | Existing expense account resolution                                                                                                    |
+| Contractor     | Last contractor used for this item                                                                                                     |
+| Discount       | 0                                                                                                                                      |
+| Transfer tags  | None directly assigned                                                                                                                 |
+| Inherited tags | Automatically derived from item                                                                                                        |
 
 ### Price resolution
 
@@ -273,13 +273,9 @@ Use this as the initial integration contract rather than introduce another nearl
 
 ```typescript
 // Illustrative variable-quantity purchase; IDs come from the selected catalog item/variant.
-const line = Object.assign(
-    new ShoppingListItem(
-        item.id, item.itemName, 0.42, 18, roundMoney(0.42 * 18),
-        0, item.categoryId, null, item.tags, packaging.id,
-    ),
-    { packagingQuantityUnit: packaging.quantityUnit ?? null },
-);
+const line = Object.assign(new ShoppingListItem(item.id, item.itemName, 0.42, 18, roundMoney(0.42 * 18), 0, item.categoryId, null, item.tags, packaging.id), {
+    packagingQuantityUnit: packaging.quantityUnit ?? null,
+});
 ```
 
 Use a new line with no historical `transferItemId`, even when repeating a previous purchase. Fetch active package variants with the existing package endpoint; historical package data is not an authoritative list of currently available variants.
@@ -288,19 +284,19 @@ In the longer term, a shared draft model could replace it if the full and quick 
 
 ## 6. Findings from the existing implementation
 
-| Finding | Suggested change |
-|---|---|
-| `initialData` is processed in both `ngOnInit()` and `clearInputData()` | Consolidate draft initialisation. |
-| The editor interprets the route's `id` parameter as a transfer ID | Explicitly distinguish embedded creation from route-based editing. Otherwise, embedding it on an item route risks loading a transfer with the item's ID. |
-| Initial items are copied using a shallow array spread | Clone individual draft items to prevent accidental mutation of the original data. |
-| Historical price is item-specific; the latest DTO now includes the unit basis but not package identity or currency | Resolve against the selected packaging, currency and compatible unit; preserve unknown versus zero. |
-| Package selector and shopping list already implement safe compatible conversions | Reuse them; add explicit reconfirmation for incompatible/fixed-variable changes. |
-| `ItemPackagingService.resolve()` checks ownership but does not reject archived variants | Filter archived choices for new purchases; decide whether to enforce this server-side for new lines while allowing historical edits/backdated purchases. |
-| Transfer line DTO accepts general numeric unit price; database stores six decimals | Validate representability at six decimals at the appropriate boundary and use shared rounding for gross totals. |
-| `saveSuccess` emits `void` | Return the created transfer ID so the dialog can close, refresh item history and offer navigation. |
-| Last used account is stored before save confirmation | Update preferences only after successful creation. |
-| Date formatting assumes dot-separated locale output | Use a locale-independent local date formatter. |
-| No explicit submission-in-progress guard in the reviewed save method | Prevent accidental duplicate transfers. |
+| Finding                                                                                                            | Suggested change                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialData` is processed in both `ngOnInit()` and `clearInputData()`                                             | Consolidate draft initialisation.                                                                                                                        |
+| The editor interprets the route's `id` parameter as a transfer ID                                                  | Explicitly distinguish embedded creation from route-based editing. Otherwise, embedding it on an item route risks loading a transfer with the item's ID. |
+| Initial items are copied using a shallow array spread                                                              | Clone individual draft items to prevent accidental mutation of the original data.                                                                        |
+| Historical price is item-specific; the latest DTO now includes the unit basis but not package identity or currency | Resolve against the selected packaging, currency and compatible unit; preserve unknown versus zero.                                                      |
+| Package selector and shopping list already implement safe compatible conversions                                   | Reuse them; add explicit reconfirmation for incompatible/fixed-variable changes.                                                                         |
+| `ItemPackagingService.resolve()` checks ownership but does not reject archived variants                            | Filter archived choices for new purchases; decide whether to enforce this server-side for new lines while allowing historical edits/backdated purchases. |
+| Transfer line DTO accepts general numeric unit price; database stores six decimals                                 | Validate representability at six decimals at the appropriate boundary and use shared rounding for gross totals.                                          |
+| `saveSuccess` emits `void`                                                                                         | Return the created transfer ID so the dialog can close, refresh item history and offer navigation.                                                       |
+| Last used account is stored before save confirmation                                                               | Update preferences only after successful creation.                                                                                                       |
+| Date formatting assumes dot-separated locale output                                                                | Use a locale-independent local date formatter.                                                                                                           |
+| No explicit submission-in-progress guard in the reviewed save method                                               | Prevent accidental duplicate transfers.                                                                                                                  |
 
 Relevant source files:
 
@@ -329,56 +325,56 @@ The existing model is more sophisticated than a typical expense tracker, so the 
 
 ### Phase 1 — Prefilled transfer editor
 
-*Low effort · No expected API changes*
+_Low effort · No expected API changes_
 
 Add an item details action that opens the existing editor with preselected item, quantity basis, category and packaging. Update `NewTransferObject` mapping and fix embedded route handling. Do not populate unknown or unverified prices.
 
 ### Phase 2 — Dedicated quick-add dialog
 
-*Medium effort*
+_Medium effort_
 
 Extract shared saving logic and expose only essential purchase fields. Reuse the existing package selector, dynamic labels, conversion and rounding helpers.
 
 ### Phase 3 — Context-aware purchase defaults
 
-*Medium effort · Potential API changes*
+_Medium effort · Potential API changes_
 
 Introduce package-ID-, currency- and quantity-basis-aware price history, contractor suggestions and compatible account selection.
 
 ### Phase 4 — Persistent transfer draft
 
-*Additional feature*
+_Additional feature_
 
 Collect multiple purchases while navigating the item catalogue.
 
 ## 9. Acceptance tests
 
-| Scenario | Expected behaviour |
-|---|---|
-| Two six-packs at 19.99 PLN | Quantity 2, whole-pack rate 19.99, gross 39.98 |
-| Weighed item: 0.42 kg at 18 PLN/kg | Gross 7.56; kg labels and decimal input |
-| Switch kg to g | Quantity 420, rate 0.018, gross 7.56; discount unchanged |
-| Conversion loses six-decimal precision | Reject; retain selection, rate, quantity and total |
-| Fixed-to-variable or incompatible unit switch | Require explicit entry/confirmation of quantity and rate |
-| Clear a variable package | Retain draft basis for reselection; warn that explicit loose save omits unit |
-| Preferred variant differs from latest fixed variant | Never reuse the other variant's raw price |
-| Historical purchase in another currency | Do not automatically reuse its rate |
-| Never-purchased item | Blank price, not an assumed free purchase |
-| Repeat an archived package | Require active package choice; never silently reinterpret old rate |
-| Continue in full editor | Preserve name, description, item, packaging ID, numeric basis, quantity, precise rate and discount |
-| Repeat a historical line | New transfer and line IDs; original remains unchanged |
-| Signed price/discount produces negative transfer | Reject ordinary purchase; explicit refund workflow |
-| Double-click Save | At most one transfer is created |
+| Scenario                                            | Expected behaviour                                                                                 |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Two six-packs at 19.99 PLN                          | Quantity 2, whole-pack rate 19.99, gross 39.98                                                     |
+| Weighed item: 0.42 kg at 18 PLN/kg                  | Gross 7.56; kg labels and decimal input                                                            |
+| Switch kg to g                                      | Quantity 420, rate 0.018, gross 7.56; discount unchanged                                           |
+| Conversion loses six-decimal precision              | Reject; retain selection, rate, quantity and total                                                 |
+| Fixed-to-variable or incompatible unit switch       | Require explicit entry/confirmation of quantity and rate                                           |
+| Clear a variable package                            | Retain draft basis for reselection; warn that explicit loose save omits unit                       |
+| Preferred variant differs from latest fixed variant | Never reuse the other variant's raw price                                                          |
+| Historical purchase in another currency             | Do not automatically reuse its rate                                                                |
+| Never-purchased item                                | Blank price, not an assumed free purchase                                                          |
+| Repeat an archived package                          | Require active package choice; never silently reinterpret old rate                                 |
+| Continue in full editor                             | Preserve name, description, item, packaging ID, numeric basis, quantity, precise rate and discount |
+| Repeat a historical line                            | New transfer and line IDs; original remains unchanged                                              |
+| Signed price/discount produces negative transfer    | Reject ordinary purchase; explicit refund workflow                                                 |
+| Double-click Save                                   | At most one transfer is created                                                                    |
 
 ## Final recommendation
 
 Aim for three complementary ways of recording financial activity in Coinage:
 
-| Workflow | Starting point | Best suited for |
-|---|---|---|
-| Transfer-first | Transfer editor | General expenses and account movements |
-| Item-first | Quick Add dialog | Recurring individual purchases |
-| Receipt-first | Receipt processing | Large, multi-item purchases |
+| Workflow       | Starting point     | Best suited for                        |
+| -------------- | ------------------ | -------------------------------------- |
+| Transfer-first | Transfer editor    | General expenses and account movements |
+| Item-first     | Quick Add dialog   | Recurring individual purchases         |
+| Receipt-first  | Receipt processing | Large, multi-item purchases            |
 
 All three should eventually produce the same transfer draft model and use the same persistence logic. The difference should be how the draft is populated, not how the transfer is stored.
 
