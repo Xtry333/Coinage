@@ -132,7 +132,7 @@ export class SearchComponent implements OnInit, OnDestroy {
             this.isLoading = false;
             this.showResults = false;
             return [];
-        } else if (trimmedQuery.length < 2) {
+        } else if (trimmedQuery.length < 2 && !/^\d$/.test(trimmedQuery)) {
             // Too short - show warning
             this.isLoading = false;
             this.showResults = true;

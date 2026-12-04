@@ -102,6 +102,23 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
         expect(options.take).toBe(5);
     });
 
+    it.each([
+        ['2851,64', '2851.64'],
+        ['2851.64', '2851.64'],
+        ['0', '0'],
+        ['999999999999999999,99', '999999999999999999.99'],
+    ])('searches both account directions for the exact amount %s', async (query, expectedAmount) => {
+        const repository = source.getRepository(Transfer);
+        const find = jest.spyOn(repository, 'find').mockResolvedValue([]);
+        await new TransferDao(repository, mapper).searchByName(query, [7], 5);
+        const options = find.mock.calls[0][0] ?? {};
+        const [sql, parameters] = repository.createQueryBuilder('transfer').setFindOptions(options).getQueryAndParameters();
+        expect(sql).toMatch(/"transfer"\."amount" = \$\d+\) AND \("transfer"\."origin_account_id" IN/);
+        expect(sql).toMatch(/"transfer"\."amount" = \$\d+\) AND \("transfer"\."target_account_id" IN/);
+        expect(parameters).toContain(expectedAmount);
+        expect(parameters).toContain(`%${query}%`);
+    });
+
     it.each([{ tagIds: [] }, { tagIds: [4, 4, 5] }])('excludes direct and inherited tags for pages and counts with inclusions $tagIds', async ({ tagIds }) => {
         const repository = source.getRepository(Transfer);
         const find = jest.spyOn(repository, 'find').mockResolvedValue([]);

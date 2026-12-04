@@ -338,19 +338,17 @@ export class TransferDao extends BaseDao {
     public async searchByName(query: string, userAccountIds: number[], limit: number): Promise<Transfer[]> {
         if (userAccountIds.length === 0) return [];
         const tagMatch = Raw((alias) => transferTagExistsCondition(alias, 'search_tag.name ILIKE :tagQuery'), { tagQuery: `%${query}%` });
+        const matches: FindOptionsWhere<Transfer>[] = [{ name: ILike(`%${query}%`) }, { id: tagMatch }];
+        const amount = query.trim().replace(',', '.');
+        if (/^\d{1,18}(?:\.\d{1,2})?$/.test(amount)) {
+            // Bind the decimal as text to preserve every cent of a decimal(20, 2).
+            matches.push({ amount: Raw((alias) => `${alias} = :exactAmount`, { exactAmount: amount }) });
+        }
         return this.transferRepository.find({
-            where: [
-                {
-                    name: ILike(`%${query}%`),
-                    originAccountId: In(userAccountIds),
-                },
-                {
-                    name: ILike(`%${query}%`),
-                    targetAccountId: In(userAccountIds),
-                },
-                { id: tagMatch, originAccountId: In(userAccountIds) },
-                { id: tagMatch, targetAccountId: In(userAccountIds) },
-            ],
+            where: matches.flatMap((match) => [
+                { ...match, originAccountId: In(userAccountIds) },
+                { ...match, targetAccountId: In(userAccountIds) },
+            ]),
             order: { date: 'DESC' },
             take: limit,
         });
