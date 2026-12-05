@@ -1,6 +1,5 @@
 import { Routes } from '@angular/router';
 
-import { CoinageRoute } from './CoinageRoute.class';
 import { authGuard, loginGuard } from '../auth/auth.guard';
 import { LoginComponent } from '../auth/login/login.component.page';
 import { CategoryManagerComponent } from '../category-manager/category-manager.component';
@@ -13,11 +12,13 @@ import { AccountDetailsPage } from '../pages/account-details-page/account-detail
 import { AccountSettingsPageComponent } from '../pages/account-settings-page/account-settings-page.component';
 import { DashboardComponent } from '../pages/dashboard/dashboard.component';
 import { ItemsListPageComponent } from '../pages/items-list-page/items-list-page.component';
+import { JobsComponent } from '../pages/jobs/jobs.component';
 import { ReceiptDetailsComponent } from '../receipt-details/receipt-details.component';
 import { ReceiptUploadPageComponent } from '../receipt-upload/receipt-upload.component';
 import { TransferDetailsComponent } from '../transfer-details/transfer-details.component';
 import { TransferItemDetailsComponent } from '../transfer-item-details/transfer-item-details.component';
 import { TransfersListComponent } from '../transfers-list/transfers-list.component';
+import { CoinageRoute } from './CoinageRoute.class';
 
 const guarded = { canActivate: [authGuard] };
 
@@ -25,6 +26,7 @@ export const CoinageRoutes = {
     LoginPage: new CoinageRoute('login', LoginComponent, { canActivate: [loginGuard] }),
     NotFoundPage: new CoinageRoute('notFound', DashboardComponent, guarded),
     DashboardPage: new CoinageRoute('dashboard', DashboardComponent, guarded),
+    JobsPage: new CoinageRoute('jobs', JobsComponent, guarded),
     AccountDetailsPage: new CoinageRoute('account/:id', AccountDetailsPage, guarded, { id: 'number' }),
     TransferDetailsPage: new CoinageRoute('transfer/details/:id', TransferDetailsComponent, guarded, { id: 'number' }),
     TransferItemDetailsPage: new CoinageRoute('item/details/:id', TransferItemDetailsComponent, guarded, { id: 'number' }),

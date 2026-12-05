@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
@@ -9,6 +9,7 @@ import {
     PACKAGING_QUANTITY_UNITS,
     PackagingMeasurement,
     packagingQuantityConversion,
+    ReceiptExtractionDataDTO,
 } from '@app/interfaces';
 
 import { CategoryDao } from '../../daos/category.dao';
@@ -19,7 +20,9 @@ import { Category, TransferTypeEnum } from '../../entities/Category.entity';
 import { Contractor } from '../../entities/Contractor.entity';
 import { Item } from '../../entities/Item.entity';
 import { ItemsWithPackaging } from '../../entities/views/ItemsWithPackaging.view';
-import { OllamaExtractedData, OllamaService } from './ollama.service';
+import type { RequestAdmission } from '../../job-management/job.types';
+import { RECEIPT_AI } from './receipt-ai.provider';
+import type { EntityCandidate, ReceiptAiProvider } from './receipt-ai.types';
 
 /** Top N fuzzy candidates to send to AI on first attempt. */
 const FIRST_PASS_CANDIDATES = 10;
@@ -78,16 +81,10 @@ export interface NormalizedReceiptData {
     description?: string | null;
     items: NormalizedItem[];
     /** The raw AI extraction, preserved for debugging and display. */
-    rawExtracted: OllamaExtractedData;
+    rawExtracted: ReceiptExtractionDataDTO;
 }
 
 // ─── Internal types ───────────────────────────────────────────────────────────
-
-interface FuzzyCandidate {
-    id: number;
-    name: string;
-    score: number;
-}
 
 interface ParsedDimensions {
     volume?: number;
@@ -108,27 +105,32 @@ interface PackagingWithPrice {
 
 @Injectable()
 export class ReceiptNormalizationService {
-    private readonly logger = new Logger(ReceiptNormalizationService.name);
-
     public constructor(
         private readonly categoryDao: CategoryDao,
         private readonly contractorDao: ContractorDao,
         private readonly itemDao: ItemDao,
         private readonly itemsWithPackagingDao: ItemsWithPackagingDao,
-        private readonly ollamaService: OllamaService,
+        @Inject(RECEIPT_AI) private readonly receiptAi: ReceiptAiProvider,
         @InjectDataSource() private readonly dataSource: DataSource,
     ) {}
 
-    public async normalize(rawData: OllamaExtractedData): Promise<NormalizedReceiptData> {
+    public async normalize(rawData: ReceiptExtractionDataDTO, context?: RequestAdmission): Promise<NormalizedReceiptData> {
         const [categories, contractors, allItems] = await Promise.all([this.categoryDao.getAll(), this.contractorDao.getActive(), this.itemDao.getAll()]);
         const items = allItems.filter((item) => !item.isArchived);
 
         // Only use OUTCOME categories for receipt items (purchases)
         const outcomeCategories = categories.filter((c) => c.type === TransferTypeEnum.OUTCOME);
 
-        const [contractorId, contractorName, isNewContractor] = await this.resolveContractor(rawData.contractor ?? null, contractors);
-
-        const normalizedItems = await Promise.all((rawData.items ?? []).map((item) => this.resolveItem(item, items, outcomeCategories)));
+        const [contractorId, contractorName, isNewContractor] = await this.resolveContractor(rawData.contractor ?? null, contractors, context);
+        const normalizedItems: NormalizedItem[] = [];
+        const matches = new Map<string, Item | null>();
+        const lines = rawData.items ?? [];
+        await context?.progress(0, lines.length);
+        for (const line of lines) {
+            context?.signal.throwIfAborted();
+            normalizedItems.push(await this.resolveItem(line, items, outcomeCategories, matches, context));
+            await context?.progress(normalizedItems.length, lines.length);
+        }
 
         return {
             date: rawData.date,
@@ -147,6 +149,7 @@ export class ReceiptNormalizationService {
     private async resolveContractor(
         extractedName: string | null,
         contractors: Contractor[],
+        context?: RequestAdmission,
     ): Promise<[contractorId: number | null, contractorName: string | null, isNew: boolean]> {
         if (!extractedName) return [null, null, false];
 
@@ -155,19 +158,16 @@ export class ReceiptNormalizationService {
         const firstPassCandidates = extendedCandidates.slice(0, FIRST_PASS_CANDIDATES);
 
         if (extendedCandidates.length === 0) {
-            this.logger.log(`Contractor "${extractedName}" has no fuzzy candidates — will be created`);
             return [null, extractedName, true];
         }
 
         if (firstPassCandidates[0].score >= AUTO_MATCH_THRESHOLD) {
-            this.logger.debug(`Contractor "${extractedName}" auto-matched to "${firstPassCandidates[0].name}" (${firstPassCandidates[0].score.toFixed(2)})`);
             return [firstPassCandidates[0].id, firstPassCandidates[0].name, false];
         }
 
-        const match = await this.resolveWithAI(extractedName, firstPassCandidates, extendedCandidates);
+        const match = await this.resolveWithAI(extractedName, firstPassCandidates, extendedCandidates, undefined, context);
         if (match) return [match.id, match.name, false];
 
-        this.logger.log(`Contractor "${extractedName}" unresolved — will be created`);
         return [null, extractedName, true];
     }
 
@@ -177,6 +177,8 @@ export class ReceiptNormalizationService {
         extracted: { name: string; price: number; quantity?: number; quantityUnit?: string | null },
         allItems: Item[],
         categories: Category[],
+        matches: Map<string, Item | null>,
+        context?: RequestAdmission,
     ): Promise<NormalizedItem> {
         const base: Omit<NormalizedItem, 'suggestedPackaging' | 'availablePackaging' | 'packagingConfidence' | 'needsPackagingConfirmation'> = {
             itemId: null,
@@ -199,21 +201,20 @@ export class ReceiptNormalizationService {
 
         let resolvedItem: Item | null = null;
 
-        if (extendedCandidates.length > 0) {
+        if (matches.has(extracted.name)) {
+            resolvedItem = matches.get(extracted.name) ?? null;
+        } else if (extendedCandidates.length > 0) {
             if (firstPassCandidates[0].score >= AUTO_MATCH_THRESHOLD) {
-                this.logger.debug(`Item "${extracted.name}" auto-matched to "${firstPassCandidates[0].name}" (${firstPassCandidates[0].score.toFixed(2)})`);
                 resolvedItem = allItems.find((i) => i.id === firstPassCandidates[0].id) ?? null;
             } else {
-                const match = await this.resolveWithAI(extracted.name, firstPassCandidates, extendedCandidates, categories);
+                const match = await this.resolveWithAI(extracted.name, firstPassCandidates, extendedCandidates, categories, context);
                 if (match) {
                     resolvedItem = allItems.find((i) => i.id === match.id) ?? null;
                 }
             }
         }
 
-        if (!resolvedItem) {
-            this.logger.debug(`Item "${extracted.name}" unresolved — will be created`);
-        }
+        matches.set(extracted.name, resolvedItem);
 
         const itemFields = resolvedItem
             ? { itemId: resolvedItem.id, isNew: false, name: resolvedItem.name, brand: resolvedItem.brand ?? null, categoryId: resolvedItem.categoryId ?? null }
@@ -273,9 +274,6 @@ export class ReceiptNormalizationService {
                       historical.filter((entry) => !entry.suggested.quantityUnit && (!parsed || matchesDimensions(entry.suggested, parsed))),
                   );
             if (priceMatch) {
-                this.logger.debug(
-                    `Item "${resolvedItem.name}" packaging resolved by price proximity → "${priceMatch.suggested.name}" (lastPrice=${priceMatch.suggested.lastUnitPrice})`,
-                );
                 return {
                     suggestedPackaging: priceMatch.suggested,
                     availablePackaging: historical.map((h) => h.suggested),
@@ -285,7 +283,6 @@ export class ReceiptNormalizationService {
             }
 
             // Could not narrow down — return all options for user
-            this.logger.debug(`Item "${resolvedItem.name}" has ${historicalPairs.length} packages, could not narrow down — user must confirm`);
             return {
                 suggestedPackaging: null,
                 availablePackaging: historical.map((h) => h.suggested),
@@ -382,26 +379,19 @@ export class ReceiptNormalizationService {
 
     private async resolveWithAI(
         query: string,
-        candidates: FuzzyCandidate[],
-        extendedCandidates?: FuzzyCandidate[],
+        candidates: EntityCandidate[],
+        extendedCandidates?: EntityCandidate[],
         categories?: Category[],
-    ): Promise<FuzzyCandidate | null> {
+        context?: RequestAdmission,
+    ): Promise<EntityCandidate | null> {
         for (let attempt = 0; attempt < 2; attempt++) {
             const pool = attempt === 0 ? candidates : (extendedCandidates ?? candidates);
-            const result = await this.ollamaService.resolveEntityMatch(query, pool, categories);
+            context?.signal.throwIfAborted();
+            const result = await this.receiptAi.resolveEntityMatch(query, pool, categories, context);
 
             if (result !== null && result.confidence >= AI_CONFIDENCE_THRESHOLD && result.matchedId !== null) {
                 const matched = pool.find((c) => c.id === result.matchedId);
-                if (matched) {
-                    this.logger.debug(`AI resolved "${query}" → "${matched.name}" (confidence=${result.confidence.toFixed(2)}, attempt=${attempt + 1})`);
-                    return matched;
-                }
-            }
-
-            if (attempt === 0) {
-                this.logger.debug(
-                    `AI pass 1 for "${query}" unconfident (confidence=${result?.confidence ?? 0}, matchedId=${result?.matchedId ?? null}) — retrying with ${(extendedCandidates ?? candidates).length} candidates`,
-                );
+                if (matched) return matched;
             }
         }
 
@@ -410,7 +400,7 @@ export class ReceiptNormalizationService {
 
     // ─── Fuzzy matching ───────────────────────────────────────────────────────
 
-    private topFuzzyCandidates(query: string, candidates: Array<{ id: number; name: string }>, topN: number): FuzzyCandidate[] {
+    private topFuzzyCandidates(query: string, candidates: Array<{ id: number; name: string }>, topN: number): EntityCandidate[] {
         return candidates
             .map((c) => ({ ...c, score: jaroWinklerNormalized(query, c.name) }))
             .filter((c) => c.score >= MINIMUM_FUZZY_SCORE)

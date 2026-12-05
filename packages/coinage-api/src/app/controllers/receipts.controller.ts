@@ -1,10 +1,12 @@
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'fs';
-import { extname, join, relative, resolve } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+import { readFile, unlink } from 'node:fs/promises';
+import { extname, join, relative, resolve, sep } from 'path';
 
 import {
     BadRequestException,
     Body,
+    ConflictException,
     Controller,
     Get,
     Logger,
@@ -17,7 +19,6 @@ import {
     UseGuards,
     UseInterceptors,
 } from '@nestjs/common';
-import { EventBus } from '@nestjs/cqrs';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { diskStorage } from 'multer';
@@ -28,8 +29,6 @@ import {
     ConfirmReceiptDTO,
     ReceiptDTO,
     ReceiptDetailsDTO,
-    ReceiptPendingDTO,
-    ReceiptProcessingStatus,
     ReceiptUploadResponseDTO,
     TransferDTO,
     TransferType,
@@ -46,13 +45,14 @@ import { ReceiptProcessingStatus as EntityReceiptProcessingStatus, Receipt } fro
 import { Transfer } from '../entities/Transfer.entity';
 import { TransferItem } from '../entities/TransferItem.entity';
 import { User } from '../entities/User.entity';
-import { ReceiptQueuedEvent } from '../receipt-processing/events/receipt-queued.event';
+import { ReceiptJobs } from '../receipt-processing/receipt-jobs.service';
 import { AuthGuard, RequestingUser } from '../services/auth.guard';
 import { ItemPackagingService } from '../services/item-packaging.service';
 import { LinkedItemsService, attachCompanions } from '../services/linked-items.service';
 import { getReceiptTags, getTransferTags } from '../services/tag-mapper';
 import { TransfersService } from '../services/transfers.service';
 import { assertNonnegativeTransferAmount, transferExpenseAmount } from '../services/transfers/transfer-amount';
+import { RetryJobDTO } from './jobs.controller';
 
 const UPLOAD_DIR = join(process.cwd(), 'uploads', 'receipts');
 
@@ -62,15 +62,6 @@ if (!existsSync(UPLOAD_DIR)) {
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
 
-const ENTITY_STATUS_TO_DTO: Record<EntityReceiptProcessingStatus, ReceiptProcessingStatus> = {
-    [EntityReceiptProcessingStatus.NONE]: ReceiptProcessingStatus.NONE,
-    [EntityReceiptProcessingStatus.PENDING]: ReceiptProcessingStatus.PENDING,
-    [EntityReceiptProcessingStatus.PROCESSING]: ReceiptProcessingStatus.PROCESSING,
-    [EntityReceiptProcessingStatus.EXTRACTED]: ReceiptProcessingStatus.EXTRACTED,
-    [EntityReceiptProcessingStatus.PROCESSED]: ReceiptProcessingStatus.PROCESSED,
-    [EntityReceiptProcessingStatus.DUPLICATE]: ReceiptProcessingStatus.DUPLICATE,
-    [EntityReceiptProcessingStatus.ERROR]: ReceiptProcessingStatus.ERROR,
-};
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // MB
 
 const multerStorage = diskStorage({
@@ -88,7 +79,7 @@ export class ReceiptsController {
 
     public constructor(
         private readonly receiptDao: ReceiptDao,
-        private readonly eventBus: EventBus,
+        private readonly jobs: ReceiptJobs,
         private readonly accountDao: AccountDao,
         private readonly categoryDao: CategoryDao,
         private readonly contractorDao: ContractorDao,
@@ -121,88 +112,62 @@ export class ReceiptsController {
             },
         }),
     )
-    public async uploadReceiptImage(@Param('id', ParseIntPipe) id: number, @UploadedFile() file: Express.Multer.File): Promise<ReceiptUploadResponseDTO> {
+    public async uploadReceiptImage(
+        @Param('id', ParseIntPipe) id: number,
+        @UploadedFile() file: Express.Multer.File,
+        @RequestingUser() user: User,
+    ): Promise<ReceiptUploadResponseDTO> {
         if (!file) {
             throw new BadRequestException('No file provided');
         }
 
-        const receipt = await this.receiptDao.getById(id);
-        const hash = createHash('sha256').update(readFileSync(file.path)).digest('hex');
-
-        const duplicate = await this.receiptDao.findByHash(hash);
-        if (duplicate && duplicate.id !== receipt.id) {
-            unlinkSync(file.path);
-            return { receiptId: id, isDuplicate: true, duplicateOfReceiptId: duplicate.id, status: ReceiptProcessingStatus.DUPLICATE };
+        let keep = false;
+        try {
+            const hash = createHash('sha256')
+                .update(await readFile(file.path))
+                .digest('hex');
+            const { stored, ...result } = await this.jobs.upload(id, user, hash, relative(process.cwd(), file.path));
+            keep = stored;
+            return result;
+        } finally {
+            if (!keep) await unlink(file.path);
         }
-
-        const relativePath = relative(process.cwd(), file.path);
-        receipt.imagePath = relativePath;
-        receipt.imageHash = hash;
-        receipt.processingStatus = EntityReceiptProcessingStatus.PENDING;
-        await this.receiptDao.save(receipt);
-
-        this.eventBus.publish(new ReceiptQueuedEvent(id, relativePath));
-
-        return { receiptId: id, isDuplicate: false, status: ReceiptProcessingStatus.PENDING };
     }
 
     @Post(':id/confirm-duplicate')
-    public async confirmDuplicateUpload(@Param('id', ParseIntPipe) id: number): Promise<{ ok: boolean }> {
-        const receipt = await this.receiptDao.getById(id);
-        if (!receipt.imagePath) {
-            throw new BadRequestException('Receipt has no image to process');
-        }
-        receipt.processingStatus = EntityReceiptProcessingStatus.PENDING;
-        await this.receiptDao.save(receipt);
-        this.eventBus.publish(new ReceiptQueuedEvent(id, receipt.imagePath));
+    public async confirmDuplicateUpload(@Param('id', ParseIntPipe) id: number, @RequestingUser() user: User): Promise<{ ok: boolean }> {
+        await this.jobs.enqueue(id, user, {}, undefined, true);
         return { ok: true };
     }
 
     @Post(':id/retry')
-    public async retryReceiptProcessing(@Param('id', ParseIntPipe) id: number): Promise<{ ok: boolean }> {
-        const receipt = await this.receiptDao.getById(id);
-        if (!receipt.imagePath) {
-            throw new BadRequestException('Receipt has no image to process');
-        }
-        receipt.processingStatus = EntityReceiptProcessingStatus.PENDING;
-        receipt.aiExtractedData = null;
-        receipt.rawAiResponse = null;
-        await this.receiptDao.save(receipt);
-        this.eventBus.publish(new ReceiptQueuedEvent(id, receipt.imagePath));
+    public async retryReceiptProcessing(
+        @Param('id', ParseIntPipe) id: number,
+        @RequestingUser() user: User,
+        @Body() options: RetryJobDTO = {},
+    ): Promise<{ ok: boolean }> {
+        await this.jobs.enqueue(id, user, options);
         return { ok: true };
     }
 
     @Get('pending')
-    public async getPendingReceipts(): Promise<ReceiptPendingDTO[]> {
-        const pending = await this.receiptDao.getPending();
-        return pending.map((r) => ({
-            id: r.id,
-            imagePath: '',
-            processingStatus: ENTITY_STATUS_TO_DTO[r.processingStatus],
-        }));
+    public getPendingReceipts(@RequestingUser() user: User) {
+        return this.jobs.pending(user);
     }
 
     @Get(':id/status')
-    public async getReceiptStatus(
-        @Param('id', ParseIntPipe) id: number,
-    ): Promise<{ status: ReceiptProcessingStatus; aiData?: object | null; rawAiResponse?: string | null; hasImage: boolean }> {
-        const receipt = await this.receiptDao.getById(id);
-        return {
-            status: ENTITY_STATUS_TO_DTO[receipt.processingStatus],
-            aiData: receipt.aiExtractedData,
-            rawAiResponse: receipt.rawAiResponse,
-            hasImage: !!receipt.imagePath,
-        };
+    public async getReceiptStatus(@Param('id', ParseIntPipe) id: number, @RequestingUser() user: User) {
+        return this.jobs.status(id, user);
     }
 
     @Get(':id/image')
-    public async getReceiptImage(@Param('id', ParseIntPipe) id: number, @Res({ passthrough: true }) res: Response): Promise<void> {
+    public async getReceiptImage(@Param('id', ParseIntPipe) id: number, @Res() res: Response): Promise<void> {
         const receipt = await this.receiptDao.getById(id);
         if (!receipt.imagePath) {
             throw new NotFoundException('Receipt has no image');
         }
         const absolutePath = resolve(process.cwd(), receipt.imagePath);
-        if (!absolutePath.startsWith(UPLOAD_DIR)) {
+        if (!absolutePath.startsWith(UPLOAD_DIR + sep)) {
             throw new NotFoundException('Receipt image not found');
         }
         if (!existsSync(absolutePath)) {
@@ -246,6 +211,13 @@ export class ReceiptsController {
                     loadEagerRelations: false,
                 });
                 if (transfers.length) return { insertedIds: transfers.map((transfer) => transfer.id) };
+            }
+            if ((body.reviewRevision ?? null) !== (receipt.reviewRevision ?? null)) throw new ConflictException('Receipt changed. Reload before confirming.');
+            if (receipt.aiJobId) {
+                const [current] = await manager.query('SELECT status FROM job WHERE id=$1', [receipt.aiJobId]);
+                if (!['SUCCEEDED', 'CANCELLED', 'TIMED_OUT', 'FAILED', 'INTERRUPTED'].includes(current?.status)) {
+                    throw new ConflictException('Stop processing before manual confirmation.');
+                }
             }
             const contractor = body.contractorId ? await this.contractorDao.getById(body.contractorId, manager) : null;
             if (contractor?.isArchived) throw new BadRequestException('The contractor has been archived. Reload the receipt before confirming.');

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, IsUUID, Min, ValidateNested } from 'class-validator';
 
 import { LinkedItemSourceDTO } from './LinkedItemDTO';
 import { PackagingMeasurement } from './PackagingMeasurement';
@@ -38,16 +38,18 @@ export interface NormalizedReceiptDTO {
     items: NormalizedReceiptItemDTO[];
 }
 
+export interface ReceiptExtractionDataDTO {
+    date?: string | null;
+    amount?: number | null;
+    contractor?: string | null;
+    description?: string | null;
+    items?: Array<{ name: string; price: number; quantity?: number; quantityUnit?: string | null }>;
+    rawText?: string | null;
+    confidence?: number;
+}
+
 export interface ReceiptAiResultDTO {
-    raw: {
-        date?: string | null;
-        amount?: number | null;
-        contractor?: string | null;
-        description?: string | null;
-        items?: Array<{ name: string; price: number; quantity?: number; quantityUnit?: string | null }>;
-        rawText?: string | null;
-        confidence?: number;
-    };
+    raw: ReceiptExtractionDataDTO;
     normalized: NormalizedReceiptDTO;
 }
 
@@ -84,6 +86,10 @@ export class ConfirmReceiptItemDTO extends LinkedItemSourceDTO {
 }
 
 export class ConfirmReceiptDTO {
+    @IsOptional()
+    @IsUUID()
+    public reviewRevision?: string | null;
+
     @IsInt()
     @Min(1)
     originAccountId!: number;

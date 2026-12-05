@@ -1,0 +1,127 @@
+<main class="space-y-4 p-4">
+    <h1 class="text-xl font-semibold">Background jobs</h1>
+    <p class="sr-only" role="status">{{ announcement }}</p>
+    @if (queue; as q) {
+        <p role="status">
+            {{ q.canManage ? 'Installation' : 'Your jobs' }} · {{ q.activeCount }} active · Worker
+            {{ !q.enabled ? 'disabled' : q.paused ? 'paused' : 'enabled' }} · Concurrency {{ q.concurrency }}
+        </p>
+        @if (q.canManage) {
+            <button class="underline" [disabled]="busy" (click)="pause(!q.paused)" type="button">{{ q.paused ? 'Resume' : 'Pause' }} installation queue</button>
+            <button class="ml-3 underline" [disabled]="busy" (click)="stop()" type="button">Pause and cancel all…</button>
+            @if (q.receiptProfile; as profile) {
+                @if (!q.blockedProviders.includes(profile.provider)) {
+                    <button class="ml-3 underline" [disabled]="busy" (click)="pause(true, profile.provider)" type="button">Pause {{ profile.provider }}</button>
+                }
+            }
+        } @else {
+            <button class="underline" [disabled]="busy" (click)="pause(!q.userPaused)" type="button">{{ q.userPaused ? 'Resume' : 'Pause' }} my queue</button>
+            <button class="ml-3 underline" [disabled]="busy" (click)="stop()" type="button">Pause and cancel my jobs…</button>
+        }
+        @for (provider of q.blockedProviders; track provider) {
+            <p>
+                {{ provider }} paused. Check provider configuration and availability.
+                @if (q.canManage) {
+                    <button class="underline" [disabled]="busy" (click)="pause(false, provider)">Resume {{ provider }}</button>
+                }
+            </p>
+        }
+    }
+    <div class="flex flex-wrap gap-3">
+        <label
+            >Status
+            <select [(ngModel)]="filters.status" (change)="filter()">
+                <option value="">All</option>
+                @for (s of statuses; track s) {
+                    <option>{{ s }}</option>
+                }
+            </select></label
+        >
+        <label
+            >Provider
+            <select [(ngModel)]="filters.provider" (change)="filter()">
+                <option value="">All</option>
+                <option>ollama</option>
+                <option>lmstudio</option>
+                <option>unconfigured</option>
+            </select></label
+        >
+        <label
+            >Type
+            <select [(ngModel)]="filters.type" (change)="filter()">
+                <option value="">All</option>
+                <option>RECEIPT_PROCESSING</option>
+            </select></label
+        >
+        <label>Date (UTC) <input [(ngModel)]="filters.date" (change)="filter()" type="date" /></label>
+        <label
+            >Order
+            <select [(ngModel)]="filters.order" (change)="filter()">
+                <option value="">Newest first</option>
+                <option value="oldest">Oldest first</option>
+            </select></label
+        >
+    </div>
+    @if (error) {
+        <p role="alert">{{ error }}</p>
+    }
+    @for (group of groups; track group.label) {
+        <section>
+            <h2 class="font-semibold">{{ group.label }}</h2>
+            @for (job of group.jobs; track job.id) {
+                <article class="my-2 rounded border p-3">
+                    <a class="underline" [routerLink]="['/receipt/details', job.targetId]">Receipt #{{ job.targetId }}</a>
+                    · {{ job.provider }} {{ job.model }} · <strong>{{ job.status }}</strong> · {{ job.stage }}
+                    @if (job.totalUnits !== null) {
+                        <span>{{ job.completedUnits }}/{{ job.totalUnits }} items</span>
+                    }
+                    <p>
+                        Queued {{ job.createdAt | date: 'short' }} · Wait {{ duration(job.createdAt, job.startedAt ?? job.finishedAt) }}s
+                        @if (job.startedAt) {
+                            · Runtime {{ duration(job.startedAt, job.finishedAt) }}s
+                        }
+                        · Updated {{ job.updatedAt | date: 'mediumTime' }} · Attempts {{ job.attemptCount }}/{{ job.maxAttempts }} · {{ job.calls }} calls ·
+                        {{ job.budget - job.calls }} requests left
+                    </p>
+                    @if (job.code) {
+                        <p>{{ messageFor(job.code) }}</p>
+                    }
+                    @if (job.nextRunAt) {
+                        <p>Next attempt: {{ job.nextRunAt | date: 'medium' }}</p>
+                    }
+                    <div class="flex gap-3">
+                        <button class="underline" [attr.aria-expanded]="selected === job.id" (click)="details(job.id)">Attempt history</button>
+                        @if (active(job)) {
+                            <button class="underline" [disabled]="busy || job.status === 'CANCELLING'" (click)="cancel(job)">Cancel</button>
+                        }
+                        @if ((!active(job) && job.status !== 'SUCCEEDED') || (job.status === 'BLOCKED' && !queue?.blockedProviders?.includes(job.provider))) {
+                            <button class="underline" [disabled]="busy" (click)="retry(job, false)">Resume from checkpoint</button>
+                        }
+                        @if (!active(job)) {
+                            <button class="underline" [disabled]="busy" (click)="retry(job, true)">Full reprocess…</button>
+                        }
+                    </div>
+                    @if (selected === job.id) {
+                        @for (a of attempts; track a.number) {
+                            <p>
+                                #{{ a.number }} · {{ a.outcome ?? 'Running' }} · {{ a.calls }} calls · Reported tokens: {{ a.reportedTokens ?? 'unknown' }}
+                                {{ a.reportedTokens !== null && !a.usageComplete ? '(partial)' : '' }} · {{ messageFor(a.code) }} · Input
+                                {{ a.inputTokens ?? 'unknown' }} / Output {{ a.outputTokens ?? 'unknown' }} / Reasoning {{ a.reasoningTokens ?? 'unknown' }} ·
+                                Remote stop:
+                                {{ a.remoteStopStatus === 'UNCONFIRMED' ? 'Unconfirmed' : a.remoteStopStatus }}
+                            </p>
+                        } @empty {
+                            <p>No attempts.</p>
+                        }
+                    }
+                </article>
+            } @empty {
+                <p>No jobs on this page.</p>
+            }
+        </section>
+    }
+    <nav class="flex gap-4" aria-label="Job history pages">
+        <button [disabled]="!cursors.length" (click)="page(false)">Previous page</button>
+        <button [disabled]="!next" (click)="page(true)">Next page</button>
+    </nav>
+</main>

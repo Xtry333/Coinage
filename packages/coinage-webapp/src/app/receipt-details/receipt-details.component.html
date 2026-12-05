@@ -47,6 +47,29 @@
         <!-- Receipt Image Upload Section -->
         <div class="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
             <h3 class="mb-3 text-sm font-semibold text-gray-700">Receipt Image / AI Processing</h3>
+            @if (job) {
+                <p role="status">
+                    <a class="underline" routerLink="/jobs">{{ job.status }}</a> · {{ job.stage }} · {{ job.provider }}
+                    @if (job.totalUnits !== null) {
+                        · {{ job.completedUnits }}/{{ job.totalUnits }} items
+                    }
+                    · Receipt checkpoint: {{ checkpoint }} {{ messageFor(job.code) }}
+                </p>
+                @if (active(job)) {
+                    <button class="underline" [disabled]="acting || job.status === 'CANCELLING'" (click)="action('cancel')">Cancel job</button>
+                }
+            }
+            @if (
+                imageUrl &&
+                !receiptDetails.isConfirmed &&
+                !jobActive &&
+                (processingStatus === ReceiptProcessingStatus.PAUSED || processingStatus === ReceiptProcessingStatus.ERROR)
+            ) {
+                @if (canManageProcessing) {
+                    <button class="underline" [disabled]="acting" (click)="action('retry')">Retry from checkpoint</button>
+                }
+                <button class="ml-3 underline" (click)="startManualReview()">Review manually</button>
+            }
 
             <div class="flex flex-wrap items-center gap-3">
                 <label
@@ -81,25 +104,32 @@
                 <div class="mt-3 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">
                     <p class="font-medium">Duplicate image detected</p>
                     <p class="mt-1">{{ uploadMessage }}</p>
+                    <button class="underline" [disabled]="acting" (click)="action('duplicate')">Process this copy</button>
                 </div>
             }
 
-            @if (uploadStatus === 'error' && uploadMessage) {
-                <div class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            @if (uploadStatus !== 'duplicate' && uploadMessage) {
+                <div class="mt-3 text-sm" role="status">
                     {{ uploadMessage }}
                 </div>
             }
         </div>
 
-        @if (aiExtractedData?.normalized && receiptId && !receiptDetails.isConfirmed) {
-            <app-receipt-ai-review
-                [receiptId]="receiptId"
-                [aiData]="aiExtractedData!"
-                [rawLlmResponse]="rawAiResponse"
-                [imageUrl]="imageUrl"
-                (transfersCreated)="onTransfersCreated()"
-                (retryRequested)="onRetryRequested()"
-            ></app-receipt-ai-review>
+        @let review = manualDraft ?? aiExtractedData;
+        @if (review?.normalized && receiptId && !receiptDetails.isConfirmed) {
+            @for (revision of [reviewRevision]; track revision) {
+                <app-receipt-ai-review
+                    [receiptId]="receiptId"
+                    [reviewRevision]="revision"
+                    [manual]="!!manualDraft"
+                    [canRetry]="canManageProcessing"
+                    [aiData]="review!"
+                    [rawLlmResponse]="rawAiResponse"
+                    [imageUrl]="imageUrl"
+                    (transfersCreated)="onTransfersCreated()"
+                    (retryRequested)="onRetryRequested()"
+                ></app-receipt-ai-review>
+            }
         }
 
         <app-transfers-table

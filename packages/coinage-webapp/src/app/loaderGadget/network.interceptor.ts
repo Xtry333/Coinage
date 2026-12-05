@@ -1,13 +1,14 @@
-import { HttpRequest, HttpHandler, HttpEvent, HttpInterceptor, HttpStatusCode } from '@angular/common/http';
+import { HttpEvent, HttpHandler, HttpInterceptor, HttpRequest, HttpStatusCode } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
 
-import { LoadingService } from './loading.service';
 import { NavigatorService } from '../app-routing/navigator.service';
 import { AuthService } from '../auth/auth.service';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { NotificationService } from '../services/notification.service';
+import { BACKGROUND_REQUEST } from './background-request';
+import { LoadingService } from './loading.service';
 
 @Injectable()
 export class NetworkInterceptor implements HttpInterceptor {
@@ -20,7 +21,8 @@ export class NetworkInterceptor implements HttpInterceptor {
     ) {}
 
     public intercept(request: HttpRequest<unknown>, nextHandler: HttpHandler): Observable<HttpEvent<unknown>> {
-        this.loader.show();
+        const foreground = !request.context.get(BACKGROUND_REQUEST);
+        if (foreground) this.loader.show();
         if (this.authService.isAuthenticated()) {
             request = request.clone({
                 setHeaders: {
@@ -40,7 +42,7 @@ export class NetworkInterceptor implements HttpInterceptor {
                 }
             }),
             finalize(() => {
-                this.loader.hide();
+                if (foreground) this.loader.hide();
             }),
         );
     }

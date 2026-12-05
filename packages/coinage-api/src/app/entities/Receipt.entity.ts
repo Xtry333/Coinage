@@ -48,6 +48,12 @@ export class Receipt {
     @Column({ name: 'image_hash', type: 'varchar', length: 64, nullable: true, default: null })
     public imageHash!: string | null;
 
+    @Column({ type: 'uuid', nullable: true })
+    public aiJobId!: string | null;
+
+    @Column({ type: 'uuid', nullable: true })
+    public reviewRevision!: string | null;
+
     @Column({
         name: 'processing_status',
         type: 'varchar',

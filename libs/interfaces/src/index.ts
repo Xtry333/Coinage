@@ -40,5 +40,6 @@ export * from './utils/Expand';
 export * from './utils/money';
 export * from './utils/tag-sets';
 
+export * from './lib/JobDTO';
 export * from './lib/ReceiptAiReviewDTO';
 export * from './lib/ReceiptImageDTO';

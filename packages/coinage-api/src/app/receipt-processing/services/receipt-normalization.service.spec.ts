@@ -9,7 +9,7 @@ import { ContractorDao } from '../../daos/contractor.dao';
 import { ItemDao } from '../../daos/item.dao';
 import { ItemsWithPackagingDao } from '../../daos/itemsWithPackaging.dao';
 import { TransferTypeEnum } from '../../entities/Category.entity';
-import { OllamaService } from './ollama.service';
+import type { ReceiptAiProvider } from './receipt-ai.types';
 import { matchesDimensions, parsePackagingDimensions, ReceiptNormalizationService } from './receipt-normalization.service';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -151,7 +151,7 @@ describe('ReceiptNormalizationService', () => {
     let contractorDao: Spy<ContractorDao>;
     let itemDao: Spy<ItemDao>;
     let itemsWithPackagingDao: Spy<ItemsWithPackagingDao>;
-    let ollamaService: Spy<OllamaService>;
+    let receiptAi: jest.Mocked<ReceiptAiProvider>;
     let dataSource: ReturnType<typeof makeDataSource>;
 
     const groceries = makeCategory(1, 'Groceries', TransferTypeEnum.OUTCOME);
@@ -162,7 +162,7 @@ describe('ReceiptNormalizationService', () => {
         contractorDao = createSpyFromClass(ContractorDao);
         itemDao = createSpyFromClass(ItemDao);
         itemsWithPackagingDao = createSpyFromClass(ItemsWithPackagingDao);
-        ollamaService = createSpyFromClass(OllamaService);
+        receiptAi = { isAvailable: jest.fn(), extractReceiptData: jest.fn(), resolveEntityMatch: jest.fn() };
         dataSource = makeDataSource();
 
         // Default: empty DB, AI returns no match
@@ -170,16 +170,9 @@ describe('ReceiptNormalizationService', () => {
         contractorDao.getActive.mockResolvedValue([]);
         itemDao.getAll.mockResolvedValue([]);
         itemsWithPackagingDao.getPackagingForItem.mockResolvedValue([]);
-        ollamaService.resolveEntityMatch.mockResolvedValue(null);
+        receiptAi.resolveEntityMatch.mockResolvedValue(null);
 
-        service = new ReceiptNormalizationService(
-            categoryDao,
-            contractorDao,
-            itemDao,
-            itemsWithPackagingDao,
-            ollamaService,
-            dataSource as unknown as DataSource,
-        );
+        service = new ReceiptNormalizationService(categoryDao, contractorDao, itemDao, itemsWithPackagingDao, receiptAi, dataSource as unknown as DataSource);
     });
 
     it('should be defined', () => {
@@ -219,20 +212,20 @@ describe('ReceiptNormalizationService', () => {
             expect(result.contractorId).toBe(7);
             expect(result.contractorName).toBe('Biedronka');
             expect(result.isNewContractor).toBe(false);
-            expect(ollamaService.resolveEntityMatch).not.toHaveBeenCalled();
+            expect(receiptAi.resolveEntityMatch).not.toHaveBeenCalled();
         });
 
         it('resolves contractor via AI when fuzzy score is not high enough', async () => {
             const biedronka = makeContractor(7, 'Biedronka');
             contractorDao.getActive.mockResolvedValue([biedronka]);
             // OCR produces noisy legal name — fuzzy match gives ~0.75, AI confirms
-            ollamaService.resolveEntityMatch.mockResolvedValue({ matchedId: 7, confidence: 0.88 });
+            receiptAi.resolveEntityMatch.mockResolvedValue({ matchedId: 7, confidence: 0.88 });
 
             const result = await service.normalize({ contractor: 'BIEDRONKA SP Z OO', items: [] });
 
             expect(result.contractorId).toBe(7);
             expect(result.isNewContractor).toBe(false);
-            expect(ollamaService.resolveEntityMatch).toHaveBeenCalled();
+            expect(receiptAi.resolveEntityMatch).toHaveBeenCalled();
         });
 
         it('marks contractor as new when AI returns null and no candidates match', async () => {
@@ -265,7 +258,7 @@ describe('ReceiptNormalizationService', () => {
             expect(result.items[0].itemId).toBe(42);
             expect(result.items[0].isNew).toBe(false);
             expect(result.items[0].name).toBe('Mleko UHT 3,2%');
-            expect(ollamaService.resolveEntityMatch).not.toHaveBeenCalled();
+            expect(receiptAi.resolveEntityMatch).not.toHaveBeenCalled();
         });
 
         it('does not match archived items when normalizing a new transfer', async () => {
@@ -276,13 +269,13 @@ describe('ReceiptNormalizationService', () => {
             const result = await service.normalize({ items: [{ name: 'Mleko UHT 3,2%', price: 2.49 }] });
 
             expect(result.items[0]).toMatchObject({ itemId: null, isNew: true });
-            expect(ollamaService.resolveEntityMatch).not.toHaveBeenCalled();
+            expect(receiptAi.resolveEntityMatch).not.toHaveBeenCalled();
         });
 
         it('resolves item via AI when fuzzy score is not high enough', async () => {
             const milk = makeItem(42, 'Mleko UHT 3,2% 1L');
             itemDao.getAll.mockResolvedValue([milk]);
-            ollamaService.resolveEntityMatch.mockResolvedValue({ matchedId: 42, confidence: 0.82 });
+            receiptAi.resolveEntityMatch.mockResolvedValue({ matchedId: 42, confidence: 0.82 });
 
             const result = await service.normalize({ items: [{ name: 'mleko uht', price: 2.49 }] });
 
@@ -315,12 +308,12 @@ describe('ReceiptNormalizationService', () => {
             const item = makeItem(1, 'Test Item');
             itemDao.getAll.mockResolvedValue([item]);
             // trigger AI call with a partial name
-            ollamaService.resolveEntityMatch.mockResolvedValue({ matchedId: 1, confidence: 0.9 });
+            receiptAi.resolveEntityMatch.mockResolvedValue({ matchedId: 1, confidence: 0.9 });
 
             await service.normalize({ items: [{ name: 'Test', price: 1.0 }] });
 
-            expect(ollamaService.resolveEntityMatch).toHaveBeenCalledTimes(1);
-            const callArgs = ollamaService.resolveEntityMatch.mock.calls[0];
+            expect(receiptAi.resolveEntityMatch).toHaveBeenCalledTimes(1);
+            const callArgs = receiptAi.resolveEntityMatch.mock.calls[0];
             const categories = callArgs[2] as Array<{ type: string }>;
             expect(categories).toEqual([groceries]);
             expect(categories.every((c) => c.type === TransferTypeEnum.OUTCOME)).toBe(true);
@@ -344,14 +337,14 @@ describe('ReceiptNormalizationService', () => {
             const items = Array.from({ length: 60 }, (_, i) => makeItem(i + 1, `Item similar ${i}`));
             itemDao.getAll.mockResolvedValue(items);
 
-            ollamaService.resolveEntityMatch
+            receiptAi.resolveEntityMatch
                 .mockResolvedValueOnce({ matchedId: null, confidence: 0.4 }) // first pass: unconfident
                 .mockResolvedValueOnce({ matchedId: 11, confidence: 0.85 }); // retry: matches an additional candidate
 
             const result = await service.normalize({ items: [{ name: 'Item sim', price: 1.0 }] });
 
-            expect(ollamaService.resolveEntityMatch).toHaveBeenCalledTimes(2);
-            const [firstPass, retry] = ollamaService.resolveEntityMatch.mock.calls;
+            expect(receiptAi.resolveEntityMatch).toHaveBeenCalledTimes(2);
+            const [firstPass, retry] = receiptAi.resolveEntityMatch.mock.calls;
             expect(firstPass[1]).toHaveLength(10);
             expect(retry[1]).toHaveLength(50);
             expect(firstPass[1]).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: 11 })]));

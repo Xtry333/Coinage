@@ -19,6 +19,10 @@
 
     <!-- Right Side Actions -->
     <div class="ml-4 flex items-center gap-3">
+        @let active = activity$ | async;
+        @if (active !== null) {
+            <a class="text-sm underline" routerLink="/jobs">Jobs ({{ active }} active)</a>
+        }
         <!-- Current Time -->
         <div class="hidden text-sm text-gray-600 md:block">
             {{ dateTime }}

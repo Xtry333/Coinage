@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { Socket } from 'ngx-socket-io';
+import { AuthService } from './auth/auth.service';
 
 import { CoinageStorageService } from './core/services/storage-service/coinage-storage.service';
 import { StorageScope } from './core/services/storage-service/storage-scope.enum';
@@ -61,7 +62,8 @@ export class AppComponent implements OnInit, OnDestroy {
         this.socket.on('connect', () => {
             this.notificationService.push({ message: 'Connection estabilished.', title: 'Server' });
 
-            this.socket.emit('login', { userId: 1 }, (data: any) => console.log(data));
+            const token = this.localStorageService.getString(AuthService.USER_ACCESS_TOKEN);
+            if (token) this.socket.emit('login', { token });
             this.socket.emit('events', { test: 'test' });
             this.socket.emit('identity', 0, (response: any) => console.log('Identity:', response));
         });
@@ -99,10 +101,6 @@ export class AppComponent implements OnInit, OnDestroy {
             this.dateTime = new Date(user['date'] ?? 0).toLocaleString();
             //console.log(user['date']);
         });
-    }
-
-    public loginAs(id: number) {
-        this.socket.emit('login', { userId: id }, (data: any) => console.log(data));
     }
 
     public onActivateRoute(component: Component): void {

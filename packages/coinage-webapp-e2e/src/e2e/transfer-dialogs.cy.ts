@@ -8,6 +8,7 @@ describe('Transfer dialog dropdowns', () => {
 
     beforeEach(() => {
         cy.intercept('POST', '/api/auth/forced-login', { token: null });
+        cy.intercept('GET', '/api/jobs/queue', { activeCount: 0 });
         cy.intercept('GET', '/api/account/all', { body: [cash, savings] });
         cy.intercept('GET', '/api/contractor/list', { body: [market, bakery] });
         cy.intercept('GET', '/api/category/list', { body: [groceries, { id: 9, name: 'Household' }] });

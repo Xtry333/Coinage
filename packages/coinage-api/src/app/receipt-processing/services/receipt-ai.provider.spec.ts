@@ -1,7 +1,11 @@
 import { makeCategory } from '@coinage-app/test/mock-generators/receipt-normalization.mock';
+import { readFile } from 'node:fs/promises';
 
-import { OllamaService } from './ollama.service';
 import { TransferTypeEnum } from '../../entities/Category.entity';
+import { createReceiptAiProvider } from './receipt-ai.provider';
+import type { ReceiptAiProvider } from './receipt-ai.types';
+
+jest.mock('node:fs/promises', () => ({ readFile: jest.fn() }));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -16,7 +20,7 @@ function makeCandidate(id: number, name: string, score = 0.8) {
 function mockOllamaFetchOk(body: object) {
     return jest.spyOn(global, 'fetch').mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValue({ response: JSON.stringify(body) }),
+        json: jest.fn().mockResolvedValue({ done: true, response: JSON.stringify(body) }),
     } as unknown as Response);
 }
 
@@ -49,9 +53,7 @@ function mockFetchNotOk(status = 500) {
     return jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: false, status } as unknown as Response);
 }
 
-// ─── OllamaService ────────────────────────────────────────────────────────────
-
-describe('OllamaService', () => {
+describe('receipt AI provider selection', () => {
     const originalEnv = process.env;
 
     beforeEach(() => {
@@ -76,16 +78,53 @@ describe('OllamaService', () => {
         process.env = originalEnv;
     });
 
+    it('rejects unknown provider setting values', () => {
+        process.env['RECEIPT_AI_PROVIDER'] = 'typo';
+        expect(createReceiptAiProvider).toThrow('Invalid RECEIPT_AI_PROVIDER');
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('rejects ChatGPT until the feasibility gate is complete', () => {
+        process.env['RECEIPT_AI_PROVIDER'] = 'chatgpt';
+        expect(createReceiptAiProvider).toThrow('feasibility verification');
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each(['ollama', 'lmstudio'])('preserves extraction payload and review data for %s', async (provider) => {
+        process.env['RECEIPT_AI_PROVIDER'] = provider;
+        const fixture = Buffer.from('mock receipt bytes');
+        jest.mocked(readFile).mockResolvedValue(fixture);
+        const data = { amount: 8.5, items: [{ name: 'Chleb', price: 4.25, quantity: 2, quantityUnit: null }] };
+        const fetchSpy = provider === 'ollama' ? mockOllamaFetchOk(data) : mockLMStudioFetchOk(data);
+
+        await expect(createReceiptAiProvider().extractReceiptData('uploads/test.jpg')).resolves.toEqual({
+            data,
+            rawResponse: JSON.stringify(data),
+        });
+
+        const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
+        const image = fixture.toString('base64');
+        if (provider === 'ollama') {
+            expect(body.images).toEqual([image]);
+            expect(body.prompt).toContain('Polish Receipt Data Extraction Specialist');
+        } else {
+            expect(body.messages[0].content).toEqual([
+                { type: 'text', text: expect.stringContaining('Polish Receipt Data Extraction Specialist') },
+                { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } },
+            ]);
+        }
+    });
+
     // ── Ollama provider ────────────────────────────────────────────────────────
 
     describe('Ollama provider', () => {
-        let service: OllamaService;
+        let service: ReceiptAiProvider;
 
         beforeEach(() => {
             process.env['RECEIPT_AI_PROVIDER'] = 'ollama';
             process.env['OLLAMA_BASE_URL'] = OLLAMA_BASE_URL;
             process.env['OLLAMA_MODEL'] = 'llava';
-            service = new OllamaService();
+            service = createReceiptAiProvider();
         });
 
         describe('resolveEntityMatch()', () => {
@@ -97,37 +136,31 @@ describe('OllamaService', () => {
                 expect(result).toEqual({ matchedId: 42, confidence: 0.9 });
             });
 
-            it('returns null on network error', async () => {
+            it('propagates network failure', async () => {
                 mockFetchError();
 
-                const result = await service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')]);
-
-                expect(result).toBeNull();
+                await expect(service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')])).rejects.toThrow('PROVIDER_TRANSPORT');
             });
 
-            it('returns null when Ollama responds with non-OK status', async () => {
+            it('classifies Ollama unavailability', async () => {
                 mockFetchNotOk(503);
 
-                const result = await service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')]);
-
-                expect(result).toBeNull();
+                await expect(service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')])).rejects.toThrow('PROVIDER_UNAVAILABLE');
             });
 
-            it('returns null when response body is not valid JSON', async () => {
+            it('rejects invalid JSON', async () => {
                 jest.spyOn(global, 'fetch').mockResolvedValueOnce({
                     ok: true,
-                    json: jest.fn().mockResolvedValue({ response: 'not json at all' }),
+                    json: jest.fn().mockResolvedValue({ done: true, response: 'not json at all' }),
                 } as unknown as Response);
 
-                const result = await service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')]);
-
-                expect(result).toBeNull();
+                await expect(service.resolveEntityMatch('Biedronka', [makeCandidate(1, 'Lidl')])).rejects.toThrow('INVALID_RESPONSE');
             });
 
             it('strips markdown code fences before parsing', async () => {
                 jest.spyOn(global, 'fetch').mockResolvedValueOnce({
                     ok: true,
-                    json: jest.fn().mockResolvedValue({ response: '```json\n{"matchedId": 7, "confidence": 0.8}\n```' }),
+                    json: jest.fn().mockResolvedValue({ done: true, response: '```json\n{"matchedId": 7, "confidence": 0.8}\n```' }),
                 } as unknown as Response);
 
                 const result = await service.resolveEntityMatch('test', [makeCandidate(7, 'test')]);
@@ -203,13 +236,13 @@ describe('OllamaService', () => {
     // ── LM Studio provider ─────────────────────────────────────────────────────
 
     describe('LM Studio provider', () => {
-        let service: OllamaService;
+        let service: ReceiptAiProvider;
 
         beforeEach(() => {
             process.env['RECEIPT_AI_PROVIDER'] = 'lmstudio';
             process.env['LM_STUDIO_BASE_URL'] = LM_STUDIO_BASE_URL;
             process.env['LM_STUDIO_MODEL'] = 'lmstudio-community/llava-1.6';
-            service = new OllamaService();
+            service = createReceiptAiProvider();
         });
 
         describe('resolveEntityMatch()', () => {
@@ -260,21 +293,21 @@ describe('OllamaService', () => {
                 expect(content).toContain('11 | Lidl');
             });
 
-            it('returns null on network error', async () => {
+            it('propagates network failure', async () => {
                 mockFetchError();
-                expect(await service.resolveEntityMatch('query', [makeCandidate(1, 'item')])).toBeNull();
+                await expect(service.resolveEntityMatch('query', [makeCandidate(1, 'item')])).rejects.toThrow('PROVIDER_TRANSPORT');
             });
 
-            it('returns null on non-OK status', async () => {
+            it('propagates HTTP failure', async () => {
                 mockFetchNotOk(503);
-                expect(await service.resolveEntityMatch('query', [makeCandidate(1, 'item')])).toBeNull();
+                await expect(service.resolveEntityMatch('query', [makeCandidate(1, 'item')])).rejects.toThrow('PROVIDER_UNAVAILABLE');
             });
         });
 
         describe('isAvailable()', () => {
             it('defaults to LM Studio when no provider is configured', async () => {
                 delete process.env['RECEIPT_AI_PROVIDER'];
-                const defaultService = new OllamaService();
+                const defaultService = createReceiptAiProvider();
                 const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: true } as Response);
 
                 expect(await defaultService.isAvailable()).toBe(true);
@@ -296,6 +329,43 @@ describe('OllamaService', () => {
         });
     });
 
+    it.each(['ollama', 'lmstudio'])('aborts the actual %s matching fetch', async (provider) => {
+        process.env['RECEIPT_AI_PROVIDER'] = provider;
+        const controller = new AbortController();
+        const ctx = { signal: controller.signal, admit: jest.fn(), usage: jest.fn(), progress: jest.fn() };
+        jest.spyOn(global, 'fetch').mockImplementationOnce(async (_url, init) => {
+            const signal = init!.signal!;
+            controller.abort(new Error('user cancelled'));
+            signal.throwIfAborted();
+            throw new Error('fetch was not aborted');
+        });
+        await expect(createReceiptAiProvider().resolveEntityMatch('q', [], undefined, ctx)).rejects.toThrow('user cancelled');
+        expect(ctx.admit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['idle', 'hard', 'incomplete'])('rejects %s LM Studio streams', async (mode) => {
+        process.env['LM_STUDIO_IDLE_TIMEOUT_MS'] = mode === 'idle' ? '20' : '1000';
+        process.env['OLLAMA_RESOLVE_TIMEOUT_MS'] = mode === 'hard' ? '50' : '1000';
+        let chunks: ReturnType<typeof setInterval> | undefined;
+        const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+                if (mode === 'hard') chunks = setInterval(() => controller.enqueue(new TextEncoder().encode(': keepalive\n')), 5);
+                if (mode === 'incomplete') controller.close();
+            },
+            cancel() {
+                clearInterval(chunks);
+            },
+        });
+        jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(stream));
+        try {
+            await expect(createReceiptAiProvider().resolveEntityMatch('q', [])).rejects.toThrow(
+                { idle: 'STREAM_IDLE_TIMEOUT', hard: 'REQUEST_TIMEOUT', incomplete: 'INCOMPLETE_STREAM' }[mode],
+            );
+        } finally {
+            clearInterval(chunks);
+        }
+    });
+
     describe('availability timeout cleanup', () => {
         it.each(['success', 'http-error', 'network-error'])('clears its timer after %s', async (outcome) => {
             jest.useFakeTimers();
@@ -306,7 +376,7 @@ describe('OllamaService', () => {
                     jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: outcome === 'success' } as Response);
                 }
 
-                expect(await new OllamaService().isAvailable()).toBe(outcome === 'success');
+                expect(await createReceiptAiProvider().isAvailable()).toBe(outcome === 'success');
                 expect(jest.getTimerCount()).toBe(0);
             } finally {
                 jest.useRealTimers();

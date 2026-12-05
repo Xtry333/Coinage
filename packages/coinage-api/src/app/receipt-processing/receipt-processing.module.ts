@@ -1,50 +1,33 @@
 import { Module } from '@nestjs/common';
-import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CategoryDao } from '../daos/category.dao';
 import { ContractorDao } from '../daos/contractor.dao';
 import { ItemDao } from '../daos/item.dao';
 import { ItemsWithPackagingDao } from '../daos/itemsWithPackaging.dao';
-import { ReceiptDao } from '../daos/receipt.dao';
-import { UserDao } from '../daos/user.dao';
 import { Category } from '../entities/Category.entity';
 import { Contractor } from '../entities/Contractor.entity';
 import { Item } from '../entities/Item.entity';
 import { Receipt } from '../entities/Receipt.entity';
-import { User } from '../entities/User.entity';
 import { ItemsWithPackaging } from '../entities/views/ItemsWithPackaging.view';
-import { EventsGateway } from '../events/events.gateway';
-import { TemplateNameMapperService } from '../services/template-name-mapper.service';
-import { MatchExtractedReceiptHandler } from './commands/handlers/match-extracted-receipt.handler';
-import { ProcessPendingReceiptHandler } from './commands/handlers/process-pending-receipt.handler';
-import { ReceiptErrorHandler } from './events/handlers/receipt-error.handler';
-import { ReceiptProcessedHandler } from './events/handlers/receipt-processed.handler';
-import { ReceiptQueuedHandler } from './events/handlers/receipt-queued.handler';
-import { ReceiptProcessingScheduler } from './receipt-processing.scheduler';
-import { OllamaService } from './services/ollama.service';
+import { JobManagementModule } from '../job-management/job-management.module';
+import { ReceiptJobHandler } from './receipt-job.handler';
+import { ReceiptJobs } from './receipt-jobs.service';
+import { createReceiptAiProvider, RECEIPT_AI } from './services/receipt-ai.provider';
 import { ReceiptNormalizationService } from './services/receipt-normalization.service';
 
-const CommandHandlers = [ProcessPendingReceiptHandler, MatchExtractedReceiptHandler];
-const EventHandlers = [ReceiptQueuedHandler, ReceiptProcessedHandler, ReceiptErrorHandler];
-
 @Module({
-    imports: [CqrsModule, TypeOrmModule.forFeature([Receipt, Category, Contractor, Item, User, ItemsWithPackaging])],
+    imports: [JobManagementModule, TypeOrmModule.forFeature([Receipt, Category, Contractor, Item, ItemsWithPackaging])],
     providers: [
-        OllamaService,
+        { provide: RECEIPT_AI, useFactory: createReceiptAiProvider },
         ReceiptNormalizationService,
-        ReceiptProcessingScheduler,
-        ReceiptDao,
+        ReceiptJobs,
+        ReceiptJobHandler,
         CategoryDao,
         ContractorDao,
         ItemDao,
         ItemsWithPackagingDao,
-        UserDao,
-        TemplateNameMapperService,
-        EventsGateway,
-        ...CommandHandlers,
-        ...EventHandlers,
     ],
-    exports: [CqrsModule, OllamaService],
+    exports: [ReceiptJobs, RECEIPT_AI],
 })
 export class ReceiptProcessingModule {}

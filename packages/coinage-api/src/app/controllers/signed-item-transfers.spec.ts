@@ -1,6 +1,6 @@
-import { EventBus } from '@nestjs/cqrs';
 import { createSpyFromClass } from 'jest-auto-spies';
 import { EntityManager } from 'typeorm';
+import { ReceiptJobs } from '../receipt-processing/receipt-jobs.service';
 
 import {
     ConfirmReceiptDTO,
@@ -89,7 +89,7 @@ describe('signed items across transfer and receipt endpoints', () => {
         const saveTransfers = new SaveTransfersService(transferDao, transferItems, linkedItems);
         const receiptController = new ReceiptsController(
             receipts,
-            createSpyFromClass(EventBus),
+            createSpyFromClass(ReceiptJobs),
             accounts,
             categories,
             contractors,

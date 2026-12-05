@@ -1,3 +1,17 @@
+import type { JobDTO } from './JobDTO';
+
+export interface ReceiptStatusDTO {
+    status: ReceiptProcessingStatus;
+    checkpoint?: string;
+    job?: JobDTO;
+    jobActive?: boolean;
+    canManageProcessing?: boolean;
+    reviewRevision?: string | null;
+    aiData?: object | null;
+    rawAiResponse?: string | null;
+    hasImage?: boolean;
+}
+
 export enum ReceiptProcessingStatus {
     NONE = 'NONE',
     PENDING = 'PENDING',
@@ -6,6 +20,7 @@ export enum ReceiptProcessingStatus {
     PROCESSED = 'PROCESSED',
     DUPLICATE = 'DUPLICATE',
     ERROR = 'ERROR',
+    PAUSED = 'PAUSED',
 }
 
 export interface ReceiptUploadResponseDTO {

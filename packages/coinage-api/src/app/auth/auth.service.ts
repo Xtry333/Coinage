@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 
-import { verifyPassword } from './password-hash.util';
 import { UserDao } from '../daos/user.dao';
 import { User } from '../entities/User.entity';
+import { verifyPassword } from './password-hash.util';
 
 interface JwtPayload {
     username: string;
@@ -21,9 +21,8 @@ export class AuthService {
         try {
             const payload: JwtPayload = this.jwtService.verify(token);
             const user = await this.userDao.getByUsername(payload.username);
-            return user;
-        } catch (error) {
-            console.error('Error:', error);
+            return user?.id === payload.sub ? user : undefined;
+        } catch {
             return undefined;
         }
     }

@@ -42,6 +42,9 @@ export interface ReviewItem extends Omit<NormalizedReceiptItemDTO, 'price' | 'qu
 })
 export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
     @Input() public receiptId!: number;
+    @Input() public reviewRevision?: string | null;
+    @Input() public manual = false;
+    @Input() public canRetry = true;
     @Input() public aiData!: ReceiptAiResultDTO;
     @Input() public rawLlmResponse?: string | null;
     @Input() public imageUrl?: string;
@@ -183,6 +186,26 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         this.refreshLinkedItems();
     }
 
+    public addManualLine() {
+        this.items.push({
+            itemId: null,
+            isNew: true,
+            name: '',
+            brand: null,
+            categoryId: null,
+            price: null,
+            quantity: 1,
+            suggestedPackaging: null,
+            availablePackaging: [],
+            packagingConfidence: 'none',
+            needsPackagingConfirmation: false,
+            included: true,
+            _lastEdited: 'price',
+            _total: null,
+        });
+        this.refreshLinkedItems();
+    }
+
     public toggleAll(included: boolean): void {
         this.items.forEach((i) => (i.included = included));
         this.refreshLinkedItems();
@@ -314,6 +337,7 @@ export class ReceiptAiReviewComponent implements OnInit, OnDestroy {
         this.isSubmitting = true;
 
         const dto: ConfirmReceiptDTO = {
+            reviewRevision: this.reviewRevision,
             originAccountId: this.selectedOriginAccountId,
             date: this.overrideDate,
             contractorId: this.contractor?.id ?? null,

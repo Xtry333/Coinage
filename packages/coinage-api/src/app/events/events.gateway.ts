@@ -14,7 +14,7 @@ import { from, Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Server, Socket } from 'socket.io';
 
-import { UserDao } from '../daos/user.dao';
+import { AuthService } from '../auth/auth.service';
 import { User } from '../entities/User.entity';
 
 export interface ClientUser {
@@ -38,7 +38,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     private logger: Logger = new Logger('EventsGateway');
 
-    public constructor(private readonly userDao: UserDao) {}
+    public constructor(private readonly auth: AuthService) {}
 
     @SubscribeMessage('events')
     public findAll(@MessageBody() data: any): Observable<WsResponse<number>> {
@@ -59,6 +59,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     public handleDisconnect(client: Socket) {
         this.logger.log(`Client disconnected: ${client.id}`);
         this.clients = this.clients.filter((c) => c.id !== client.id);
+        this.activeClientUsers = this.activeClientUsers.filter((c) => c.socket !== client);
     }
 
     public async handleConnection(client: Socket) {
@@ -77,21 +78,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     @SubscribeMessage('login')
-    public async clientAuth(@ConnectedSocket() client: Socket, @MessageBody() data: any): Promise<any> {
-        this.logger.debug(`Client Login`, data);
-        const userId = data['userId'];
-
+    public async clientAuth(@ConnectedSocket() client: Socket, @MessageBody() data: { token?: string }) {
         const activeClient = this.activeClientUsers.find((c) => c.socket === client);
-        if (activeClient) {
-            activeClient.user = await this.userDao.getById(userId);
-        }
-
-        this.logger.log(`Logged user ${activeClient?.user?.name} in socket ${activeClient?.socket.id}!`);
-        return {
-            id: activeClient?.user?.id,
-            name: activeClient?.user?.name,
-            key: activeClient?.socket.handshake.auth,
-        };
+        if (!activeClient) return { authenticated: false };
+        activeClient.user = typeof data?.token === 'string' ? ((await this.auth.validateUser(data.token)) ?? null) : null;
+        return { authenticated: !!activeClient.user };
     }
 
     @SubscribeMessage('chatLog')
@@ -108,21 +99,5 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         this.chatLog.push(chatLogMessage);
         this.server.emit('chatMessageServer', chatLogMessage);
         return;
-    }
-
-    public emitReceiptQueued(receiptId: number): void {
-        this.server.emit('receiptQueued', { receiptId });
-    }
-
-    public emitReceiptProcessing(receiptId: number): void {
-        this.server.emit('receiptProcessing', { receiptId });
-    }
-
-    public emitReceiptProcessed(receiptId: number, aiData: object): void {
-        this.server.emit('receiptProcessed', { receiptId, aiData });
-    }
-
-    public emitReceiptError(receiptId: number, error: string): void {
-        this.server.emit('receiptError', { receiptId, error });
     }
 }

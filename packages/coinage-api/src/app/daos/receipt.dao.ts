@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, DeleteResult, EntityManager, Equal, InsertResult, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, Equal, InsertResult, Repository } from 'typeorm';
 
-import { Receipt, ReceiptProcessingStatus } from '../entities/Receipt.entity';
+import { Receipt } from '../entities/Receipt.entity';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
 import { BaseDao } from './base.dao';
 
@@ -53,46 +53,5 @@ export class ReceiptDao extends BaseDao {
             });
             return operation(this.validateNotNullById(Receipt.name, id, receipt), manager);
         });
-    }
-
-    public async deleteById(id: number): Promise<DeleteResult> {
-        return await this.dataSource.getRepository(Receipt).delete({ id: Equal(id) });
-    }
-
-    public async findByHash(hash: string): Promise<Receipt | null> {
-        return this.receiptRepository.findOne({ where: { imageHash: hash, processingStatus: Not(ReceiptProcessingStatus.NONE) } });
-    }
-
-    public async getPending(): Promise<Receipt[]> {
-        return this.receiptRepository.find({
-            where: { processingStatus: ReceiptProcessingStatus.PENDING },
-            order: { id: 'ASC' },
-        });
-    }
-
-    public async getExtracted(): Promise<Receipt[]> {
-        return this.receiptRepository.find({
-            where: { processingStatus: ReceiptProcessingStatus.EXTRACTED },
-            order: { id: 'ASC' },
-        });
-    }
-
-    public async resetStuckProcessing(): Promise<number> {
-        const result = await this.receiptRepository.update(
-            { processingStatus: ReceiptProcessingStatus.PROCESSING },
-            { processingStatus: ReceiptProcessingStatus.PENDING },
-        );
-        return result.affected ?? 0;
-    }
-
-    public async updateStatus(id: number, status: ReceiptProcessingStatus, aiData?: object, rawAiResponse?: string): Promise<void> {
-        await this.receiptRepository.update(
-            { id: Equal(id) },
-            {
-                processingStatus: status,
-                ...(aiData !== undefined ? { aiExtractedData: aiData } : {}),
-                ...(rawAiResponse !== undefined ? { rawAiResponse } : {}),
-            },
-        );
     }
 }

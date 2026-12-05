@@ -10,6 +10,7 @@ import controllers from './controllers/_index';
 import daos from './daos/_index';
 import entities from './entities/_index';
 import { EventsGateway } from './events/events.gateway';
+import { JobManagementModule } from './job-management/job-management.module';
 import { getPostgresConnectionOptions } from './postgres-connection-options';
 import { ReceiptProcessingModule } from './receipt-processing/receipt-processing.module';
 import services from './services/_index';
@@ -38,6 +39,7 @@ import { opts } from './typeorm.config';
             }),
         }),
         ReceiptProcessingModule,
+        JobManagementModule,
     ],
     controllers: [...controllers, ...developmentAuthControllers],
     providers: [...services, ...daos, EventsGateway],

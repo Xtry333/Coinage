@@ -73,6 +73,46 @@ corepack yarn dev
 
 With the default ports, open <http://localhost:4200>. The API is available at <http://localhost:3333/api>. Frontend and API edits are watched natively; no container rebuild/recreation is needed.
 
+### ChatGPT subscription feasibility check
+
+Receipt processing supports `RECEIPT_AI_PROVIDER=lmstudio` (default) or `ollama`. ChatGPT receipt processing is gated on verifying OpenAI's Sign in with ChatGPT plan usage on the intended account and private runtime.
+
+1. In [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), verify that app credit use and automatic credit purchases are disabled for subscription-only testing. Check whether the account and workspace allow apps to use the plan.
+2. From an interactive terminal on the browser machine, run `node tools/chatgpt-feasibility.cjs --run`. Authorize **Coinage** in the system browser and choose model slugs from the returned catalog. The check sends a text marker, a fabricated Polish receipt image, and a separate strict JSON Schema request. It uses no API key and does not access the Coinage database or uploads.
+3. For the private Pi host check, copy only `tools/chatgpt-feasibility.cjs` to the intended Pi account with Node 26 available over SSH. Verify the SSH host key and key-based login before running the probe. From the browser machine, run both checks in one grant:
+
+    ```sh
+    node tools/chatgpt-feasibility.cjs --run --pi admin@coinage-pi --pi-script /home/admin/chatgpt-feasibility.cjs
+    ```
+
+    The Pi gets its own persistent host ID before authorization. The selected temporary registration passes over SSH in memory and expires without being refreshed; the probe does not add a credential mount or listener to the deployment. A successful Pi host probe does not establish approval for a hosted service or verify the production container runtime.
+
+4. Verify attribution to your plan and absence of credit charges in **Settings → Usage**, then remove the temporary Coinage connection in ChatGPT settings. Record the platform, models, and outcome of each check without saving tokens or provider response bodies. If plan permission is denied, keep using a local provider.
+
+### Managed receipt jobs
+
+Open **Jobs** in the header to inspect attempts, cancel processing or resume a receipt from its saved extraction. Receipt processing is the first managed job type. The gateway's diagnostic pings, interactive transfer confirmation and deployment/backup scripts are outside this queue. By default the API runs one receipt and one inference request at a time. No additional service is needed.
+
+Receipts remain shared as before; job history and controls belong to the initiating Coinage user. `JOBS_ADMIN_USER_ID` selects the installation operator; when unset, the configured bootstrap system user (`COINAGE_ADMIN_USERNAME`) is used. **Pause** stops new claims. **Pause and cancel** aborts active requests and persists the pause until explicitly resumed. Operators control the installation; other users control their own queue. Closing the browser does not stop work. Job and receipt updates use authenticated HTTP polling. Aborting a local request does not prove that Ollama or LM Studio stopped computing: an interrupted call shows *remote stop unconfirmed*. Missing token reports mean unknown usage. No separately billed fallback is used.
+
+Production (including Pi) applies the job migration on startup; native development uses `yarn migration:run`. Existing pending/extracted receipts require operator review before processing, and abandoned processing is marked interrupted. A successful extraction is retained when matching fails or is cancelled. Full reprocess explicitly discards AI data; confirmed transfers cannot be reprocessed. `job`, `job_attempt` and `job_queue` live in the existing PostgreSQL backup; Pi uploads remain under `data/uploads`. On restart, only expired leases are recovered, without replaying uncertain requests.
+
+| API `.env` setting | Default | Range / meaning |
+|---|---:|---|
+| `JOBS_ENABLED` | `true` | `false` disables claims; queue controls and history remain available |
+| `JOBS_MAX_CONCURRENT` / `JOBS_LOCAL_CONCURRENT` | 1 / 1 | 1–16 concurrent jobs; 1–8 concurrent jobs/requests per local provider |
+| `JOBS_POLL_INTERVAL_MS` | 3000 | 100–60000; enqueue and resume also wake the worker |
+| `JOBS_HEARTBEAT_MS` / `JOBS_LEASE_MS` | 5000 / 30000 | heartbeat 100–60000; lease at least twice heartbeat, at most 600000 |
+| `JOBS_DEADLINE_MS` | 600000 | 1000–86400000 from first claim, including automatic retries |
+| `JOBS_MAX_ATTEMPTS` / `JOBS_REQUEST_BUDGET` | 3 / 100 | 1–10 attempts / 1–10000 local inference admissions per job |
+| `OLLAMA_TIMEOUT_MS` / `OLLAMA_RESOLVE_TIMEOUT_MS` | 600000 / 120000 | 1–86400000; extraction / matching hard request limits for both local providers |
+| `LM_STUDIO_IDLE_TIMEOUT_MS` | 120000 | 1–86400000; separate inactivity limit, including response headers |
+| `JOBS_HISTORY_RETENTION_DAYS` | 90 | 1–3650; pruning terminal attempts/jobs does not remove receipts |
+
+The job deadline and request limits apply together; the first expiry wins. Only transient transport/server errors back off automatically. A provider limit, credentials failure or unresponsive cancelled request pauses that provider. Fix the cause before resuming in Jobs. Budget exhaustion requires explicit continuation with a new budget, and changed provider settings require approval for an existing job. On native or ARM64 installations, verify remote stop only by opting into a small test receipt and checking the installed server's own generation telemetry after cancellation.
+
+The PostgreSQL concurrency and recovery tests use a unique disposable schema: set `COINAGE_JOBS_DB_TEST=1` and the test database's `COINAGE_POSTGRES_*` connection settings when running `yarn nx test coinage-api`.
+
 ### Ports
 
 Set ports in the project root's `.env` (or the Pi deployment folder's `.env`). Shell environment variables take precedence. Missing or empty values retain these defaults:

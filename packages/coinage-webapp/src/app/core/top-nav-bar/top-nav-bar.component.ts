@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, OnInit, Output, ViewChild } from '@angular/core';
 import { faBars, faBell, faUser, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { catchError, exhaustMap, map, of, timer } from 'rxjs';
+import { AuthService } from '../../auth/auth.service';
+import { JobsService } from '../../services/jobs.service';
 
 import { CurrentUserDataService } from '../../services/current-user.service';
 import { DropdownMenuComponent } from '../dropdown-menu/dropdown-menu.component';
@@ -31,7 +34,22 @@ export class TopNavBarComponent implements OnInit {
     @ViewChild('dropdownUserMenuComponent')
     private dropdownUserMenuComponent?: DropdownMenuComponent;
 
-    public constructor(private readonly userDataService: CurrentUserDataService) {}
+    public readonly activity$ = timer(0, 5000).pipe(
+        exhaustMap(() =>
+            this.auth.isAuthenticated()
+                ? this.jobs.queue().pipe(
+                      map((q) => q.activeCount),
+                      catchError(() => of(null)),
+                  )
+                : of(null),
+        ),
+    );
+
+    public constructor(
+        private readonly userDataService: CurrentUserDataService,
+        private readonly jobs: JobsService,
+        private readonly auth: AuthService,
+    ) {}
 
     public ngOnInit(): void {
         this.userDataService.userData$.subscribe((user) => {

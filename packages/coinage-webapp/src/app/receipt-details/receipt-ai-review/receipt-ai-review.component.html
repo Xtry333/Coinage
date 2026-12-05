@@ -2,8 +2,10 @@
     <!-- Header: Summary -->
     <div class="rounded-lg border border-gray-200 bg-white p-4">
         <div class="mb-3 flex items-center justify-between">
-            <h3 class="text-lg font-semibold text-gray-900">AI Extraction Results</h3>
-            <span class="rounded-full px-2.5 py-1 text-xs font-medium" [class]="confidenceClass"> {{ confidencePercent }}% confidence </span>
+            <h3 class="text-lg font-semibold text-gray-900">{{ manual ? 'Manual receipt review' : 'AI Extraction Results' }}</h3>
+            @if (!manual) {
+                <span class="rounded-full px-2.5 py-1 text-xs font-medium" [class]="confidenceClass"> {{ confidencePercent }}% confidence </span>
+            }
         </div>
 
         <div class="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
@@ -125,6 +127,9 @@
         <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <h4 class="text-sm font-semibold text-gray-700">Extracted Items <span class="ml-1 font-normal text-gray-400">(editable)</span></h4>
             <div class="flex gap-2">
+                @if (manual) {
+                    <button class="underline" (click)="addManualLine()" type="button">Add line</button>
+                }
                 <button class="rounded px-2 py-1 text-xs text-blue-600 hover:bg-blue-50" (click)="toggleAll(true)" type="button">Select All</button>
                 <button class="rounded px-2 py-1 text-xs text-gray-500 hover:bg-gray-50" (click)="toggleAll(false)" type="button">Deselect All</button>
             </div>
@@ -280,23 +285,25 @@
             <button class="text-sm text-gray-500 underline hover:text-gray-700" (click)="showRawData = !showRawData" type="button">
                 {{ showRawData ? 'Hide' : 'Show' }} Raw AI Data
             </button>
-            <button
-                class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-gray-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                [disabled]="isSubmitting"
-                (click)="onRetry()"
-                title="Discard the current AI result and re-run receipt parsing"
-                type="button"
-            >
-                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                    />
-                </svg>
-                Retry AI
-            </button>
+            @if (canRetry) {
+                <button
+                    class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-gray-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    [disabled]="isSubmitting"
+                    (click)="onRetry()"
+                    title="Resume AI processing from the last valid extraction"
+                    type="button"
+                >
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            stroke-width="2"
+                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                        />
+                    </svg>
+                    Retry AI
+                </button>
+            }
         </div>
 
         @if (totalAmount < 0) {

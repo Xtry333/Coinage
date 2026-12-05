@@ -42,6 +42,7 @@ export class SidebarNavComponent implements OnInit {
         { text: 'Add Transfer', icon: 'bi-plus', url: CoinageRoutes.CreateTransferPage.getUrl({}) },
         { text: 'Add Receipt', icon: 'bi-plus', url: CoinageRoutes.CreateMultipleTransfersPage.getUrl({}) },
         { text: 'Upload Receipt', icon: 'bi-upload', url: CoinageRoutes.ReceiptUploadPage.getUrl({}) },
+        { text: 'Jobs', icon: 'bi-clock-history', url: CoinageRoutes.JobsPage.getUrl({}) },
         { text: 'Account Settings', icon: 'bi-person', url: CoinageRoutes.ManageAccountsPage.getUrl({}) },
     ];
 

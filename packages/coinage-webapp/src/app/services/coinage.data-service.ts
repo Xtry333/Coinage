@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { plainToInstance } from 'class-transformer';
 import { Observable, lastValueFrom, map } from 'rxjs';
+import { backgroundRequest } from '../loaderGadget/background-request';
 
 import {
     AccountDTO,
@@ -38,7 +39,7 @@ import {
     PurchaseMergeTarget,
     ReceiptDTO,
     ReceiptDetailsDTO,
-    ReceiptProcessingStatus,
+    ReceiptStatusDTO,
     ReceiptUploadResponseDTO,
     RefundTransferDTO,
     ScheduleDTO,
@@ -128,18 +129,16 @@ export class CoinageDataService {
         return lastValueFrom(this.http.post<ReceiptUploadResponseDTO>(`${CoinageDataService.API_URL}receipt/${receiptId}/upload-image`, formData));
     }
 
-    public getReceiptStatus(
-        receiptId: number,
-    ): Promise<{ status: ReceiptProcessingStatus; aiData?: object | null; rawAiResponse?: string | null; hasImage: boolean }> {
-        return lastValueFrom(
-            this.http.get<{ status: ReceiptProcessingStatus; aiData?: object | null; rawAiResponse?: string | null; hasImage: boolean }>(
-                `${CoinageDataService.API_URL}receipt/${receiptId}/status`,
-            ),
-        );
+    public getReceiptStatus(receiptId: number): Promise<ReceiptStatusDTO> {
+        return lastValueFrom(this.http.get<ReceiptStatusDTO>(`${CoinageDataService.API_URL}receipt/${receiptId}/status`, { context: backgroundRequest() }));
     }
 
-    public retryReceiptProcessing(receiptId: number): Promise<{ ok: boolean }> {
-        return lastValueFrom(this.http.post<{ ok: boolean }>(`${CoinageDataService.API_URL}receipt/${receiptId}/retry`, {}));
+    public retryReceiptProcessing(receiptId: number, fullRestart = false): Promise<{ ok: boolean }> {
+        return lastValueFrom(this.http.post<{ ok: boolean }>(`${CoinageDataService.API_URL}receipt/${receiptId}/retry`, { fullRestart }));
+    }
+
+    public confirmDuplicate(receiptId: number) {
+        return lastValueFrom(this.http.post(`${CoinageDataService.API_URL}receipt/${receiptId}/confirm-duplicate`, {}));
     }
 
     public getAccountMonthlyStats(): Observable<NewMonthlyUserStatsDTO[]> {

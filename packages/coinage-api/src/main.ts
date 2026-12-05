@@ -20,6 +20,7 @@ async function bootstrap() {
     const port = getApiPort((name) => config.get<string>(name));
 
     app.use(helmet());
+    app.enableShutdownHooks();
     app.setGlobalPrefix(globalPrefix);
     app.useGlobalPipes(new ValidationPipe({ transform: true, forbidUnknownValues: false }));
     app.enableCors();

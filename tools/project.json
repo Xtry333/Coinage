@@ -24,7 +24,7 @@
                 "{workspaceRoot}/.dockerignore"
             ],
             "options": {
-                "command": "node --test tools/db-dump.test.cjs tools/docker-images.test.cjs tools/pi-bundle.test.cjs tools/start-pi.test.cjs tools/backup-pi.test.cjs tools/ports.test.cjs tools/verify-production-auth.test.cjs"
+                "command": "node --test tools/db-dump.test.cjs tools/docker-images.test.cjs tools/pi-bundle.test.cjs tools/start-pi.test.cjs tools/backup-pi.test.cjs tools/ports.test.cjs tools/verify-production-auth.test.cjs tools/chatgpt-feasibility.test.cjs"
             }
         },
         "test-compose": {
