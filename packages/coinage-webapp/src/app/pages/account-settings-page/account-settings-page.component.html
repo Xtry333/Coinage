@@ -16,3 +16,17 @@
         }
     </tbody>
 </table>
+
+@if (!appInstall.installed()) {
+    <section class="cg-panel mt-4" aria-labelledby="install-title">
+        <h2 id="install-title">Install Coinage</h2>
+        <p class="mb-3 text-sm">Open Coinage from your home screen. An internet connection is required.</p>
+        @if (appInstall.available() || appInstall.pending()) {
+            <button type="button" class="cg-primary" [disabled]="appInstall.pending()" (click)="appInstall.install()">Install Coinage</button>
+        } @else if (appInstall.isAppleMobile) {
+            <p class="text-sm">In Safari, tap <strong>Share → Add to Home Screen</strong>. Enable <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</p>
+        } @else {
+            <p class="text-sm">In your browser menu, choose <strong>Install app</strong> or <strong>Add to Home screen</strong> if available.</p>
+        }
+    </section>
+}

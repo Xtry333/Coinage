@@ -1,5 +1,5 @@
 import { HTTP_INTERCEPTORS, HttpClientModule } from '@angular/common/http';
-import { NgModule, provideZoneChangeDetection } from '@angular/core';
+import { inject, NgModule, provideEnvironmentInitializer, provideZoneChangeDetection } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
@@ -20,6 +20,7 @@ import { CategoryManagerComponent } from './category-manager/category-manager.co
 import { CreateEditCategoryComponent } from './category-manager/create-edit-category/create-edit-category.component';
 import { CommonComponentsModule } from './components/common-components.module';
 import { LinkedItemOptionsComponent } from './components/linked-items/linked-item-options.component';
+import { AppInstallService } from './core/app-install.service';
 import { CoreModule } from './core/core.module';
 import { DialogNgSelectDirective } from './core/directives/dialog-ng-select.directive';
 import { NumberInputDirective } from './core/directives/number-input.directive';
@@ -120,6 +121,8 @@ Chart.register(zoomPlugin);
         AccountDetailsPage,
     ],
     providers: [
+        // Capture the browser prompt even when the settings page hasn't opened yet.
+        provideEnvironmentInitializer(() => inject(AppInstallService)),
         provideZoneChangeDetection(),
         provideCharts(withDefaultRegisterables()),
         {

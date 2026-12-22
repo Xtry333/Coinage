@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 
 import { AccountDTO } from '@app/interfaces';
 
+import { AppInstallService } from '../../core/app-install.service';
 import { CoinageDataService } from '../../services/coinage.data-service';
 
 @Component({
@@ -12,6 +13,7 @@ import { CoinageDataService } from '../../services/coinage.data-service';
     standalone: false,
 })
 export class AccountSettingsPageComponent implements OnInit {
+    public readonly appInstall = inject(AppInstallService);
     public accounts: AccountDTO[] = [];
 
     public constructor(private readonly dataService: CoinageDataService) {}

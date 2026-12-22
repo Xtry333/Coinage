@@ -11,7 +11,10 @@ export class AppearanceService implements OnDestroy {
     private readonly media = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-color-scheme: dark)') : undefined;
     private readonly sync = () => {
         this.systemDark.set(!!this.media?.matches);
-        if (typeof document !== 'undefined') document.documentElement.classList.toggle('dark', this.palette() === 'dark');
+        if (typeof document === 'undefined') return;
+        const dark = this.palette() === 'dark';
+        document.documentElement.classList.toggle('dark', dark);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#090f1d' : '#f4f5f7');
     };
 
     public constructor() {
