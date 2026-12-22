@@ -231,8 +231,8 @@ body :is(input:not([type='checkbox'], [type='radio'], [type='file'], .ng-input i
     min-height: 44px;
     max-width: 100%;
 }
-body .ng-select {
-    --ng-select-bg: var(--cg-field);
+body .ng-select.ng-select-opened > .ng-select-container {
+    background: var(--cg-field);
 }
 body .ng-select .ng-select-container {
     height: auto;
@@ -241,6 +241,7 @@ body .ng-select.ng-select-single .ng-select-container .ng-value-container .ng-in
     top: 10px;
 }
 body .ng-select .ng-input input {
+    background: transparent;
     color: var(--cg-ink);
 }
 app-tag-selector {
@@ -312,6 +313,10 @@ body .ng-select.ng-select-disabled > .ng-select-container {
     body :is(input, textarea, select, .ng-select) {
         font-size: 16px !important;
     }
+    body .ng-dropdown-panel .ng-dropdown-panel-items {
+        max-height: min(12rem, 40dvh);
+        overscroll-behavior-y: contain;
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -329,17 +334,28 @@ body .ng-select.ng-select-disabled > .ng-select-container {
     .ambient {
         position: fixed;
         inset: 0;
-        height: 100lvh;
+        overflow: clip;
         pointer-events: none;
         z-index: -1;
-        background: radial-gradient(at 18% 0%, #a7c7ff, transparent 58%), radial-gradient(at 98% 90%, #ffb7c8, transparent 56%), #e4ecfc;
+        background-color: #e4ecfc;
+        background-image: radial-gradient(at 18% 0%, #a7c7ff, transparent 58%), radial-gradient(at 98% 90%, #ffb7c8, transparent 56%);
+        background-size: 100% var(--art-height, 100%);
+        background-repeat: no-repeat;
     }
     .dark .ambient {
-        background: radial-gradient(at 24% -8%, #143c87, transparent 55%), radial-gradient(at 102% 80%, #631c42, transparent 55%), #060d20;
+        background-color: #060d20;
+        background-image: radial-gradient(at 24% -8%, #143c87, transparent 55%), radial-gradient(at 102% 80%, #631c42, transparent 55%);
+    }
+    @media (max-width: 720px) {
+        .ambient {
+            /* Crop the artwork when the keyboard opens, keeping its scale tied to the phone width. */
+            --art-height: 200vw;
+            mask-image: linear-gradient(black 180vw, transparent var(--art-height));
+        }
     }
     .ambient svg {
         width: 100%;
-        height: 100%;
+        height: var(--art-height, 100%);
         opacity: 0.42;
     }
     .dark .ambient svg {

@@ -34,7 +34,6 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="originAccount">Origin Account</label>
                         <ng-select
-                            appMobileDropdown
                             [ngModel]="selectedTransferInputs.originAccountId"
                             [required]="embedded && !!(initialData || duplicateOf)"
                             [clearable]="false"
@@ -51,7 +50,6 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="targetAccount">Target Account</label>
                         <ng-select
-                            appMobileDropdown
                             [ngModel]="selectedTransferInputs.targetAccountId ?? contractorTarget"
                             [clearable]="(selectedTransferInputs.targetAccountId ?? null) !== null"
                             [editableSearchTerm]="true"
@@ -67,7 +65,6 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="contractor">Contractor</label>
                         <ng-select
-                            appMobileDropdown
                             #contractorSelect
                             [ngModel]="selectedTransferInputs.contractorId"
                             [clearable]="true"
@@ -86,7 +83,6 @@
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="category">Category</label>
                         <ng-select
-                            appMobileDropdown
                             #categorySelect
                             [(ngModel)]="selectedTransferInputs.categoryId"
                             [clearable]="true"

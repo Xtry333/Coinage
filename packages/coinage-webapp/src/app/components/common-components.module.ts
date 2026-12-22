@@ -14,11 +14,10 @@ import { MoneyAmountComponent } from './money-amount/money-amount.component';
 import { PackagingSelectorComponent } from './packaging-selector/packaging-selector.component';
 import { SectionComponent } from './section/section.component';
 import { TagSelectorComponent } from './tag-selector/tag-selector.component';
-import { MobileDropdownDirective } from '../core/directives/mobile-dropdown.directive';
 import { NumberInputDirective } from '../core/directives/number-input.directive';
 
 @NgModule({
-    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective, MobileDropdownDirective, NumberInputDirective, SectionComponent],
+    imports: [CoreModule, NgSelectModule, FormsModule, BaseChartDirective, NumberInputDirective, SectionComponent],
     declarations: [
         ModalComponent,
         ChartComponent,
@@ -31,7 +30,6 @@ import { NumberInputDirective } from '../core/directives/number-input.directive'
         PackagingSelectorComponent,
     ],
     exports: [
-        MobileDropdownDirective,
         SectionComponent,
         ModalComponent,
         ChartComponent,
