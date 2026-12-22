@@ -1,12 +1,12 @@
 import { DataSource, FindOptionsWhere } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 
-import { ItemDao } from './item.dao';
-import { TransferDao } from './transfer.dao';
 import entities from '../entities/_index';
 import { Item } from '../entities/Item.entity';
 import { Transfer } from '../entities/Transfer.entity';
 import { TemplateNameMapperService } from '../services/template-name-mapper.service';
+import { ItemDao } from './item.dao';
+import { TransferDao } from './transfer.dao';
 
 class MetadataDataSource extends DataSource {
     public prepareMetadata(): Promise<void> {
@@ -28,6 +28,41 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
     });
 
     afterEach(() => jest.restoreAllMocks());
+
+    it('groups matching transfer dates with the same account and tag restrictions and no eager joins', async () => {
+        const repository = source.getRepository(Transfer);
+        const query = repository.createQueryBuilder('t');
+        jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(query);
+        jest.spyOn(query, 'getRawMany').mockResolvedValue([]);
+        await new TransferDao(repository, mapper).getFilteredPeriods({ page: 1, rowsPerPage: 100, accountIds: [7], tagIds: [8], showFlagged: true }, 'week');
+        const [sql, params] = query.getQueryAndParameters();
+        expect(sql).toContain('date_trunc(');
+        expect(sql).toContain('GROUP BY 1');
+        expect(sql).not.toContain('LEFT JOIN');
+        expect(sql).toContain('transfer_tag');
+        expect(sql).toContain('origin_account_id');
+        expect(sql).toContain('target_account_id');
+        expect(params).toEqual(expect.arrayContaining(['week', 7, 8, true]));
+    });
+
+    it('applies ownership independently of account filters to both totals and grouped rows', async () => {
+        const repository = source.getRepository(Transfer);
+        const query = repository.createQueryBuilder('t');
+        jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(query);
+        jest.spyOn(query, 'getRawMany').mockResolvedValue([]);
+        const find = jest.spyOn(repository, 'find').mockResolvedValue([]);
+        const count = jest.spyOn(repository, 'count').mockResolvedValue(0);
+        const dao = new TransferDao(repository, mapper);
+        const params = { page: 1, rowsPerPage: 100, accountIds: [9], userId: 7, showPlanned: true };
+        await dao.getFilteredPeriods(params, 'month');
+        await dao.getAllFilteredPaged(params);
+        await dao.getAllFilteredCount(params);
+        const [sql, bindings] = query.getQueryAndParameters();
+        expect(sql.match(/"user_id" = /g)).toHaveLength(4);
+        expect(bindings.filter((value) => value === 7)).toHaveLength(4);
+        expect(find.mock.calls[0][0]?.where).toEqual(count.mock.calls[0][0]?.where);
+        expect(find.mock.calls[0][0]?.where).toHaveLength(4);
+    });
 
     it('defines composite primary keys and cascade cleanup for both assignment tables', () => {
         for (const [entity, table, ownerId] of [

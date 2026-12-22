@@ -187,7 +187,7 @@ describe('CreateEditTransferComponent', () => {
         expect(save).toHaveBeenCalledWith(expect.objectContaining({ contractorId: 2, targetAccountId: null }));
     });
 
-    it('places direct tags after Date in a single form grid column', async () => {
+    it('places Date alongside Name, full-width tags after Category and the amount inside Summary', async () => {
         const data = TestBed.inject(CoinageDataService);
         TestBed.inject(ActivatedRoute).params = of({});
         jest.spyOn(component, 'todayInputFormat', 'get').mockReturnValue('2026-11-01');
@@ -201,10 +201,12 @@ describe('CreateEditTransferComponent', () => {
 
         const dateField: HTMLElement = fixture.nativeElement.querySelector('#date').parentElement;
         const tagsField: HTMLElement = fixture.nativeElement.querySelector('app-tag-selector').parentElement;
-        expect(tagsField).toBe(dateField.nextElementSibling);
+        expect(dateField.previousElementSibling?.querySelector('#name')).not.toBeNull();
+        expect(tagsField.previousElementSibling?.querySelector('ng-select[name="category"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('form aside #amount')).not.toBeNull();
         expect(tagsField.parentElement).toBe(dateField.parentElement);
-        expect(tagsField.parentElement?.classList.contains('lg:grid-cols-3')).toBe(true);
-        expect(tagsField.classList.contains('col-span-1')).toBe(true);
+        expect(tagsField.parentElement?.classList.contains('fields')).toBe(true);
+        expect(tagsField.classList.contains('wide')).toBe(true);
         expect(tagsField.querySelector('app-tag-badges')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('textarea#description')).toBeNull();
 

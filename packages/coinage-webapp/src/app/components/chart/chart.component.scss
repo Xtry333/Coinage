@@ -4,3 +4,8 @@ header {
     padding: 5px;
     text-align: center;
 }
+
+:host(.monthly) .coinage-chart-container {
+    position: relative;
+    height: clamp(240px, 22vw, 350px);
+}

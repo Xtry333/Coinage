@@ -31,6 +31,7 @@ export namespace MoneyAmountComponentData {
     standalone: false,
 })
 export class MoneyAmountComponent {
+    @Input() public compact = false;
     @Input() public transferData?: MoneyAmountComponentData.TransferData;
     @Input() public transferAccounts?: MoneyAmountComponentData.TransferAccountsData;
 

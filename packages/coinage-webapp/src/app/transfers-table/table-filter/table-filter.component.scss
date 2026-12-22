@@ -3,8 +3,6 @@
     display: inline;
     position: relative;
 
-    // Filter button styling now handled by button-icon component
-
     .filter-popup {
         text-transform: none;
         letter-spacing: normal;
@@ -12,8 +10,8 @@
         position: absolute;
         z-index: 10;
         margin-top: 2px;
-        background-color: white;
-        border: 1px solid #e2e8f0;
+        background-color: var(--cg-panel);
+        border: 1px solid var(--cg-line);
         border-radius: 12px;
         box-shadow: 0 12px 28px rgb(15 23 42 / 12%);
         padding: 16px;
@@ -32,8 +30,8 @@
             height: 38px;
             padding: 8px 12px;
             border-radius: 6px;
-            border: 1px solid #d1d1d1;
-            background: white;
+            border: 1px solid var(--cg-line);
+            background: var(--cg-panel);
             transition:
                 border-color 0.15s ease,
                 box-shadow 0.15s ease;
@@ -52,50 +50,17 @@
             }
         }
 
-        // Text filter styles
         .textbox-with-buttons {
             display: flex;
-            gap: 6px;
             align-items: center;
-
+            gap: 6px;
             input {
-                flex: 1;
-            }
-
-            .inline-filter-buttons {
-                display: inline-flex;
-                gap: 6px;
-
-                .btn {
-                    height: 38px;
-                    padding: 0 12px;
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    border-radius: 6px;
-                    border: 1px solid #d1d1d1;
-                    background: #f8f9fa;
-                    cursor: pointer;
-                    font-weight: 500;
-                    font-size: 13px;
-                    transition: all 0.15s ease;
-                    color: #495057;
-                    text-decoration: none;
-
-                    &:hover {
-                        background: #e9ecef;
-                        border-color: #adb5bd;
-                        color: #212529;
-                    }
-
-                    &:active {
-                        background: #dee2e6;
-                        transform: translateY(1px);
-                    }
-                }
+                min-width: 0;
             }
         }
-
+        .textbox-with-buttons .inline-filter-buttons {
+            margin: 0;
+        }
         // Multi-checkbox filter styles
         .multi-checkbox-filter-container {
             min-width: 220px;
@@ -104,7 +69,7 @@
                 margin: 0 0 12px;
                 font-size: 12px;
                 font-weight: normal;
-                color: #495057;
+                color: var(--cg-ink);
             }
 
             .filter-option-search-container {
@@ -127,7 +92,7 @@
                 min-height: 100px;
                 max-height: 300px;
                 overflow-y: auto;
-                border: 1px solid #e2e8f0;
+                border: 1px solid var(--cg-line);
                 border-radius: 10px;
                 padding: 4px;
 
@@ -151,7 +116,7 @@
                             border-color 0.15s ease;
 
                         &:hover {
-                            background-color: #f1f5f9;
+                            background-color: var(--cg-bg);
                         }
 
                         &:focus-within {
@@ -160,20 +125,20 @@
                         }
 
                         &.is-included {
-                            background-color: #eff6ff;
-                            border-color: #dbeafe;
+                            background-color: color-mix(in srgb, var(--cg-positive) 14%, var(--cg-panel));
+                            border-color: color-mix(in srgb, var(--cg-positive) 14%, var(--cg-panel));
 
                             &:hover {
-                                background-color: #dbeafe;
+                                background-color: color-mix(in srgb, var(--cg-positive) 14%, var(--cg-panel));
                             }
                         }
 
                         &.is-excluded {
-                            background-color: #fff1f2;
+                            background-color: color-mix(in srgb, var(--cg-negative) 14%, var(--cg-panel));
                             border-color: #fecdd3;
 
                             &:hover {
-                                background-color: #ffe4e6;
+                                background-color: color-mix(in srgb, var(--cg-negative) 14%, var(--cg-panel));
                             }
                         }
 
@@ -197,11 +162,11 @@
                             min-width: 0;
                             overflow-wrap: anywhere;
                             font-size: 14px;
-                            color: #495057;
+                            color: var(--cg-ink);
                         }
 
                         &.is-excluded .filter-option-label {
-                            color: #b91c1c;
+                            color: var(--cg-negative);
                         }
 
                         .filter-option-state {
@@ -212,102 +177,97 @@
             }
         }
 
-        // Numeric range styles
-        .numeric-range {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-
-            &::before {
-                content: 'From:';
-                font-size: 13px;
-                color: #6c757d;
-                font-weight: 500;
-            }
-
-            &::after {
-                content: 'To:';
-                font-size: 13px;
-                color: #6c757d;
-                font-weight: 500;
-            }
-
-            input {
-                width: 80px;
-            }
-        }
-
-        // Date range styles
+        .numeric-range,
         .date-range-filter-container {
-            display: flex;
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
             gap: 8px;
             align-items: center;
-
             &::before {
-                content: 'From:';
-                font-size: 13px;
-                color: #6c757d;
-                font-weight: 500;
+                content: 'From';
             }
-
             &::after {
-                content: 'To:';
-                font-size: 13px;
-                color: #6c757d;
-                font-weight: 500;
+                content: 'To';
+                grid-column: 1;
+                grid-row: 2;
             }
-
             input {
-                flex: 1;
-                min-width: 140px;
+                min-width: 0;
             }
         }
-
-        // Filter buttons (Apply/Clear)
-        .filter-buttons {
+        .filter-buttons,
+        .inline-filter-buttons {
             display: flex;
             gap: 8px;
             margin-top: 12px;
-
-            .btn.btn-outline-secondary {
+            button {
+                min-height: 38px;
                 flex: 1;
-                height: 38px;
-                padding: 0 16px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                border-radius: 6px;
-                border: 1px solid #d1d1d1;
-                background: #f8f9fa;
-                cursor: pointer;
-                font-weight: 500;
-                font-size: 14px;
-                transition: all 0.15s ease;
-                color: #495057;
-                text-decoration: none;
-
-                &:hover {
-                    background: #e9ecef;
-                    border-color: #adb5bd;
-                    color: #212529;
-                }
-
-                &:active {
-                    background: #dee2e6;
-                    transform: translateY(1px);
-                }
-
-                &.btn-primary {
-                    background-color: #0d6efd;
-                    border-color: #0d6efd;
-                    color: white;
-
-                    &:hover {
-                        background-color: #0b5ed7;
-                        border-color: #0a58ca;
-                    }
-                }
+                border-radius: 20px;
             }
+            button[type='submit'] {
+                background: var(--cg-action);
+                color: white;
+            }
+        }
+    }
+}
+.labeled {
+    display: inline-block;
+    .filter-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--cg-muted);
+        min-height: 30px;
+        font-weight: 700;
+        &:hover,
+        &.applied,
+        &[aria-expanded='true'] {
+            color: var(--cg-positive);
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+    }
+    .filter-popup {
+        top: 100%;
+        width: min(310px, 100%);
+        min-width: 0;
+        max-height: 60dvh;
+        overflow: auto;
+        color: var(--cg-ink);
+        font-size: 14px;
+        .multi-checkbox-filter-container {
+            min-width: 0;
+        }
+        .filter-option-search-value {
+            min-width: 0;
+        }
+        .textbox-with-buttons {
+            display: block;
+        }
+        .inline-filter-buttons {
+            display: flex;
+        }
+    }
+}
+@container ledger (min-width:960px) {
+    .labeled .filter-popup {
+        width: 310px;
+    }
+}
+@container ledger (max-width:959px) {
+    .labeled {
+        position: static;
+        .filter-trigger {
+            min-height: 36px;
+            border-radius: 18px;
+            padding: 0 10px;
+            background: var(--tint);
+        }
+        .filter-popup:is(.left, .right) {
+            left: 0;
+            right: auto;
         }
     }
 }

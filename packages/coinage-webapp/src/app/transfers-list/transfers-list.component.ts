@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnDestroy, OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { GetFilteredTransfersRequest, Range, TransferDTO } from '@app/interfaces';
 
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PaginationQueryParams } from '../core/pagination/pagination.component';
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
 import { WindowService } from '../core/services/window-service/window-service.service';
 import { CoinageDataService } from '../services/coinage.data-service';
+import { TransferGrouping } from '../transfers-table/transfer-groups';
 import { migrateCachedTransferFilters, TableFilterFields } from '../transfers-table/transfers-table.component';
 
 @Component({
@@ -22,6 +24,18 @@ export class TransfersListComponent implements OnInit, OnDestroy {
     public readonly TRANSFERS_FILTER_CACHE_PATH = 'transfers.list.filters';
 
     public showPage = false;
+    public grouping: TransferGrouping = 'combined';
+    public displayedGrouping: TransferGrouping = 'combined';
+    public readonly modes = ['week', 'month', 'combined'] as const;
+    public failed = false;
+    private pageCount?: number;
+    private requestId = 0;
+    private readonly router = inject(Router);
+    private readonly destroyRef = inject(DestroyRef);
+
+    public changeGrouping(mode: TransferGrouping): void {
+        void this.router.navigate([], { queryParams: { group: mode === 'combined' ? null : mode, page: 1 }, queryParamsHandling: 'merge' });
+    }
 
     public refreshInterval?: ReturnType<typeof setInterval>;
 
@@ -46,10 +60,10 @@ export class TransfersListComponent implements OnInit, OnDestroy {
 
     public ngOnInit(): void {
         this.showPage = false;
-        this.route.queryParams.subscribe((params) => {
+        this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+            this.grouping = params['group'] === 'week' || params['group'] === 'month' ? params['group'] : 'combined';
             const { page, rows } = params as PaginationQueryParams;
-            this.filterParams.page = Number(page ?? this.filterParams.page);
-            this.filterParams.rowsPerPage = Number(rows ?? this.filterParams.rowsPerPage);
+            this.filterParams = { page: Number(page ?? 1), rowsPerPage: Number(rows ?? 100) };
 
             const cachedFilters = this.localStorage.getObject<TableFilterFields>(this.TRANSFERS_FILTER_CACHE_PATH);
             if (cachedFilters) {
@@ -69,22 +83,44 @@ export class TransfersListComponent implements OnInit, OnDestroy {
     }
 
     public ngOnDestroy(): void {
+        this.requestId++;
         if (this.refreshInterval) {
             clearInterval(this.refreshInterval);
             this.refreshInterval = undefined;
         }
     }
 
-    public refreshData() {
-        this.coinageData
-            .getAllFilteredTransfers(this.filterParams)
-            .then((response) => {
-                this.transfers = response.transfers;
-                this.totalCount = response.totalCount;
-            })
-            .finally(() => {
-                this.showPage = true;
-            });
+    public async refreshData(): Promise<void> {
+        const id = ++this.requestId;
+        const mode = this.grouping;
+        const params = { ...this.filterParams };
+        if (mode !== 'combined') params.groupBy = mode;
+        try {
+            const response = await this.coinageData.getAllFilteredTransfers(params);
+            if (id !== this.requestId) return;
+            if (mode !== 'combined' && response.pageCount === undefined) throw new Error('Grouping unavailable');
+            if (mode !== 'combined' && params.page > Math.max(response.pageCount ?? 0, 1)) {
+                this.changeGrouping(mode);
+                return;
+            }
+            this.transfers = response.transfers;
+            this.totalCount = response.totalCount;
+            this.pageCount = response.pageCount;
+            this.displayedGrouping = mode;
+            this.failed = false;
+        } catch {
+            if (id === this.requestId) this.failed = true;
+        } finally {
+            if (id === this.requestId) this.showPage = true;
+        }
+    }
+
+    public applyFilters(filters: TableFilterFields): void {
+        if (this.grouping !== 'combined' && this.filterParams.page !== 1) {
+            this.changeGrouping(this.grouping);
+            return;
+        }
+        this.onPerformFilter(filters);
     }
 
     public onPerformFilter(filterParams: TableFilterFields): void {
@@ -103,7 +139,7 @@ export class TransfersListComponent implements OnInit, OnDestroy {
     }
 
     public get lastPageNumber(): number {
-        return Math.ceil(this.totalCount / this.filterParams.rowsPerPage);
+        return this.pageCount ?? Math.ceil(this.totalCount / this.filterParams.rowsPerPage);
     }
 
     private mapRangeFilterParams(filterParams: TableFilterFields): Range<number> | undefined {

@@ -71,6 +71,21 @@ export class TransferDao extends BaseDao {
         return transfers;
     }
 
+    public getFilteredPeriods(params: GetFilteredTransfersRequest, unit: 'week' | 'month') {
+        // Use the same filter as the rows, without eager joins that could multiply counts.
+        return this.transferRepository
+            .createQueryBuilder('t')
+            .setFindOptions({ where: this.createFilteredFindConditions(params), loadEagerRelations: false })
+            .select('date_trunc(:unit, CAST(t.date AS timestamp))', 'period')
+            .setParameter('unit', unit)
+            .addSelect('CAST(MIN(t.date) AS text)', 'first')
+            .addSelect('CAST(MAX(t.date) AS text)', 'last')
+            .addSelect('COUNT(*)::int', 'size')
+            .groupBy('1')
+            .orderBy('period', 'DESC')
+            .getRawMany<{ first: string; last: string; size: number }>();
+    }
+
     public getAllFilteredCount(params: GetFilteredTransfersRequest): Promise<number> {
         const filter = this.createFilteredFindConditions(params);
 
@@ -127,6 +142,14 @@ export class TransferDao extends BaseDao {
                 filter.isFlagged = true;
             }
             filterArray.push(filter);
+        }
+        const userId = params.userId;
+        if (userId !== undefined) {
+            // Match the visibility of recently edited transfers on both sides of each transfer.
+            return filterArray.flatMap((condition) => [
+                { ...condition, originAccount: { userId: Equal(userId) } },
+                { ...condition, targetAccount: { userId: Equal(userId) } },
+            ]);
         }
         return filterArray.length === 1 ? filterArray[0] : filterArray;
     }

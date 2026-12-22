@@ -1,5 +1,5 @@
 @if (itemsLoaded) {
-    <div class="ml-5">
+    <div class="items-editor">
         <div class="add-items-to-transfer-form">
             <div class="item-input-id">
                 <label class="block text-sm font-medium text-gray-700" for="itemId">Item</label>
@@ -243,7 +243,9 @@
                                 <app-linked-item-options [draft]="linkedItems" [row]="item" [disabled]="saving"></app-linked-item-options>
                             }
                         </div>
-                        <span (click)="onRemoveItemFromList(item)"><fa-icon class="remove-icon" [icon]="removeIcon" [fixedWidth]="true"></fa-icon></span>
+                        <button [disabled]="saving" (click)="onRemoveItemFromList(item)" type="button" aria-label="Remove item">
+                            <fa-icon class="remove-icon" [icon]="removeIcon" [fixedWidth]="true"></fa-icon>
+                        </button>
                     </li>
                 }
             </ol>

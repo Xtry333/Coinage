@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
-import { GetFilteredTransfersRequest, TransferDTO, TransferType } from '@app/interfaces';
+import { FilteredTransfersDTO, GetFilteredTransfersRequest, TransferDTO, TransferType } from '@app/interfaces';
 
 import { CategoryDao } from '../daos/category.dao';
 import { TransferDao } from '../daos/transfer.dao';
@@ -18,6 +18,32 @@ export class TransfersService {
 
     public async getAllFilteredPagedDTO(filter: GetFilteredTransfersRequest): Promise<TransferDTO[]> {
         return (await this.transferDao.getAllFilteredPaged(filter)).map((t) => this.toTransferDTO(t));
+    }
+
+    public async getGroupedPage(filter: GetFilteredTransfersRequest, unit: 'week' | 'month'): Promise<FilteredTransfersDTO> {
+        const periods = await this.transferDao.getFilteredPeriods(filter, unit);
+        const pages: { first: string; last: string; size: number }[] = [];
+        let totalCount = 0;
+        for (const period of periods) {
+            totalCount += period.size;
+            const page = pages.at(-1);
+            if (!page || page.size + period.size > filter.rowsPerPage) {
+                pages.push({ ...period });
+            } else {
+                page.first = period.first;
+                page.size += period.size;
+            }
+        }
+        const current = pages[filter.page - 1];
+        const transfers = current
+            ? await this.getAllFilteredPagedDTO({
+                  ...filter,
+                  page: 1,
+                  rowsPerPage: current.size,
+                  date: { from: new Date(current.first), to: new Date(current.last) },
+              })
+            : [];
+        return { transfers, totalCount, pageCount: pages.length };
     }
 
     public getAllFilteredCount(filter: GetFilteredTransfersRequest): Promise<number> {

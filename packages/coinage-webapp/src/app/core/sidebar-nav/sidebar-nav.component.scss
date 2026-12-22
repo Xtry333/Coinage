@@ -1,105 +1,40 @@
-:host {
-    display: block;
-
-    // Mobile: Fixed positioning and overlay
-    &.fixed {
-        position: fixed;
-        left: 0;
-        top: 3.75rem;
-        bottom: 0;
-        width: 16rem; /* 64 tailwind units = 256px */
-        z-index: 40;
-        transform: translateX(-100%);
-
-        &.show {
-            transform: translateX(0);
-        }
-    }
-
-    // Desktop: Fixed positioning on left side
-    &:not(.fixed) {
-        position: fixed;
-        left: 0;
-        top: 3.75rem;
-        bottom: 0;
-        width: 16rem; /* 64 tailwind units = 256px */
-        z-index: 30;
-    }
-
-    &.hidden:not(.fixed) {
-        transform: translateX(-100%);
-    }
+a {
+    gap: 10px;
 }
-
 .sidebar {
-    height: 100%;
-    width: 100%;
+    padding: 0;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+}
+a[aria-current] {
+    background: var(--cg-action);
+    color: white;
+    font-weight: 700;
+}
+@media (max-width: 1190px) and (min-width: 721px) {
+    h1,
+    a span,
+    .mt-auto .min-w-0,
+    .mt-auto button {
+        display: none;
+    }
+    a {
+        justify-content: center;
+    }
+    a i,
+    img {
+        margin: 0;
+    }
+}
+@media (max-width: 720px) {
+    .sidebar {
+        background: var(--cg-panel);
+        max-height: calc(100dvh - var(--header));
+    }
 }
 
-.sidebar-sticky {
-    height: 100%;
-    overflow: hidden auto;
-    display: flex;
-    flex-direction: column;
+@media (min-width: 721px) {
+    .mobile-search {
+        display: none;
+    }
 }
-
-// .top-nav-container {
-//     display: flex;
-//     align-items: center;
-//     justify-content: center;
-//     background-color: #3a3a3a;
-//     color: white;
-
-//     .datetime {
-//         margin-left: auto;
-//         padding-right: 20px;
-//         .username {
-//             margin-left: 5px;
-//             margin-right: 10px;
-//         }
-//     }
-// }
-
-// nav {
-//     display: flex;
-//     justify-content: center;
-//     align-items: center;
-
-//     .logo {
-//         display: inline-flex;
-//         h1 {
-//             margin-left: 0;
-//         }
-
-//         a {
-//             display: inherit;
-//         }
-//     }
-
-//     ul.nav-list {
-//         margin: 0px 15px;
-//         list-style: none;
-//         padding: 0px 0px;
-//         color: white;
-//         display: inline-flex;
-//         height: 100%;
-//         vertical-align: middle;
-
-//         li {
-//             a,
-//             a:link,
-//             a:visited {
-//                 display: inline-block;
-//                 padding: 25px 10px;
-//                 color: white;
-//                 text-decoration: none;
-//                 cursor: pointer;
-//                 height: 100%;
-//             }
-
-//             &:hover {
-//                 background-color: lighten($color: #3a3a3a, $amount: 5);
-//             }
-//         }
-//     }
-// }

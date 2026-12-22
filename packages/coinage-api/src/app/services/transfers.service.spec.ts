@@ -2,11 +2,11 @@ import { createSpyFromClass, Spy } from 'jest-auto-spies';
 
 import { TransferTypeEnum } from '@app/interfaces';
 
-import { TransfersService } from './transfers.service';
 import { CategoryDao } from '../daos/category.dao';
 import { TransferDao } from '../daos/transfer.dao';
 import { Category } from '../entities/Category.entity';
 import { Transfer } from '../entities/Transfer.entity';
+import { TransfersService } from './transfers.service';
 
 function createMockCategory(id: number, name: string): Category {
     const cat = new Category();
@@ -47,6 +47,31 @@ describe('TransfersService', () => {
 
     it('should be defined', () => {
         expect(service).toBeDefined();
+    });
+
+    it('never splits an oversized period and keeps the remaining periods together', async () => {
+        const periods = [
+            { first: '2026-03-01', last: '2026-03-31', size: 120 },
+            { first: '2026-02-02', last: '2026-02-26', size: 50 },
+            { first: '2026-01-14', last: '2026-01-30', size: 50 },
+        ];
+        transferDao.getFilteredPeriods.mockResolvedValue(periods);
+        transferDao.getAllFilteredPaged.mockResolvedValue([]);
+        const filter = { page: 1, rowsPerPage: 100, tagIds: [12] };
+        expect(await service.getGroupedPage(filter, 'month')).toEqual({ transfers: [], totalCount: 220, pageCount: 2 });
+        expect(transferDao.getAllFilteredPaged).toHaveBeenLastCalledWith({
+            ...filter,
+            rowsPerPage: 120,
+            date: { from: new Date('2026-03-01'), to: new Date('2026-03-31') },
+        });
+        await service.getGroupedPage({ ...filter, page: 2 }, 'month');
+        expect(transferDao.getAllFilteredPaged).toHaveBeenLastCalledWith({ ...filter, date: { from: new Date('2026-01-14'), to: new Date('2026-02-26') } });
+    });
+
+    it('skips fetching rows when no periods match', async () => {
+        transferDao.getFilteredPeriods.mockResolvedValue([]);
+        expect(await service.getGroupedPage({ page: 1, rowsPerPage: 100 }, 'week')).toEqual({ transfers: [], totalCount: 0, pageCount: 0 });
+        expect(transferDao.getAllFilteredPaged).not.toHaveBeenCalled();
     });
 
     describe('.getAllFilteredPagedDTO', () => {

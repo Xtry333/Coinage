@@ -398,6 +398,11 @@ export class CreateEditTransferComponent implements OnInit {
         this.selectedTransferInputs.amount = amount;
     }
 
+    public accountLabel(id: number | null | undefined): string {
+        const account = this.accounts.find((a) => a.id === id);
+        return account ? [account.name, account.currency?.symbol].join(' ') : '—';
+    }
+
     public get currency(): string | undefined {
         return this.accounts.find((account) => account.id === this.selectedTransferInputs.originAccountId)?.currency?.symbol;
     }
@@ -418,6 +423,7 @@ export class CreateEditTransferComponent implements OnInit {
         this.itemsInTransfer = items;
         this.refreshLinkedItems();
         if (this.itemsInTransfer.length === 0) {
+            this.shouldOverrideTotalCostOnChange = false;
             if (!this.duplicateOf) this.categorySelect?.first.handleClearClick();
         } else {
             if (this.selectedTransferInputs.categoryId == undefined && items[0].categoryId !== null) {

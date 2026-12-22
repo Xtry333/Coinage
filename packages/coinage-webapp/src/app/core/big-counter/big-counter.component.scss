@@ -1,4 +1,21 @@
-/* Most styling moved to Tailwind classes in template */
 :host {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--cg-line);
+}
+:host(.featured) {
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20px;
+    min-height: 152px;
+    color: white;
+    border-radius: 18px;
+    background:
+        repeating-radial-gradient(circle at 110% 15%, transparent 0 11px, #ffffff20 12px, transparent 13px), linear-gradient(126deg, #122d87, #2d63fa, #143cbb);
+}
+:host(.featured) strong {
+    font-size: 24px;
 }

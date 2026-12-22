@@ -1,14 +1,37 @@
-<div class="app-money-amount-component">
-    <div class="account-transfer">
-        @if (showAccounts) {
-            <div class="account-label">{{ originAccount }}</div>
+@if (compact) {
+    <span class="compact" [ngClass]="arrowColor">
+        @switch (arrowColor) {
+            @case ('incoming') {
+                <span class="sr-only">Income </span>
+                @if (amount >= 0) {
+                    +
+                }
+            }
+            @case ('outgoing') {
+                <span class="sr-only">Expense </span>
+                @if (amount >= 0) {
+                    −
+                }
+            }
+            @case ('internal') {
+                <span class="sr-only">Internal transfer </span>↔
+            }
         }
-        <div class="arrow-container">
-            <span class="arrow-border amount" [ngClass]="arrowColor">{{ amount | appCurrency: currency }}</span>
-            <span class="currency">{{ currency }}</span>
+        {{ amount | appCurrency: currency }}
+    </span>
+} @else {
+    <div class="app-money-amount-component">
+        <div class="account-transfer">
+            @if (showAccounts) {
+                <div class="account-label">{{ originAccount }}</div>
+            }
+            <div class="arrow-container">
+                <span class="arrow-border amount" [ngClass]="arrowColor">{{ amount | appCurrency: currency }}</span>
+                <span class="currency">{{ currency }}</span>
+            </div>
+            @if (showAccounts) {
+                <div class="account-label">{{ targetAccount }}</div>
+            }
         </div>
-        @if (showAccounts) {
-            <div class="account-label">{{ targetAccount }}</div>
-        }
     </div>
-</div>
+}

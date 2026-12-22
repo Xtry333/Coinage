@@ -1,15 +1,38 @@
-<div class="coinage-app-table-filter" #tableFilterElement>
-    <app-button-icon [icon]="filterIcon" [ariaLabel]="getFilterButtonAriaLabel()" (clicked)="onToggleOpenHide()" size="sm" variant="ghost"></app-button-icon>
+<div class="coinage-app-table-filter" #tableFilterElement [class.labeled]="showLabel" (keydown.escape)="closeOnEscape($event)">
+    @if (showLabel) {
+        <button
+            class="filter-trigger"
+            [attr.aria-expanded]="isPopupDisplayed"
+            [attr.aria-label]="getFilterButtonAriaLabel()"
+            [class.applied]="isFilterApplied"
+            (click)="onToggleOpenHide()"
+            type="button"
+        >
+            {{ filterName
+            }}<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <path d="M2 4H14M4 8H12M6 12H10" />
+            </svg>
+        </button>
+    } @else {
+        <app-button-icon
+            [icon]="filterIcon"
+            [ariaLabel]="getFilterButtonAriaLabel()"
+            (clicked)="onToggleOpenHide()"
+            size="sm"
+            variant="ghost"
+        ></app-button-icon>
+    }
     @if (isPopupDisplayed) {
         <div class="filter-popup" [ngClass]="popupSideClass">
             <form #filterForm="ngForm" (ngSubmit)="onPerformFilter()">
                 @if (filterValue.filterType === FilterType.TextBox) {
-                    <div class="textbox-with-buttons" style="display: flex; gap: 6px; align-items: center">
+                    <div class="textbox-with-buttons">
                         <input
                             class="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                             #autofocusedFilterInput
                             [(ngModel)]="filterValue.value"
                             [autocomplete]="filterDataProvided ? 'off' : ''"
+                            [attr.aria-label]="filterName"
                             list="filterInputValues"
                             name="filterValue"
                         />
@@ -45,6 +68,7 @@
                             [(ngModel)]="filterValue.range.from"
                             [max]="filterValue.range.to ?? null"
                             name="filterRangeFrom"
+                            aria-label="From"
                             type="text"
                             inputmode="decimal"
                             coinageNumber
@@ -57,6 +81,7 @@
                             [(ngModel)]="filterValue.range.to"
                             [min]="filterValue.range.from ?? 0"
                             name="filterRangeTo"
+                            aria-label="To"
                             type="text"
                             inputmode="decimal"
                             coinageNumber
@@ -73,6 +98,7 @@
                             [(ngModel)]="filterValue.range.from"
                             (change)="onChangeFilterRangeFrom()"
                             name="filterDateFrom"
+                            aria-label="From"
                             type="date"
                             autocomplete="off"
                         />
@@ -81,6 +107,7 @@
                             [(ngModel)]="filterValue.range.to"
                             (change)="onChangeFilterRangeTo()"
                             name="filterDateTo"
+                            aria-label="To"
                             type="date"
                             autocomplete="off"
                         />

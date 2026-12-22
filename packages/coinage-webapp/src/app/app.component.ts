@@ -142,6 +142,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
     public onToggleOpenSidebar() {
         this.isSidebarDisplayed = !this.isSidebarDisplayed;
+        if (this.isMobileView && this.isSidebarDisplayed) requestAnimationFrame(() => document.querySelector<HTMLElement>('#sidebarMenu a')?.focus());
     }
 
     @HostListener('window:resize')
@@ -150,14 +151,21 @@ export class AppComponent implements OnInit, OnDestroy {
     }
 
     private checkScreenSize() {
-        this.isMobileView = window.innerWidth < 768;
-        if (this.isMobileView) {
-            this.isSidebarDisplayed = false; // Default to closed on mobile
-        }
+        const mobile = window.innerWidth <= 720;
+        if (mobile !== this.isMobileView) this.isSidebarDisplayed = !mobile;
+        this.isMobileView = mobile;
     }
 
     public get sidebarClasses(): { [key: string]: boolean } {
         return {};
+    }
+
+    @HostListener('window:keydown.escape')
+    public dismissMenu() {
+        if (this.isMobileView && this.isSidebarDisplayed) {
+            this.closeSidebar();
+            document.getElementById('menuToggle')?.focus();
+        }
     }
 
     public closeSidebar(): void {

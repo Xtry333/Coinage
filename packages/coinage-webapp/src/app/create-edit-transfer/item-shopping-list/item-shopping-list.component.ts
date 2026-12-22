@@ -9,6 +9,7 @@ import {
     Output,
     QueryList,
     SimpleChanges,
+    ViewChild,
     ViewChildren,
 } from '@angular/core';
 import { NgModel } from '@angular/forms';
@@ -51,6 +52,10 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
     public searchableItems: ItemWithLastUsedPriceDTO[] = this.allItems;
     public itemsLoading = true;
     public selectedSuggestion?: PurchasePriceSuggestion;
+
+    @ViewChild('itemSelect') public set productPicker(select: NgSelectComponent | undefined) {
+        if (select) queueMicrotask(() => select.focus());
+    }
 
     @ViewChildren('itemSelect') private itemSelect?: QueryList<NgSelectComponent>;
     @ViewChildren('newItemNumber', { read: NumberInputDirective }) private newItemNumbers?: QueryList<NumberInputDirective>;
@@ -161,6 +166,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     public onRemoveItemFromList(item: ShoppingItemDraft): void {
+        this.itemSelect?.first?.focus();
         this.detachChildren(item);
         this.itemList = this.itemList.filter((listItem) => listItem !== item);
         this.emitItemListChanges();

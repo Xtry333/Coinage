@@ -32,7 +32,7 @@ export class BigCounterComponent implements OnChanges, OnDestroy {
         if (!changes['value']) return;
 
         const newTarget = parseFloat(changes['value'].currentValue);
-        if (!this.animate) {
+        if (!this.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
             this.cancelAnimation();
             this.targetValue = newTarget;
             this.startValue = newTarget;

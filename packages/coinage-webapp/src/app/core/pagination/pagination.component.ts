@@ -119,6 +119,7 @@ export class PaginationComponent implements OnInit, OnChanges, OnDestroy {
 
         this.router.navigate([], {
             queryParams,
+            queryParamsHandling: 'merge',
         });
     }
 }

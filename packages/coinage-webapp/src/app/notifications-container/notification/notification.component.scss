@@ -1,90 +1,22 @@
-div.notification {
-    z-index: 99;
-    position: relative;
-    border-radius: 5px;
-    background-color: rgb(252 252 252);
-    border: gray 2px solid;
-    padding: 10px;
-    width: 350px;
-    margin: 5px;
-    overflow: hidden;
-
-    .btn-group {
-        position: absolute;
-        top: 4px;
-        right: 4px;
-
-        .btn-dismiss {
-            display: block;
-            cursor: pointer;
-
-            // padding: 0px 5.5px;
-            text-align: center;
-            border-radius: 5px;
-
-            // border: gray 2px solid;
-            border: 0;
-            width: 21px;
-            height: 21px;
-
-            // &::after {
-            //     content: '\00d7';
-            //     font-size: 19px;
-            //     // line-height: 19px;
-            //     display: inline-block;
-            // }
-
-            &:hover {
-                background-color: lightgray;
-            }
-        }
-
-        .btn-goto {
-            display: block;
-            cursor: pointer;
-
-            // padding: 0px 5.5px;
-            text-align: center;
-            border-radius: 5px;
-            margin-top: 5px;
-
-            // border: gray 2px solid;
-            border: 0;
-            width: 21px;
-            height: 21px;
-
-            // &::after {
-            //     content: '\00d7';
-            //     font-size: 19px;
-            //     // line-height: 19px;
-            //     display: inline-block;
-            // }
-
-            &:hover {
-                background-color: lightgray;
-            }
-        }
-    }
-
-    .title {
-        font-weight: bold;
-    }
-
-    .text {
-        margin-top: 5px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        width: 300px;
-        white-space: pre-line;
-    }
-
-    .error {
-        pre {
-            color: red;
-            background: #dbdbdb;
-            padding: 5px;
-            border-radius: 5px;
-            margin-bottom: 0;
-        }
-    }
+.notification {
+    border: 1px solid var(--cg-line);
+    border-radius: 16px;
+    background: var(--cg-panel);
+    color: var(--cg-ink);
+    box-shadow: 0 10px 24px var(--cg-shadow);
+    width: min(350px, calc(100vw - 24px));
+    padding: 16px;
+    margin: 12px;
+}
+.flex {
+    float: right;
+}
+.title {
+    font-weight: 700;
+}
+.error {
+    color: var(--cg-negative);
+}
+pre {
+    white-space: pre-wrap;
 }

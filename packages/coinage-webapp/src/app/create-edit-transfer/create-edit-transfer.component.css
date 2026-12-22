@@ -1,166 +1,105 @@
-@reference '../../styles.css';
-
-.category-path-list {
-    @apply flex list-none p-0;
-
-    li {
-        @apply mr-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 font-medium text-gray-700;
-
-        + ::before {
-            @apply mr-2 text-gray-500;
-
-            content: '>';
-        }
-    }
+:host {
+    display: block;
+    container-type: inline-size;
 }
-
-.edit-transfer-container {
-    display: flex;
-    width: 100%;
-    background: #f8f9fa;
-    min-height: 100vh;
-    padding: 16px 20px;
-    gap: 24px;
-
-    @media (width <= 768px) {
-        flex-direction: column;
-        padding: 12px 16px;
-        gap: 20px;
-    }
-
-    @media (width <= 480px) {
-        padding: 8px 12px;
-        gap: 16px;
-    }
-
-    .v-divider {
-        background: white;
-        border: 1px solid #d1d1d1;
-        border-radius: 8px;
-        padding: 20px;
-        box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
-        flex: 1;
-
-        input[type='checkbox'] {
-            margin-right: 8px;
-            transform: scale(1.1);
-        }
-
-        label {
-            margin-bottom: 0;
-            font-weight: 500;
-            cursor: pointer;
-            color: #495057;
-        }
-    }
+.editor,
+.fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cg-gap);
 }
-
 form {
-    background: white;
-    border: 1px solid #d1d1d1;
-    border-radius: 8px;
-    padding: 24px;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
-    flex: 1;
-    min-width: 400px;
-
-    @media (width <= 768px) {
-        min-width: auto;
-        padding: 20px;
+    display: contents;
+}
+.fields > * {
+    min-width: 0;
+}
+.wide {
+    grid-column: 1/-1;
+}
+label {
+    font-size: 13px;
+    font-weight: 700;
+}
+textarea {
+    margin-top: 6px;
+}
+aside {
+    align-self: start;
+    order: 1;
+}
+#amount {
+    font-size: 26px;
+    font-weight: 700;
+    padding: 12px;
+}
+dl {
+    margin: 20px 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+}
+dt {
+    color: var(--cg-muted);
+}
+dd {
+    text-align: right;
+    font-weight: 700;
+}
+button {
+    min-height: 44px;
+}
+button[type='submit'],
+.clear-form {
+    width: 100%;
+    border-radius: 24px;
+}
+button[type='submit'] {
+    background: var(--cg-action);
+    justify-content: center;
+    color: white;
+}
+.clear-form {
+    background: var(--cg-pane);
+    border: 1px solid color-mix(in srgb, var(--cg-muted) 50%, transparent);
+    color: var(--cg-ink);
+}
+.clear-form:enabled:hover {
+    background: var(--cg-panel);
+    border-color: var(--cg-positive);
+    color: var(--cg-positive);
+}
+@container (min-width:510px) {
+    .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
-
-.transaction-form {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-
-    > div {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-
-        /* Labels use Tailwind classes for consistent styling. */
-    }
-
-    /* Form inputs use Tailwind classes for consistent styling. */
-
-    .ng-select ::ng-deep {
-        .ng-select-container {
-            height: 38px;
-            border-radius: 6px;
-            border-color: #d1d1d1;
-            box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-            transition:
-                border-color 0.15s ease,
-                box-shadow 0.15s ease;
-
-            .ng-value-container {
-                padding-left: 12px;
-
-                .ng-input {
-                    padding-left: 0;
-                    top: 2px;
-
-                    input {
-                        font-size: 14px;
-                        color: #495057;
-                    }
-                }
-            }
+@media (min-width: 981px) {
+    @container (min-width:820px) {
+        .editor {
+            grid-template-columns: minmax(0, 1fr) 296px;
+            grid-template-rows: auto 1fr;
         }
-
-        &.ng-select-focused:not(.ng-select-opened) {
-            .ng-select-container {
-                border-color: #86b7fe !important;
-                box-shadow: 0 0 0 3px rgb(13 110 253 / 25%) !important;
-            }
-        }
-
-        &.ng-select-opened.ng-select-bottom {
-            .ng-select-container {
-                border-bottom-right-radius: 0;
-                border-bottom-left-radius: 0;
-            }
-        }
-
-        .ng-arrow {
-            border-color: #6c757d transparent transparent;
-        }
-
-        .ng-dropdown-panel {
-            border-color: #d1d1d1;
-            border-radius: 0 0 6px 6px;
-            box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
-
-            &.ng-select-bottom {
-                border-top-color: #d1d1d1;
-            }
-
-            &.ng-select-top {
-                border-bottom-color: #d1d1d1;
-                border-radius: 6px 6px 0 0;
-            }
-
-            .ng-dropdown-panel-items {
-                max-height: 300px;
-
-                .ng-option {
-                    padding: 12px;
-                    color: #495057;
-
-                    &:hover {
-                        background: #f8f9fa;
-                    }
-
-                    &.ng-option-selected {
-                        background: #e7f3ff;
-                        color: #0d6efd;
-                    }
-                }
-            }
+        aside {
+            grid-column: 2;
+            grid-row: 1/3;
         }
     }
-
-    /* Form action buttons use Tailwind classes. */
+}
+@media (min-width: 1191px) {
+    @container (min-width:870px) {
+        .editor {
+            grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr);
+        }
+    }
+}
+@media (min-width: 981px) and (min-height: 720px) {
+    @container (min-width:820px) {
+        aside {
+            position: sticky;
+            top: calc(var(--header) + 16px);
+            max-height: calc(100dvh - var(--header) - 32px);
+            overflow: auto;
+        }
+    }
 }
