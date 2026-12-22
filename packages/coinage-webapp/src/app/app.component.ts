@@ -45,6 +45,8 @@ export class AppComponent implements OnInit, OnDestroy {
     public isTrinketDisplayed = false;
     public isSidebarDisplayed = true; // Default to open on desktop
     public isMobileView = false;
+    public ambientHeight = 0;
+    private ambientWidth = 0;
 
     public constructor(
         private readonly loader: LoadingService,
@@ -154,6 +156,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
     private checkScreenSize() {
         const mobile = window.innerWidth <= 720;
+        // Some mobile browsers resize even the layout viewport for the keyboard.
+        // Keep the largest height at this width until rotation or a window resize.
+        this.ambientHeight = mobile && this.ambientWidth === window.innerWidth ? Math.max(this.ambientHeight, window.innerHeight) : window.innerHeight;
+        this.ambientWidth = window.innerWidth;
         if (mobile !== this.isMobileView) this.isSidebarDisplayed = !mobile;
         this.isMobileView = mobile;
     }

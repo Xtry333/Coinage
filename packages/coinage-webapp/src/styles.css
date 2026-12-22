@@ -231,6 +231,9 @@ body :is(input:not([type='checkbox'], [type='radio'], [type='file'], .ng-input i
     min-height: 44px;
     max-width: 100%;
 }
+body .ng-select {
+    --ng-select-bg: var(--cg-field);
+}
 body .ng-select .ng-select-container {
     height: auto;
 }
@@ -326,6 +329,7 @@ body .ng-select.ng-select-disabled > .ng-select-container {
     .ambient {
         position: fixed;
         inset: 0;
+        height: 100lvh;
         pointer-events: none;
         z-index: -1;
         background: radial-gradient(at 18% 0%, #a7c7ff, transparent 58%), radial-gradient(at 98% 90%, #ffb7c8, transparent 56%), #e4ecfc;
