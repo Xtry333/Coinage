@@ -1,15 +1,15 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChartDataset } from 'chart.js';
-import * as Rx from 'rxjs';
+
 import { finalize } from 'rxjs/operators';
 
 import { NewMonthlyUserStatsDTO, PartialDate, TransferDTO } from '@app/interfaces';
 
-
-import { DashboardCountersComponent } from './dashboard-counters/dashboard-counters.component';
 import { CoinageRoutes } from '../../app-routing/app-routes';
 import { CoinageDataService } from '../../services/coinage.data-service';
 import { DateParserService } from '../../services/date-parser.service';
+import { DashboardCountersComponent } from './dashboard-counters/dashboard-counters.component';
 
 interface UiTotalAmountPerMonth {
     date: string;
@@ -42,35 +42,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
         { data: [], label: 'Balance', type: 'line', order: -1 },
     ];
 
+    public readonly monthlyOptions = { responsive: true, maintainAspectRatio: false, animation: false as const, elements: { line: { tension: 0.3 } } };
     public accountStatsChartLabels: string[] = [];
-
-    // public accountStatsChartOptions: ChartOptions = {
-    //     responsive: true,
-    //     onClick: (event, activeElements) => console.log(activeElements[0]?.datasetIndex, activeElements[0]?.index),
-    //     elements: {
-    //         line: {
-    //             tension: 0.3,
-    //         },
-    //     },
-    //     plugins: {
-    //         // zoom: {
-    //         //     pan: {
-    //         //         enabled: true,
-    //         //         mode: 'xy',
-    //         //     },
-    //         //     zoom: {
-    //         //         wheel: {
-    //         //             enabled: true,
-    //         //         },
-    //         //         overScaleMode: 'y',
-    //         //     },
-    //         //     limits: {
-    //         //         x: { min: 0, max: 2, minRange: 50 },
-    //         //         y: { min: 0, max: 50000, minRange: 50 },
-    //         //     },
-    //         // },
-    //     },
-    // };
 
     public message = '';
     public transactionId = 0;
@@ -79,8 +52,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     public showPage = false;
     public refreshInterval?: ReturnType<typeof setInterval>;
     public averageAmountLimit = 5;
-    public balanceMainAccount = 0;
-    public balanceSecondary = 0;
     public dataOld = false;
 
     @ViewChild(DashboardCountersComponent)
@@ -92,24 +63,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ) {}
 
     public ngOnInit(): void {
-        console.log(this);
-        this.showPage = false;
         this.refreshData();
-        // const data = Rx.zip(this.coinageData.getRecentTransactions(), this.coinageData.getTotalOutcomesPerMonth());
-        // data.pipe(
-        //     finalize(() => {
-        //         this.showPage = true;
-        //     })
-        // ).subscribe((values) => {
-        //     this.lastTransactions = values[0];
-        //     this.totalAmountPerMonth = this.mapToUiOutcome(values[1]);
-        // });
         this.refreshInterval = setInterval(() => this.refreshData(), DashboardComponent.REFRESH_INTERVAL);
-
-        console.log('tests');
-        console.log(new Date());
-        console.log(PartialDate.fromDate(new Date()));
     }
+
+    private readonly destroy = inject(DestroyRef);
+    public statsFailed = false;
+    public recentFailed = false;
+    public recentLoaded = false;
+    private recentPending = false;
+    private statsPending = false;
 
     public ngOnDestroy(): void {
         if (this.refreshInterval) {
@@ -147,32 +110,44 @@ export class DashboardComponent implements OnInit, OnDestroy {
             return;
         }
         this.dataOld = false;
-        Rx.zip(this.coinageData.getRecentTransactions(), this.coinageData.getAccountMonthlyStats(), this.coinageData.getBalanceForActiveAccounts(new Date()))
-            .pipe(
-                finalize(() => {
-                    this.showPage = true;
-                }),
-            )
-            .subscribe(([recentlyEditedTransfers, stats, balance]) => {
-                this.lastTransactions = recentlyEditedTransfers;
-                this.totalAmountPerMonth = this.mapToUiOutcome(stats);
-                const accountData = this.mapAccountData(stats);
-                // this.balanceMainAccount = balance[0].balance;
-                // this.balanceSecondary = balance[1].balance;
-
-                // this.accountStatsChartData.splice(0, this.accountStatsChartData.length);
-                // this.accountStatsChartData = [
-                //     { data: [], label: 'Outcomes', type: 'bar', stack: 'change', barPercentage: 0.33, inflateAmount: 0.33 },
-                //     { data: [], label: 'Incomes', type: 'bar', stack: 'change', barPercentage: 0.33, inflateAmount: 0.33 },
-                //     { data: [], label: 'Balance', type: 'line', order: -1 },
-                // ];
-                this.accountStatsChartData[0].data = this.totalAmountPerMonth.map((item) => item.outcomes).reverse();
-                this.accountStatsChartData[1].data = this.totalAmountPerMonth.map((item) => item.incomes).reverse();
-                this.accountStatsChartData[2].data = this.totalAmountPerMonth.map((item) => item.balance).reverse();
-                this.accountStatsChartLabels = this.totalAmountPerMonth.map((item) => `${item.monthName} ${item.year}`).reverse();
-
-                //accountData.forEach((a) => this.accountStatsChartData.push(a));
-            });
+        if (!this.recentPending) {
+            this.recentPending = true;
+            this.coinageData
+                .getRecentTransactions()
+                .pipe(
+                    takeUntilDestroyed(this.destroy),
+                    finalize(() => (this.recentPending = false)),
+                )
+                .subscribe({
+                    next: (rows) => {
+                        this.lastTransactions = rows;
+                        this.recentLoaded = true;
+                        this.recentFailed = false;
+                    },
+                    error: () => (this.recentFailed = true),
+                });
+        }
+        if (!this.statsPending) {
+            this.statsPending = true;
+            this.coinageData
+                .getAccountMonthlyStats()
+                .pipe(
+                    takeUntilDestroyed(this.destroy),
+                    finalize(() => (this.statsPending = false)),
+                )
+                .subscribe({
+                    error: () => (this.statsFailed = true),
+                    next: (stats) => {
+                        this.showPage = true;
+                        this.statsFailed = false;
+                        this.totalAmountPerMonth = this.mapToUiOutcome(stats);
+                        this.accountStatsChartData[0].data = this.totalAmountPerMonth.map((item) => item.outcomes).reverse();
+                        this.accountStatsChartData[1].data = this.totalAmountPerMonth.map((item) => item.incomes).reverse();
+                        this.accountStatsChartData[2].data = this.totalAmountPerMonth.map((item) => item.balance).reverse();
+                        this.accountStatsChartLabels = this.totalAmountPerMonth.map((item) => `${item.monthName} ${item.year}`).reverse();
+                    },
+                });
+        }
         if (this.countersComponent) {
             this.countersComponent.refreshData();
         }
@@ -196,17 +171,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
             return uiData;
         });
-    }
-
-    private mapAccountData(totalOutcomes: NewMonthlyUserStatsDTO[]) {
-        const accountsData: { data: number[]; label: any }[] = [];
-        totalOutcomes.forEach((monthly) => {
-            monthly.accountStats.forEach((acc) => {
-                accountsData[acc.accountId] ??= { data: [], label: acc.accountId };
-                accountsData[acc.accountId].data.push(acc.balance);
-            });
-        });
-        return accountsData;
     }
 
     private daysInMonth(year: number, month: number): number {

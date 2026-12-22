@@ -1,215 +1,380 @@
-div.transfers-table-container {
-    margin: auto;
-    margin-top: 24px;
-
-    table.transfers-table {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 0;
-        background: white;
-        border-radius: 8px;
-        box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+:host {
+    display: block;
+    min-width: 0;
+}
+.transfers-table-container {
+    container: ledger / inline-size;
+    --divider: color-mix(in srgb, var(--cg-muted) 24%, transparent);
+    --tint: color-mix(in srgb, var(--cg-action) 9%, transparent);
+}
+.options,
+.selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+}
+.options {
+    margin-bottom: 14px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--divider);
+}
+.selection {
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background: var(--tint);
+    color: var(--cg-positive);
+}
+app-applied-filters,
+app-pagination {
+    min-width: 0;
+    max-width: 100%;
+}
+input[type='checkbox'] {
+    cursor: pointer;
+    border-color: var(--cg-muted);
+    background-color: var(--cg-field);
+}
+input[type='checkbox']:is(:checked, :indeterminate) {
+    background-color: var(--cg-action);
+}
+table {
+    width: 100%;
+    border-spacing: 0;
+    border-collapse: separate;
+    table-layout: fixed;
+    text-align: left;
+    color: var(--cg-ink);
+    overflow-wrap: anywhere;
+}
+.filtered {
+    margin-top: 12px;
+}
+caption {
+    text-align: left;
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 12px;
+}
+th,
+td {
+    padding: 14px 8px;
+    vertical-align: middle;
+}
+th {
+    background: var(--tint);
+    padding-block: 10px;
+    font-size: 12px;
+    color: var(--cg-muted);
+    font-weight: 700;
+}
+th:first-child {
+    border-radius: 12px 0 0 12px;
+}
+th:last-child {
+    border-radius: 0 12px 12px 0;
+}
+th.name {
+    width: 23%;
+}
+th.amount {
+    width: 16%;
+}
+th.date {
+    width: 13%;
+}
+th.select {
+    width: 40px;
+}
+.select-label {
+    display: none;
+}
+td {
+    border-bottom: 1px solid var(--divider);
+}
+.transfer-row:hover,
+.transfer-row:focus-within,
+.transfer-row:has(.select :checked) {
+    background: var(--tint);
+}
+.identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+}
+.direction {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: var(--cg-muted);
+    background: color-mix(in srgb, currentColor 11%, transparent);
+    &.expense {
+        color: var(--cg-negative);
+    }
+    &.income {
+        color: var(--cg-positive);
+        transform: rotate(180deg);
+    }
+}
+.planned-icon {
+    margin-left: 6px;
+    color: var(--cg-positive);
+}
+a:hover {
+    color: var(--cg-positive);
+    text-decoration: underline;
+}
+td.date,
+td.contractor,
+td.category,
+td.account {
+    color: var(--cg-muted);
+    font-size: 13px;
+}
+.amount {
+    text-align: right;
+    font-size: 15px;
+}
+th.amount {
+    font-size: 12px;
+}
+.sum-row td {
+    padding-block: 10px;
+    font-weight: 700;
+    border: 0;
+}
+.sum-row span {
+    font-weight: 400;
+    color: var(--cg-muted);
+}
+.outcomes .amount {
+    color: var(--cg-negative);
+}
+.incomes .amount {
+    color: var(--cg-positive);
+}
+.empty-state td {
+    text-align: center;
+    padding: 32px 0;
+    color: var(--cg-muted);
+}
+.today-marker-row td {
+    padding-block: 6px;
+    color: var(--cg-positive);
+    border-color: currentColor;
+    font-size: 12px;
+    font-weight: 700;
+}
+@container ledger (max-width: 959px) {
+    table,
+    tbody,
+    caption {
+        display: block;
+    }
+    thead {
+        display: block;
+        position: relative;
+    }
+    table:not(.filtered) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
         overflow: hidden;
-
-        caption {
-            font-weight: 600;
-            font-size: 18px;
-            padding: 12px;
-            text-align: center;
-            caption-side: top;
-            background: #f8f9fa;
-            border: 1px solid #d1d1d1;
-            border-bottom: 1px solid #d1d1d1;
-            border-top-left-radius: 8px;
-            border-top-right-radius: 8px;
-            margin: 0;
+        clip-path: inset(50%);
+    }
+    thead tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    thead tr th {
+        width: auto !important;
+        padding: 0;
+        background: none;
+    }
+    .select-label {
+        display: inline;
+        font-size: 13px;
+    }
+    .select label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+    }
+    .transfer-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: 'name category account amount' 'name contractor tags date';
+        align-items: center;
+        gap: 5px 12px;
+        padding: 15px 4px;
+        border-bottom: 1px solid var(--divider);
+    }
+    .bulk .transfer-row {
+        grid-template-columns: 24px minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+        grid-template-areas: 'select name category account amount' 'select name contractor tags date';
+    }
+    td {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        border: none;
+    }
+    @each $field in select, name, category, account, contractor, tags, date, amount {
+        .transfer-row .#{$field} {
+            grid-area: $field;
         }
+    }
+    .empty {
+        display: none;
+    }
+    .date {
+        text-align: right;
+    }
+    .today-marker-row,
+    .empty-state,
+    .sum-row {
+        display: block;
+    }
+    .today-marker-row td {
+        border-bottom: 1px solid;
+    }
+    .sum-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .sum-row td {
+        padding: 10px 4px;
+    }
+}
+@container ledger (max-width: 669px) {
+    .table-tools:has(.selection, [aria-label='Applied filters']) {
+        flex-basis: 100%;
+    }
+    .sum-row .amount {
+        flex-shrink: 0;
+        max-width: 48%;
+    }
+    .sum-row td {
+        font-size: 13px;
+    }
 
-        thead tr {
-            background-color: #f8f9fa;
-
-            th {
-                padding: 8px 12px;
-                white-space: nowrap;
-                font-weight: 500;
-                font-size: 12px;
-                text-transform: uppercase;
-                letter-spacing: 0.025em;
-                color: #6b7280;
-                border-right: 1px solid #e9ecef;
-                border-bottom: 1px solid #d1d1d1;
-                border-left: 1px solid #d1d1d1;
-                border-top: 1px solid #d1d1d1;
-
-                span {
-                    display: inline-block;
-                    margin-right: 4px;
-                }
-
-                &:first-child {
-                    border-left: 1px solid #d1d1d1;
-                }
-
-                &:last-child {
-                    border-right: 1px solid #d1d1d1;
-                }
-            }
-        }
-
-        // When there's no caption, header row should have top corners
-        thead:first-child tr:first-child {
-            th {
-                &:first-child {
-                    border-top-left-radius: 8px;
-                }
-
-                &:last-child {
-                    border-top-right-radius: 8px;
-                }
-            }
-        }
-
-        // When caption exists, header has no top corners
-        caption + thead tr:first-child {
-            th {
-                border-top: none;
-
-                &:first-child {
-                    border-top-left-radius: 0;
-                }
-
-                &:last-child {
-                    border-top-right-radius: 0;
-                }
-            }
-        }
-
-        tr.sum-row {
-            background-color: #f8f9fa;
-            font-weight: 600;
-
-            &.top-border {
-                td {
-                    border-top: 3px solid #d1d1d1 !important;
-                }
-            }
-        }
-
-        tr.today-marker-row {
-            border-bottom: 2px solid #0d6efd;
-            height: 0;
-        }
-
-        tbody tr.transfer-row {
-            border-bottom: 1px solid #e9ecef;
-            transition: background-color 0.15s ease;
-
-            &:hover {
-                background-color: #f8f9fa;
-            }
-
-            &:nth-child(even) {
-                background-color: #fdfdfe;
-            }
-
-            &:last-child {
-                border-bottom: none;
-            }
-        }
-
-        // General tbody row styling (including no-data rows)
-        tbody tr {
-            &:last-child {
-                td {
-                    border-bottom: 1px solid #d1d1d1;
-
-                    &:first-child {
-                        border-bottom-left-radius: 8px;
-                    }
-
-                    &:last-child {
-                        border-bottom-right-radius: 8px;
-                    }
-                }
-            }
-        }
-
-        td {
-            padding: 8px 12px;
-            font-size: 14px;
-            border-right: 1px solid #e9ecef;
-            border-left: 1px solid #d1d1d1;
-            vertical-align: middle;
-
-            &:first-child {
-                border-left: 1px solid #d1d1d1;
-            }
-
-            &:last-child {
-                border-right: 1px solid #d1d1d1;
-            }
-
-            &.currency {
-                text-align: right;
-                font-variant-numeric: tabular-nums;
-            }
-
-            &.month-name {
-                text-transform: capitalize;
-            }
-
-            &.nowrap {
-                white-space: nowrap;
-            }
-
-            a {
-                color: #0d6efd;
-                text-decoration: none;
-
-                &:hover {
-                    text-decoration: underline;
-                }
-            }
-        }
-
-        .align-left {
-            text-align: left;
-        }
-
-        .align-right {
-            text-align: right;
-        }
-
-        .planned-icon {
-            margin-left: 8px;
-
-            fa-icon {
-                color: #6c757d;
-            }
-        }
+    .options {
+        gap: 10px 16px;
+        font-size: 13px;
+    }
+    .transfer-row,
+    .bulk .transfer-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+        grid-template-areas: 'name amount' 'category date' 'account contractor' 'tags tags';
+        padding-inline: 0;
+        gap: 5px 8px;
+    }
+    .bulk .transfer-row {
+        grid-template-columns: 20px minmax(0, 1fr) minmax(0, 42%);
+        grid-template-areas: 'select name amount' '. category date' '. account contractor' '. tags tags';
+    }
+    .identity {
+        gap: 6px;
+    }
+    .direction {
+        width: 26px;
+        height: 26px;
+    }
+    td.category,
+    td.account,
+    td.contractor,
+    td.date {
+        font-size: 12px;
+    }
+    td.account,
+    td.category {
+        padding-left: 32px;
+    }
+    .contractor {
+        text-align: right;
+    }
+    td.tags {
+        padding: 3px 0 0 32px;
+    }
+    .amount {
+        font-size: 14px;
+    }
+}
+@container ledger (max-width: 370px) {
+    .direction {
+        display: none;
+    }
+    td.account,
+    td.category,
+    td.tags {
+        padding-left: 0;
+    }
+    .transfer-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    }
+    .bulk .transfer-row {
+        grid-template-columns: 18px minmax(0, 1fr) minmax(0, 44%);
     }
 }
 
-// Responsive design to match items table
-@media (width <= 768px) {
-    div.transfers-table-container {
-        table.transfers-table {
-            font-size: 12px;
-
-            caption {
-                font-size: 16px;
-                padding: 8px;
-            }
-
-            th {
-                padding: 6px 8px;
-                font-size: 10px;
-            }
-
-            td {
-                padding: 6px 8px;
-                font-size: 12px;
-            }
-        }
+.period th {
+    padding: 14px 0 4px;
+    background: transparent;
+}
+.period button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    color: var(--cg-ink);
+    background: var(--cg-pane);
+    padding: 10px 14px;
+    border: 1px solid var(--divider);
+    border-radius: 14px;
+    font-size: 15px;
+    text-align: left;
+    &:enabled:hover {
+        border-color: var(--cg-positive);
+    }
+    &:disabled {
+        opacity: 1;
+        cursor: default;
+    }
+    &[aria-expanded='false'] svg {
+        transform: rotate(-90deg);
+    }
+    svg {
+        color: var(--cg-positive);
+        flex: none;
+    }
+}
+.period .count {
+    margin-left: auto;
+    color: var(--cg-muted);
+    font-weight: 400;
+    font-size: 12px;
+    white-space: nowrap;
+}
+@container ledger (max-width:959px) {
+    .period,
+    .period th {
+        display: block;
+    }
+}
+@container ledger (max-width:390px) {
+    .period button {
+        gap: 6px;
+        padding: 8px;
+        font-size: 13px;
     }
 }

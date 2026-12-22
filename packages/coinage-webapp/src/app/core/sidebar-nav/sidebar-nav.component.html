@@ -1,26 +1,43 @@
-<nav class="sidebar border-r border-gray-200 bg-white shadow-sm" id="sidebarMenu">
+<nav class="sidebar cg-panel" id="sidebarMenu">
     <div class="sidebar-sticky sticky top-0 pt-6">
         <!-- App Logo/Title -->
-        <div class="border-b border-gray-200 px-6 pb-6">
+        <div class="border-b border-gray-200 px-4 pb-6">
             <div class="flex items-center">
                 <img class="mr-3 w-10" [src]="logo" alt="Coinage" />
                 <h1 class="text-xl font-bold text-gray-900">{{ title }}</h1>
             </div>
         </div>
 
-        <!-- Navigation Links -->
+        <div class="px-3 mobile-search">
+            <app-search /><time>{{ dateTime }}</time>
+        </div>
         <div class="px-3 py-6">
             <ul class="space-y-1">
                 @for (link of links; track link) {
                     <li>
                         <a
                             class="group flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors duration-200 hover:bg-gray-100 hover:text-gray-900"
+                            [title]="link.text"
+                            [attr.aria-label]="link.text"
                             [routerLink]="link.url"
                             (click)="onLinkClicked()"
                             routerLinkActive="bg-primary-50 border-primary-200 text-primary-700 border"
                             ariaCurrentWhenActive="page"
                         >
-                            <i class="pointer-events-none mr-3 text-lg group-hover:text-gray-900" [class]="link.icon"></i>
+                            <svg
+                                class="shrink-0"
+                                width="20"
+                                height="20"
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path [attr.d]="link.icon" />
+                            </svg>
                             <span>{{ link.text }}</span>
                         </a>
                     </li>
@@ -33,16 +50,19 @@
             <div class="border-t border-gray-200 pt-6">
                 <div class="rounded-lg bg-gray-50 p-3">
                     <div class="flex items-center">
-                        <img class="mr-3 h-8 w-8 rounded-full border-2 border-white shadow-sm" [src]="avatarLink" alt="User Avatar" />
+                        <img
+                            class="mr-3 h-8 w-8 rounded-full border-2 border-white shadow-sm"
+                            [src]="avatarLink"
+                            [hidden]="avatarUnavailable"
+                            (error)="avatarUnavailable = true"
+                            alt="User Avatar"
+                        />
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-sm font-medium text-gray-900">
                                 {{ username | ifNull: 'User' }}
                             </p>
                             <p class="truncate text-xs text-gray-500">Online</p>
                         </div>
-                        <button class="text-gray-400 transition-colors duration-200 hover:text-gray-600">
-                            <i class="bi-three-dots-vertical"></i>
-                        </button>
                     </div>
                 </div>
             </div>

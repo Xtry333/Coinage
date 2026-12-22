@@ -1,4 +1,10 @@
-/* Most styling moved to Tailwind classes in template */
 :host {
     display: block;
+}
+h2:not(:first-child) {
+    margin-top: 24px;
+}
+button {
+    color: var(--cg-positive);
+    text-decoration: underline;
 }

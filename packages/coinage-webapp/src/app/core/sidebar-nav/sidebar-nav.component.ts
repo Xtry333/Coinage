@@ -19,6 +19,7 @@ interface UiNavLink {
     standalone: false,
 })
 export class SidebarNavComponent implements OnInit {
+    public avatarUnavailable = false;
     public title = 'Coinage';
 
     public userIcon = faUser;
@@ -34,15 +35,15 @@ export class SidebarNavComponent implements OnInit {
     @Output() public linkClicked = new EventEmitter<void>();
 
     public links: UiNavLink[] = [
-        { text: 'Dashboard', icon: 'bi-house-door', url: CoinageRoutes.DashboardPage.getUrl({}) },
-        { text: 'Transfers', icon: 'bi-card-list', url: CoinageRoutes.TransfersListPage.getUrl({}) },
-        { text: 'Items', icon: 'bi-box', url: CoinageRoutes.ItemsListPage.getUrl({}) },
-        { text: 'Categories', icon: 'bi-tag', url: CoinageRoutes.CategoryManagerPage.getUrl({}) },
-        { text: 'Account 1', icon: 'bi-wallet', url: CoinageRoutes.AccountDetailsPage.getUrl({ id: 1 }) },
-        { text: 'Add Transfer', icon: 'bi-plus', url: CoinageRoutes.CreateTransferPage.getUrl({}) },
-        { text: 'Add Receipt', icon: 'bi-plus', url: CoinageRoutes.CreateMultipleTransfersPage.getUrl({}) },
-        { text: 'Upload Receipt', icon: 'bi-upload', url: CoinageRoutes.ReceiptUploadPage.getUrl({}) },
-        { text: 'Account Settings', icon: 'bi-person', url: CoinageRoutes.ManageAccountsPage.getUrl({}) },
+        { text: 'Dashboard', icon: 'M2 11L12 3L22 11M5 9V21H19V9', url: CoinageRoutes.DashboardPage.getUrl({}) },
+        { text: 'Transfers', icon: 'M3 8H21L16 3M21 16H3L8 21', url: CoinageRoutes.TransfersListPage.getUrl({}) },
+        { text: 'Items', icon: 'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22', url: CoinageRoutes.ItemsListPage.getUrl({}) },
+        { text: 'Categories', icon: 'M3 3H12L22 13L13 22L3 12ZM8 8H9', url: CoinageRoutes.CategoryManagerPage.getUrl({}) },
+        { text: 'Account 1', icon: 'M3 6H21V20H3ZM3 6L17 2V6M21 11H15V15H21', url: CoinageRoutes.AccountDetailsPage.getUrl({ id: 1 }) },
+        { text: 'Add Transfer', icon: 'M12 4V20M4 12H20', url: CoinageRoutes.CreateTransferPage.getUrl({}) },
+        { text: 'Add Receipt', icon: 'M5 3H19V21L15 19L12 21L9 19L5 21ZM8 8H16M8 12H16', url: CoinageRoutes.CreateMultipleTransfersPage.getUrl({}) },
+        { text: 'Upload Receipt', icon: 'M3 16V21H21V16M12 16V3L6 9M12 3L18 9', url: CoinageRoutes.ReceiptUploadPage.getUrl({}) },
+        { text: 'Account Settings', icon: 'M8 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21a8 7 0 0 1 16 0', url: CoinageRoutes.ManageAccountsPage.getUrl({}) },
     ];
 
     @ViewChild('dropdownUserMenuComponent')

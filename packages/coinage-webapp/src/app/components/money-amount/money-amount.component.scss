@@ -101,3 +101,14 @@ $incoming-arrow-color: #69cb7e;
         // padding-bottom: 4px;
     }
 }
+
+.compact {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    &.outgoing {
+        color: var(--cg-negative);
+    }
+    &.incoming {
+        color: var(--cg-positive);
+    }
+}

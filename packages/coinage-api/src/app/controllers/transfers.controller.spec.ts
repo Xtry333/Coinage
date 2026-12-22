@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
-import { TransfersController } from './transfers.controller';
 import { PartialProvider } from '../../test/partial-provider';
 import { AuthService } from '../auth/auth.service';
 import { AccountDao } from '../daos/account.dao';
@@ -16,8 +15,9 @@ import { AccountBalanceService } from '../services/account-balance.service';
 import { AuthGuard } from '../services/auth.guard';
 import { DateParserService } from '../services/date-parser.service';
 import { EtherealTransferService } from '../services/ethereal-transfer.service';
-import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { TransfersService } from '../services/transfers.service';
+import { SaveTransfersService } from '../services/transfers/save-transfers.service';
+import { TransfersController } from './transfers.controller';
 
 describe('TransfersController', () => {
     let controller: TransfersController;
@@ -46,6 +46,7 @@ describe('TransfersController', () => {
         };
         transfersService = {
             getAllFilteredPagedDTO: jest.fn(),
+            getGroupedPage: jest.fn(),
             getAllFilteredCount: jest.fn(),
             getRecentTransfersForUserDTO: jest.fn(),
         };
@@ -116,6 +117,18 @@ describe('TransfersController', () => {
     });
 
     describe('.getAllFilteredTransfers', () => {
+        it('uses the authenticated user for grouped, combined and batch queries', async () => {
+            await controller.getAllFilteredTransfers(mockUserId, { page: 1, rowsPerPage: 10, groupBy: 'week', userId: 0 });
+            expect(transfersService.getGroupedPage).toHaveBeenCalledWith(expect.objectContaining({ userId: mockUserId }), 'week');
+            await controller.getAllFilteredTransfers(mockUserId, { page: 1, rowsPerPage: 10 });
+            await controller.getAllTransfersFilteredMonthly(mockUserId, { page: 1, rowsPerPage: 10 });
+            for (const method of [transfersService.getAllFilteredPagedDTO, transfersService.getAllFilteredCount]) {
+                expect(method).toHaveBeenCalledTimes(2);
+                expect(method).toHaveBeenNthCalledWith(1, expect.objectContaining({ userId: mockUserId }));
+                expect(method).toHaveBeenNthCalledWith(2, expect.objectContaining({ userId: mockUserId }));
+            }
+        });
+
         it('should normalize page to 1 when page is 0 or negative', async () => {
             const filter = { page: 0, rowsPerPage: 10, userId: null } as any;
             (transfersService.getAllFilteredPagedDTO as jest.Mock).mockResolvedValue([]);

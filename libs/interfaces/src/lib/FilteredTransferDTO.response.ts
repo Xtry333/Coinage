@@ -8,6 +8,8 @@ export class FilteredTransfersDTO {
     @Type(() => TransferDTO) public transfers!: TransferDTO[];
 
     public totalCount!: number;
+    /** Grouped pages keep each calendar period intact, even beyond rowsPerPage. */
+    public pageCount?: number;
 }
 
 export class TransferDTO {

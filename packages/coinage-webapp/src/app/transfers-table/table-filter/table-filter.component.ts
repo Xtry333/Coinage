@@ -99,6 +99,7 @@ export class TableFilterComponent implements OnInit {
     private tableFilterElement!: ElementRef<HTMLInputElement>;
     @ViewChild('filterForm') private filterForm?: NgForm;
 
+    @Input() public showLabel = false;
     @Input() public popupSide = PopupSide.ToRight;
     @Input() public filterType = FilterType.TextBox;
     @Input() public filterName!: string;
@@ -190,6 +191,13 @@ export class TableFilterComponent implements OnInit {
                 this.onToggleOpenHide();
             }
         }
+    }
+
+    public closeOnEscape(event: Event): void {
+        if (!this.isPopupDisplayed) return;
+        event.stopPropagation();
+        this.onToggleOpenHide();
+        this.tableFilterElement.nativeElement.querySelector('button')?.focus();
     }
 
     public onToggleOpenHide(): void {

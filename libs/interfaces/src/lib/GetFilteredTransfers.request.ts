@@ -1,10 +1,13 @@
-import { IsArray, IsInt, IsOptional, Min } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsOptional, Min } from 'class-validator';
 
-import { Range } from './interfaces';
 import { TransferTypeEnum } from '../model/TransferDetails.dto.response';
 import { PagedRequest } from '../partial/Paged.request';
+import { Range } from './interfaces';
 
 export class GetFilteredTransfersRequest extends PagedRequest {
+    @IsOptional()
+    @IsIn(['week', 'month'])
+    public groupBy?: 'week' | 'month';
     public transferIds?: number[];
     public name?: string;
     public amount?: Range<number>;

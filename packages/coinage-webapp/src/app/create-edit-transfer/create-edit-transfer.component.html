@@ -1,8 +1,12 @@
 @if (showPage) {
-    <div class="bg-gray-50 p-4 sm:ml-auto md:px-4">
-        <app-section header="Transfer Form">
-            <form class="space-y-6" #transferForm="ngForm" (ngSubmit)="onClickSaveTransfer()">
-                <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+    @if (!embedded || (!duplicateOf && !initialData)) {
+        <h1 class="cg-title">{{ editMode ? 'Edit Transfer' : 'Add Transfer' }}</h1>
+    }
+    <div class="editor">
+        <form #transferForm="ngForm" (ngSubmit)="onClickSaveTransfer()">
+            <section class="cg-panel">
+                <h2>Transfer details</h2>
+                <div class="fields">
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="name">Name</label>
                         <input
@@ -17,77 +21,15 @@
                         />
                     </div>
                     <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700" for="amount">Transfer amount</label>
+                        <label class="block text-sm font-medium text-gray-700" for="date">Date</label>
                         <input
                             class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="amount"
-                            [(ngModel)]="transferAmount"
-                            [min]="0"
-                            name="amount"
-                            type="text"
-                            inputmode="decimal"
-                            coinageNumber
-                            numberPrecision="2"
+                            id="date"
+                            [(ngModel)]="selectedTransferInputs.date"
+                            name="date"
+                            type="date"
                             required
-                            autocomplete="off"
-                            placeholder="0.00"
                         />
-                        @if (!isTransferAmountValid || transferForm.controls['amount']?.invalid) {
-                            <p class="text-sm text-red-700" role="alert">
-                                Transfer amount must be zero or positive, with at most two decimal places. Use an explicit refund for returns.
-                            </p>
-                        }
-                        @if (shouldDisplayShoppingList) {
-                            <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | appCurrency: currency ?? 'PLN' }}</p>
-                            <div class="flex items-center">
-                                <input
-                                    class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                    id="overrideTotalCostOnChange"
-                                    [ngModel]="shouldOverrideTotalCostOnChange"
-                                    (ngModelChange)="changeAutoUpdateAmount($event)"
-                                    name="overrideTotalCostOnChange"
-                                    type="checkbox"
-                                />
-                                <label class="ml-2 text-xs text-gray-600" for="overrideTotalCostOnChange">Auto-update from items</label>
-                            </div>
-                        }
-                    </div>
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700" for="category">Category</label>
-                        <ng-select
-                            #categorySelect
-                            [(ngModel)]="selectedTransferInputs.categoryId"
-                            [clearable]="true"
-                            [required]="true"
-                            [editableSearchTerm]="true"
-                            [items]="categories"
-                            [addTag]="onAddNewCategory.bind(this)"
-                            (change)="onChangeCategory()"
-                            name="category"
-                            labelForId="category"
-                            bindValue="id"
-                            bindLabel="name"
-                            addTagText="Add category"
-                        >
-                        </ng-select>
-                    </div>
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700" for="contractor">Contractor</label>
-                        <ng-select
-                            #contractorSelect
-                            [ngModel]="selectedTransferInputs.contractorId"
-                            [clearable]="true"
-                            [editableSearchTerm]="true"
-                            [items]="contractors"
-                            [addTag]="onAddNewContractor.bind(this)"
-                            (ngModelChange)="changeContractor($event)"
-                            name="contractor"
-                            labelForId="contractor"
-                            bindValue="id"
-                            bindLabel="name"
-                            addTagText="Add contractor"
-                        >
-                        </ng-select>
                     </div>
                     <div class="space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="originAccount">Origin Account</label>
@@ -121,17 +63,43 @@
                         </ng-select>
                     </div>
                     <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700" for="date">Date</label>
-                        <input
-                            class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="date"
-                            [(ngModel)]="selectedTransferInputs.date"
-                            name="date"
-                            type="date"
-                            required
-                        />
+                        <label class="block text-sm font-medium text-gray-700" for="contractor">Contractor</label>
+                        <ng-select
+                            #contractorSelect
+                            [ngModel]="selectedTransferInputs.contractorId"
+                            [clearable]="true"
+                            [editableSearchTerm]="true"
+                            [items]="contractors"
+                            [addTag]="onAddNewContractor.bind(this)"
+                            (ngModelChange)="changeContractor($event)"
+                            name="contractor"
+                            labelForId="contractor"
+                            bindValue="id"
+                            bindLabel="name"
+                            addTagText="Add contractor"
+                        >
+                        </ng-select>
                     </div>
-                    <div class="col-span-1 min-w-0 space-y-2">
+                    <div class="space-y-2">
+                        <label class="block text-sm font-medium text-gray-700" for="category">Category</label>
+                        <ng-select
+                            #categorySelect
+                            [(ngModel)]="selectedTransferInputs.categoryId"
+                            [clearable]="true"
+                            [required]="true"
+                            [editableSearchTerm]="true"
+                            [items]="categories"
+                            [addTag]="onAddNewCategory.bind(this)"
+                            (change)="onChangeCategory()"
+                            name="category"
+                            labelForId="category"
+                            bindValue="id"
+                            bindLabel="name"
+                            addTagText="Add category"
+                        >
+                        </ng-select>
+                    </div>
+                    <div class="wide min-w-0 space-y-2">
                         <label class="block text-sm font-medium text-gray-700" for="transferTags">Direct tags</label>
                         <app-tag-selector
                             [(tagIds)]="selectedTransferInputs.tagIds"
@@ -162,7 +130,59 @@
                         ></textarea>
                     </div>
                 }
-
+            </section>
+            <aside class="cg-panel">
+                <h2>Summary</h2>
+                <div class="space-y-2">
+                    <label class="block text-sm font-medium text-gray-700" for="amount">Transfer amount {{ currency }}</label>
+                    <input
+                        class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
+                        id="amount"
+                        [(ngModel)]="transferAmount"
+                        [attr.aria-invalid]="!isTransferAmountValid || transferForm.controls['amount']?.invalid"
+                        [min]="0"
+                        aria-describedby="amountHelp"
+                        name="amount"
+                        type="text"
+                        inputmode="decimal"
+                        coinageNumber
+                        numberPrecision="2"
+                        required
+                        autocomplete="off"
+                        placeholder="0.00"
+                    />
+                    @if (!isTransferAmountValid || transferForm.controls['amount']?.invalid) {
+                        <p class="text-sm text-red-700" id="amountHelp" role="alert">
+                            Transfer amount must be zero or positive, with at most two decimal places. Use an explicit refund for returns.
+                        </p>
+                    }
+                    @if (shouldDisplayShoppingList) {
+                        <p class="text-sm text-gray-600">Signed item subtotal: {{ signedItemsTotal | appCurrency: currency ?? 'PLN' }}</p>
+                        <div class="flex items-center">
+                            <input
+                                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                id="overrideTotalCostOnChange"
+                                [ngModel]="shouldOverrideTotalCostOnChange"
+                                (ngModelChange)="changeAutoUpdateAmount($event)"
+                                name="overrideTotalCostOnChange"
+                                type="checkbox"
+                            />
+                            <label class="ml-2 text-xs text-gray-600" for="overrideTotalCostOnChange">Auto-update from items</label>
+                        </div>
+                    }
+                </div>
+                <dl>
+                    <dt>From</dt>
+                    <dd>{{ accountLabel(selectedTransferInputs.originAccountId) }}</dd>
+                    <dt>To</dt>
+                    <dd>
+                        {{
+                            selectedTransferInputs.targetAccountId === null || selectedTransferInputs.targetAccountId === undefined
+                                ? 'Contractor'
+                                : accountLabel(selectedTransferInputs.targetAccountId)
+                        }}
+                    </dd>
+                </dl>
                 <!-- Action Buttons -->
                 @if (saveError) {
                     <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
@@ -176,18 +196,13 @@
                         @if (duplicateOf) {
                             <span>{{ saving ? 'Saving…' : 'Save duplicate' }}</span>
                         } @else if (editMode) {
-                            <span>Save Changes</span>
+                            <span>{{ saving ? 'Saving…' : 'Save Changes' }}</span>
                         } @else {
-                            <span>Create Transfer</span>
+                            <span>{{ saving ? 'Saving…' : 'Create Transfer' }}</span>
                         }
                     </button>
                     @if (!editMode && !duplicateOf) {
-                        <button
-                            class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
-                            [disabled]="saving"
-                            (click)="clearInputData()"
-                            type="button"
-                        >
+                        <button class="clear-form px-4 py-2 text-sm font-medium transition-colors" [disabled]="saving" (click)="clearInputData()" type="button">
                             Clear Form
                         </button>
                     }
@@ -208,12 +223,12 @@
                         </button>
                     }
                 </div>
-            </form>
-        </app-section>
-
+            </aside>
+        </form>
         <!-- Shopping List Section -->
         @if (!shouldDisplayShoppingList) {
-            <app-section class="mt-6" header="Transfer Items">
+            <section class="cg-panel">
+                <h2>Transfer items</h2>
                 <div class="py-4 text-center">
                     <div class="mb-4">
                         <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -238,10 +253,11 @@
                         Add Itemized Details
                     </button>
                 </div>
-            </app-section>
+            </section>
         }
         @if (shouldDisplayShoppingList) {
-            <app-section class="mt-6" header="Transfer Items">
+            <section class="cg-panel">
+                <h2>Transfer items</h2>
                 @if (linkedItems.loading) {
                     <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
                 } @else if (linkedItems.error) {
@@ -258,7 +274,7 @@
                     [saving]="saving"
                     (itemListChanged)="onItemListChanged($event)"
                 ></app-item-shopping-list>
-            </app-section>
+            </section>
         }
     </div>
 } @else if (duplicateOf) {

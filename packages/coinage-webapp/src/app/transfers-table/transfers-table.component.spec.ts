@@ -52,6 +52,17 @@ describe('TransferTableComponent', () => {
         jest.restoreAllMocks();
     });
 
+    it('keeps only visible bulk selections after a page or grouping change', () => {
+        component.selectedTransferIds = new Set([1, 2]);
+        const visible = { ...component.dummyTransfer, id: 2, isTodayMarkerRow: false };
+        component.transfers = [visible];
+        component.ngOnChanges();
+        expect([...component.selectedTransferIds]).toEqual([2]);
+        component.transfers = [];
+        component.ngOnChanges();
+        expect(component.selectedTransferIds.size).toBe(0);
+    });
+
     it('should create', () => {
         fixture.detectChanges();
         expect(component).toBeTruthy();
@@ -352,7 +363,7 @@ describe('TransfersTableComponent bulk edit mode persistence', () => {
     const storedKey = CoinageStorageService.KEY_BOOLEAN_TEMPLATE(key);
 
     function createTable(): TransfersTableComponent {
-        const table = new TransfersTableComponent({} as CoinageDataService, new CoinageStorageService());
+        const table = TestBed.runInInjectionContext(() => new TransfersTableComponent({} as CoinageDataService, new CoinageStorageService()));
         table.transfers = [];
         table.showTodayMarker = false;
         table.enableBulkActions = true;

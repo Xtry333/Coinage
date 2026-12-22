@@ -12,9 +12,9 @@ import { AccountBalanceService } from '../services/account-balance.service';
 import { AuthGuard, RequestingUser } from '../services/auth.guard';
 import { DateParserService } from '../services/date-parser.service';
 import { EtherealTransferService } from '../services/ethereal-transfer.service';
+import { TransfersService } from '../services/transfers.service';
 import { SaveTransfersService } from '../services/transfers/save-transfers.service';
 import { transferExpenseAmount } from '../services/transfers/transfer-amount';
-import { TransfersService } from '../services/transfers.service';
 
 @UseGuards(AuthGuard)
 @Controller('transfers')
@@ -47,6 +47,12 @@ export class TransfersController {
             filterParams.accountIds = filterParams.accountIds !== undefined ? [...filterParams.accountIds, ...userAccountIds] : userAccountIds;
         }
 
+        // Account filters narrow results, but only the authenticated user determines visibility.
+        filterParams.userId = userId;
+        if (filterParams.groupBy === 'week' || filterParams.groupBy === 'month') {
+            return this.transfersService.getGroupedPage(filterParams, filterParams.groupBy);
+        }
+
         const pagedTransfersDTOs = await this.transfersService.getAllFilteredPagedDTO(filterParams);
         const totalCount = await this.transfersService.getAllFilteredCount(filterParams);
 
@@ -70,6 +76,7 @@ export class TransfersController {
             filterParams.accountIds = filterParams.accountIds !== undefined ? [...filterParams.accountIds, ...userAccountIds] : userAccountIds;
         }
 
+        filterParams.userId = userId;
         const pagedTransfersDTOs = await this.transfersService.getAllFilteredPagedDTO(filterParams);
         const totalCount = await this.transfersService.getAllFilteredCount(filterParams);
 

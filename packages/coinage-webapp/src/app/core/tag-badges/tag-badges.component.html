@@ -1,9 +1,9 @@
-<span class="inline-flex flex-wrap gap-1">
+<span class="inline-flex max-w-full min-w-0 flex-wrap gap-1">
     @for (tag of displayedTags; track tag.id) {
         <span
-            class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium"
-            [style.background-color]="tag.color ? tag.color + '20' : '#e5e7eb'"
-            [style.color]="tag.color || '#374151'"
+            class="inline-flex max-w-full min-w-0 items-center rounded-full px-2 py-1 text-xs font-medium"
+            [style.background-color]="tag.color ? tag.color + '20' : 'color-mix(in srgb, var(--cg-muted) 13%, transparent)'"
+            [style.color]="tag.color ? 'color-mix(in srgb, ' + tag.color + ' 35%, var(--cg-ink))' : 'var(--cg-ink)'"
             [title]="title(tag)"
         >
             {{ tag.name }}

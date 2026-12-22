@@ -36,8 +36,16 @@ export class ModalComponent implements OnInit, OnChanges {
         }
     }
 
+    private opener?: HTMLElement;
     public ngOnChanges(changes: SimpleChanges): void {
+        if (changes['isDisplayed']?.currentValue) {
+            this.opener = document.activeElement as HTMLElement;
+            requestAnimationFrame(() => {
+                if (this.isDisplayed) this.modalElement?.querySelector('button')?.focus();
+            });
+        }
         if (changes['isDisplayed'] && changes['isDisplayed'].currentValue === false && changes['isDisplayed'].previousValue === true) {
+            this.opener?.focus();
             if (!this.centered) {
                 this.modalElement.style.left = this.getPageWidth() - 400 + 'px';
                 this.modalElement.style.top = '35px';

@@ -1,6 +1,6 @@
 import { formatDate } from '@angular/common';
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, OnInit, Output, QueryList, ViewChildren } from '@angular/core';
-import { IconDefinition, faEdit, faFlagCheckered, faReceipt, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { ChangeDetectionStrategy, Component, EventEmitter, inject, Input, LOCALE_ID, OnChanges, OnInit, Output, QueryList, ViewChildren } from '@angular/core';
+import { faEdit, faFlagCheckered, faReceipt, faTrash, IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import * as Rx from 'rxjs';
 
 import { TransferDTO, TransferType, TransferTypeEnum } from '@app/interfaces';
@@ -21,6 +21,8 @@ import {
     PopupSide,
     TableFilterComponent,
 } from './table-filter/table-filter.component';
+
+import { groupTransfers, TransferGroup, TransferGrouping } from './transfer-groups';
 
 export enum TableColumn {
     Category = 'Category',
@@ -92,6 +94,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     public static readonly EMPTY_CONTRACTOR = '−';
     public static readonly EMPTY_NAME = '−';
 
+    public readonly EMPTY_NAME = TransfersTableComponent.EMPTY_NAME;
     public readonly EMPTY_CONTRACTOR = TransfersTableComponent.EMPTY_CONTRACTOR;
     public readonly FilterType = FilterType;
     public readonly PopupSide = PopupSide;
@@ -108,6 +111,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     public outcomesCount = 0;
     public incomesSum = 0;
     public incomesCount = 0;
+    public includesInternalTransfers = false;
 
     public selectedTransferIds = new Set<number>();
     public isBulkEditModalOpen = false;
@@ -115,6 +119,16 @@ export class TransfersTableComponent implements OnInit, OnChanges {
 
     private readonly BULK_EDIT_MODE_CACHE_KEY = 'transfers.table.bulkEditMode';
     public readonly Array = Array;
+
+    @Input() public grouping: TransferGrouping = 'combined';
+    public groups: TransferGroup<UiTransfer>[] = [];
+    public collapsed = new Set<string>();
+    private readonly locale = inject(LOCALE_ID);
+
+    public togglePeriod(key: string): void {
+        if (this.collapsed.has(key)) this.collapsed.delete(key);
+        else this.collapsed.add(key);
+    }
 
     public transfersForTable: UiTransfer[] = [];
     public optionsForCheckboxFilters: OptionsForCheckboxFilters = {
@@ -184,6 +198,12 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     }
 
     public ngOnChanges(): void {
+        if (this.selectedTransferIds.size) {
+            const visibleIds = new Set(this.transfers?.map((row) => row.id));
+            for (const id of this.selectedTransferIds) {
+                if (!visibleIds.has(id)) this.selectedTransferIds.delete(id);
+            }
+        }
         this.doFiltering();
     }
 
@@ -245,24 +265,21 @@ export class TransfersTableComponent implements OnInit, OnChanges {
         this.outcomesCount = 0;
         this.incomesSum = 0;
         this.incomesCount = 0;
-        if (this.transfers) {
-            this.transfersForTable = this.transfers
-                //.filter((t) => !this.showFilters || this.isDisplayed(t))
-                .map((t) => {
-                    if (t.type === 'OUTCOME') {
-                        this.outcomesSum += t.amount;
-                        this.outcomesCount++;
-                    } else {
-                        this.incomesSum += t.amount;
-                        this.incomesCount++;
-                    }
-                    return {
-                        ...t,
-                        typeSymbol: TransferType[t.type].symbol,
-                        //contractor: t.contractor !== undefined ? t.contractor : TransfersTableComponent.EMPTY_CONTRACTOR,
-                    };
-                });
-        }
+        this.includesInternalTransfers = false;
+        this.transfersForTable = (this.transfers ?? []).map((t) => {
+            if (t.type === 'OUTCOME') {
+                this.outcomesSum += t.amount;
+                this.outcomesCount++;
+            } else {
+                this.includesInternalTransfers ||= t.type === TransferTypeEnum.INTERNAL;
+                this.incomesSum += t.amount;
+                this.incomesCount++;
+            }
+            return {
+                ...t,
+                typeSymbol: TransferType[t.type].symbol,
+            };
+        });
         if (this.showFilters) {
             if (this.showTodayMarker && this.filter.showPlanned) {
                 this.placeTodayMarkerRow();
@@ -272,6 +289,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
                 this.placeTodayMarkerRow();
             }
         }
+        this.groups = groupTransfers(this.transfersForTable, this.grouping, this.locale);
     }
 
     public onPageChanged(page: number) {
@@ -279,11 +297,12 @@ export class TransfersTableComponent implements OnInit, OnChanges {
     }
 
     private placeTodayMarkerRow(): void {
+        if (!this.transfersForTable.length) return;
         const todayTransfersIndex = this.transfersForTable.findIndex((t) => t.date.getTime() <= new Date().getTime());
         if (todayTransfersIndex != -1) {
-            this.transfersForTable.splice(todayTransfersIndex, 0, this.dummyTransfer, this.dummyTransfer);
+            this.transfersForTable.splice(todayTransfersIndex, 0, this.dummyTransfer);
         } else {
-            this.transfersForTable.push(this.dummyTransfer, this.dummyTransfer);
+            this.transfersForTable.push(this.dummyTransfer);
         }
     }
 

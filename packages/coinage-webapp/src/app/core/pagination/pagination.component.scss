@@ -1,38 +1,27 @@
 :host {
-    .page-numbers {
-        display: inline-block;
-
-        // line-height: 17px;
-        padding: 0.5rem;
-
-        // margin: 0.5rem;
-        border: 1px solid #ccc;
-        border-radius: 0.25rem;
-
-        button {
-            margin: 0;
-            padding: 0;
-            display: inline-block;
-            cursor: pointer;
-            background: none;
-            border: none;
-            width: 20px;
-            vertical-align: middle;
-
-            &.active {
-                text-decoration: underline;
-                cursor: default;
-            }
-
-            &.spacer {
-                color: #ccc;
-
-                // cursor: default;
-            }
-
-            &:hover {
-                text-decoration: underline;
-            }
+    display: block;
+    min-width: 0;
+}
+.page-numbers {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    button {
+        min-width: 32px;
+        min-height: 32px;
+        border-radius: 50px;
+        padding: 3px 6px;
+        color: var(--cg-muted);
+        font-size: 13px;
+        font-weight: 700;
+        &:hover {
+            background: var(--cg-field);
+            color: var(--cg-positive);
+        }
+        &.active {
+            color: white;
+            background: var(--cg-action);
         }
     }
 }

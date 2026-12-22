@@ -1,7 +1,14 @@
 <div>
     <div class="page-numbers">
         @for (number of pageNumbers; track number) {
-            <button [ngClass]="{ active: number.isActive, spacer: number.isSpacer }" class="page-number-button" (click)="onClickChangePage($event, number)">
+            <button
+                class="page-number-button"
+                [attr.aria-current]="number.isActive ? 'page' : null"
+                [attr.aria-label]="number.isSpacer ? 'Show all pages' : 'Page ' + number.value"
+                [ngClass]="{ active: number.isActive, spacer: number.isSpacer }"
+                (click)="onClickChangePage($event, number)"
+                type="button"
+            >
                 {{ number.value ?? '...' }}
             </button>
         }

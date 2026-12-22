@@ -44,6 +44,22 @@ describe('DashboardCountersComponent', () => {
         expect(fixture.nativeElement.querySelectorAll('app-big-counter')).toHaveLength(4);
     });
 
+    it('hides the empty spending placeholder returned by the API', () => {
+        data.getTodaySpendings.mockReturnValue(of([{ accountId: 0, balance: 0, name: '', currencySymbol: '' }]));
+        component.refreshData();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('No spending data');
+    });
+
+    it('separates currencies', () => {
+        data.getBalanceForActiveAccounts.mockReturnValue(of([balances[0], { ...balances[1], currencySymbol: 'EUR' }]));
+        component.refreshData();
+        expect(component.totals).toEqual([
+            { currency: 'PLN', amount: 1000 },
+            { currency: 'EUR', amount: 500 },
+        ]);
+    });
+
     it.each([
         { description: 'one visible account', visibleBalances: balances.slice(0, 1), expectedTotal: 1000 },
         { description: 'no visible accounts', visibleBalances: [], expectedTotal: 0 },
@@ -56,6 +72,6 @@ describe('DashboardCountersComponent', () => {
         expect(component.balance).toEqual(visibleBalances);
         expect(component.sumPkoWilla).toBe(expectedTotal);
         expect(component.todaySpendings).toBe(35);
-        expect(fixture.nativeElement.querySelectorAll('app-big-counter')).toHaveLength(visibleBalances.length + 2);
+        expect(fixture.nativeElement.querySelectorAll('app-big-counter')).toHaveLength(visibleBalances.length ? visibleBalances.length + 2 : 1);
     });
 });

@@ -59,3 +59,317 @@ body {
         @apply rounded-b-md;
     }
 }
+
+@custom-variant dark (&:where(.dark, .dark *));
+:root {
+    color-scheme: light;
+    --cg-bg: #f4f5f7;
+    --cg-panel: #fff;
+    --cg-field: #fff;
+    --cg-ink: #131b2b;
+    --cg-muted: #596579;
+    --cg-line: #e6e9ef;
+    --cg-action: #245ce6;
+    --cg-positive: #1d54ce;
+    --cg-negative: #c92d45;
+    --cg-income: #3877ef;
+    --cg-expense: #f05265;
+    --cg-pane: #ffffffbf;
+    --cg-edge: #fff;
+    --cg-reflex: #ffffff82;
+    --cg-shadow: #263f801a;
+    --cg-gap: 16px;
+    --cg-pad: 22px;
+}
+html.dark {
+    color-scheme: dark;
+    --cg-bg: #090f1d;
+    --cg-panel: #151d2e;
+    --cg-field: #101726;
+    --cg-ink: #f4f7ff;
+    --cg-muted: #bcc7df;
+    --cg-line: #c8daff26;
+    --cg-action: #2a60e8;
+    --cg-positive: #90c2ff;
+    --cg-negative: #ff95a6;
+    --cg-income: #568fff;
+    --cg-expense: #ff637e;
+    --cg-pane: #121d36a8;
+    --cg-edge: #ffffff47;
+    --cg-reflex: #aacaff29;
+    --cg-shadow: #0003;
+}
+@theme inline {
+    --color-surface: var(--cg-panel);
+    --color-content: var(--cg-ink);
+    --color-action: var(--cg-action);
+}
+.cg-panel {
+    min-width: 0;
+    padding: var(--cg-pad);
+    color: var(--cg-ink);
+    background: var(--cg-panel);
+    border: 1px solid var(--cg-line);
+    border-radius: 15px;
+    box-shadow: 0 2px 4px #17294b04;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .cg-panel {
+        border-radius: 22px;
+        background: linear-gradient(134deg, var(--cg-reflex), transparent 30%, transparent 76%, #ffffff08), var(--cg-pane);
+        border-top-color: var(--cg-edge);
+        border-left-color: var(--cg-edge);
+        -webkit-backdrop-filter: blur(30px) saturate(145%);
+        backdrop-filter: blur(30px) saturate(145%);
+        box-shadow:
+            inset 0 1px 1px #ffffff12,
+            inset 0 -1px 1px #cddfff14,
+            0 12px 32px var(--cg-shadow);
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .cg-panel {
+        background: var(--cg-panel);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+@media (max-width: 1190px) {
+    :root {
+        --cg-pad: 18px;
+    }
+}
+@media (max-width: 720px) {
+    :root {
+        --cg-pad: 16px;
+        --cg-gap: 12px;
+    }
+}
+
+body {
+    background: var(--cg-bg);
+    color: var(--cg-ink);
+    font:
+        14px/1.45 'DM Sans',
+        system-ui,
+        sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+:root {
+    --header: 80px;
+    scroll-padding-top: calc(var(--header) + 16px);
+}
+.cg-title {
+    font-size: 29px;
+    font-weight: 700;
+    margin-bottom: 16px;
+}
+.cg-panel h2 {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 16px;
+}
+.cg-panel:has(.ng-select-opened) {
+    position: relative;
+    z-index: 10;
+}
+.cg-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    background: var(--cg-action);
+    color: white;
+    border-radius: 24px;
+    padding: 0 18px;
+    font-weight: 700;
+}
+button,
+summary {
+    cursor: pointer;
+}
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+:focus-visible:not(.ng-input input),
+.ng-select.ng-select-focused > .ng-select-container {
+    outline: 3px solid var(--cg-positive) !important;
+    outline-offset: 2px;
+}
+html.dark {
+    --color-white: var(--cg-panel);
+    --color-gray-50: var(--cg-field);
+    --color-gray-100: #23304a;
+    --color-gray-200: #34425b;
+    --color-gray-300: #586884;
+    --color-gray-400: var(--cg-muted);
+    --color-gray-500: var(--cg-muted);
+    --color-gray-600: var(--cg-muted);
+    --color-gray-700: var(--cg-ink);
+    --color-gray-800: var(--cg-ink);
+    --color-gray-900: var(--cg-ink);
+    --color-primary-50: #142f65;
+    --color-primary-700: var(--cg-positive);
+}
+.dark .text-white {
+    color: white;
+}
+.dark :is(.text-red-600, .text-red-700, .text-amber-900, .text-amber-800) {
+    color: var(--cg-negative);
+}
+.dark .text-blue-700 {
+    color: var(--cg-positive);
+}
+body :is(input:not([type='checkbox'], [type='radio'], [type='file'], .ng-input input), select, textarea, .ng-select .ng-select-container) {
+    background-color: var(--cg-field);
+    color: var(--cg-ink);
+    border: 1px solid color-mix(in srgb, var(--cg-muted) 78%, transparent);
+    border-radius: 8px;
+    min-height: 44px;
+    max-width: 100%;
+}
+body .ng-select .ng-select-container {
+    height: auto;
+}
+body .ng-select.ng-select-single .ng-select-container .ng-value-container .ng-input {
+    top: 10px;
+}
+body .ng-select .ng-input input {
+    color: var(--cg-ink);
+}
+app-tag-selector {
+    display: block;
+
+    .ng-select.ng-select-multiple .ng-select-container .ng-value-container {
+        min-width: 0;
+        padding: 6px 0 6px 10px;
+        gap: 4px;
+        align-items: center;
+
+        .ng-placeholder {
+            top: 50%;
+            transform: translateY(-50%);
+            padding: 0;
+            color: var(--cg-muted);
+        }
+
+        .ng-input {
+            padding: 0;
+        }
+
+        .ng-value {
+            display: inline-flex;
+            align-items: center;
+            max-width: 100%;
+            margin: 0;
+            white-space: normal;
+            background: color-mix(in srgb, var(--cg-action) 12%, var(--cg-field));
+            color: var(--cg-ink);
+        }
+
+        .ng-value-label {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+    }
+}
+body .ng-dropdown-panel {
+    z-index: 1100;
+    border-color: var(--cg-line);
+    background: var(--cg-panel);
+}
+body .ng-dropdown-panel .ng-dropdown-panel-items .ng-option,
+body .ng-select .ng-select-container .ng-value-container .ng-value {
+    color: var(--cg-ink);
+    background: var(--cg-field);
+    white-space: normal;
+}
+body .ng-dropdown-panel .ng-dropdown-panel-items .ng-option:is(.ng-option-selected, .ng-option-marked) {
+    background: var(--cg-action);
+    color: white;
+}
+body .ng-dropdown-panel .ng-dropdown-panel-items .ng-option.ng-option-disabled,
+body .ng-select .ng-placeholder {
+    color: var(--cg-muted);
+}
+body .ng-select.ng-select-disabled > .ng-select-container {
+    background: var(--cg-bg);
+    color: var(--cg-muted);
+}
+@media (max-width: 720px) {
+    :root {
+        --header: 64px;
+    }
+    .cg-title {
+        font-size: 21px;
+    }
+    body :is(input, textarea, select, .ng-select) {
+        font-size: 16px !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0s !important;
+    }
+}
+@supports not (backdrop-filter: blur(1px)) {
+    .ambient {
+        display: none;
+    }
+}
+@supports (backdrop-filter: blur(1px)) {
+    .ambient {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: -1;
+        background: radial-gradient(at 18% 0%, #a7c7ff, transparent 58%), radial-gradient(at 98% 90%, #ffb7c8, transparent 56%), #e4ecfc;
+    }
+    .dark .ambient {
+        background: radial-gradient(at 24% -8%, #143c87, transparent 55%), radial-gradient(at 102% 80%, #631c42, transparent 55%), #060d20;
+    }
+    .ambient svg {
+        width: 100%;
+        height: 100%;
+        opacity: 0.42;
+    }
+    .dark .ambient svg {
+        opacity: 0.73;
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .ambient {
+        display: none;
+    }
+}
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/dm-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/dm-sans-latin-ext-400-normal.woff2') format('woff2');
+    unicode-range: U+0100-024F, U+1E00-1EFF;
+}
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 700;
+    font-display: swap;
+    src: url('./assets/fonts/dm-sans-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 700;
+    font-display: swap;
+    src: url('./assets/fonts/dm-sans-latin-ext-700-normal.woff2') format('woff2');
+    unicode-range: U+0100-024F, U+1E00-1EFF;
+}

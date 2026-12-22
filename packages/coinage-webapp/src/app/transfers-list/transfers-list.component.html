@@ -1,14 +1,35 @@
 @if (showPage) {
-    <div>
-        <app-transfers-table
-            [transfers]="transfers"
-            [header]="'All Transfers'"
-            [showFilters]="true"
-            [enableBulkActions]="true"
-            [filterCachePath]="TRANSFERS_FILTER_CACHE_PATH"
-            [lastPageNumber]="lastPageNumber"
-            (tableFilter)="onPerformFilter($event)"
-        ></app-transfers-table>
-        <app-auto-pagination (endOfPage)="onEndOfPage()"></app-auto-pagination>
-    </div>
+    <header>
+        <h1 class="cg-title">All Transfers</h1>
+        <fieldset class="cg-panel">
+            <legend class="sr-only">Group transfers by</legend>
+            @for (mode of modes; track mode) {
+                <label
+                    ><input
+                        class="sr-only"
+                        [value]="mode"
+                        [checked]="grouping === mode"
+                        (change)="changeGrouping(mode)"
+                        type="radio"
+                        name="transfer-grouping"
+                    />{{ mode | titlecase }}</label
+                >
+            }
+        </fieldset>
+    </header>
+    @if (failed) {
+        <p role="alert">Could not refresh transfers. <button (click)="refreshData()">Retry</button></p>
+    } @else if (grouping !== displayedGrouping) {
+        <p role="status">Grouping transfers…</p>
+    }
+    <app-transfers-table
+        [transfers]="transfers"
+        [grouping]="displayedGrouping"
+        [showFilters]="true"
+        [enableBulkActions]="true"
+        [filterCachePath]="TRANSFERS_FILTER_CACHE_PATH"
+        [lastPageNumber]="lastPageNumber"
+        (tableFilter)="applyFilters($event)"
+    ></app-transfers-table>
+    <app-auto-pagination (endOfPage)="onEndOfPage()"></app-auto-pagination>
 }

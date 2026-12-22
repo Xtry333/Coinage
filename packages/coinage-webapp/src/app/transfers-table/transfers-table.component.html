@@ -1,7 +1,7 @@
-<div class="transfers-table-container">
+<div class="transfers-table-container" [class.cg-panel]="showFilters">
     @if (showFilters) {
-        <div class="mb-4 flex items-center rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:p-2 md:p-3">
-            <div class="mr-5 inline-flex items-center gap-2">
+        <div class="options">
+            <div class="inline-flex items-center gap-2">
                 <input
                     class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                     id="showAllCheckbox"
@@ -11,7 +11,7 @@
                 />
                 <label class="mb-0 cursor-pointer text-sm font-medium text-gray-700 select-none" for="showAllCheckbox">Show planned transfers</label>
             </div>
-            <div class="mr-5 inline-flex items-center gap-2">
+            <div class="inline-flex items-center gap-2">
                 <input
                     class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                     id="showFlaggedCheckbox"
@@ -22,7 +22,7 @@
                 <label class="mb-0 cursor-pointer text-sm font-medium text-gray-700 select-none" for="showFlaggedCheckbox">Only flagged transfers</label>
             </div>
             @if (enableBulkActions) {
-                <div class="mr-5 inline-flex items-center gap-2">
+                <div class="inline-flex items-center gap-2">
                     <input
                         class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                         id="bulkEditModeCheckbox"
@@ -37,14 +37,14 @@
     }
     @if (showFilters) {
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-4">
+            <div class="table-tools flex min-w-0 flex-1 flex-wrap items-center gap-4">
                 <app-applied-filters [filters]="appliedFilters" (remove)="removeFilter($event)" (clearAll)="clearAllFilters()"></app-applied-filters>
                 @if (enableBulkActions && isBulkEditMode && selectedTransferIds.size > 0) {
-                    <div class="flex items-center space-x-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-1">
-                        <span class="text-sm font-medium text-blue-900">
+                    <div class="selection">
+                        <span class="text-sm font-medium">
                             {{ selectedTransferIds.size }} transfer{{ selectedTransferIds.size === 1 ? '' : 's' }} selected
                         </span>
-                        <button class="text-xs text-blue-600 underline hover:text-blue-800" (click)="clearSelection()">Clear</button>
+                        <button class="text-xs underline" (click)="clearSelection()">Clear</button>
                         <div class="flex items-center space-x-1">
                             <app-button-icon [icon]="editIcon" (clicked)="openBulkEditModal()" size="sm" ariaLabel="Bulk edit transfers"></app-button-icon>
                             <app-button-icon
@@ -63,7 +63,7 @@
             }
         </div>
     }
-    <table class="transfers-table">
+    <table class="transfers-table" [class.filtered]="showFilters" [class.bulk]="enableBulkActions && isBulkEditMode" [attr.aria-label]="header || 'Transfers'">
         @if (isHeaderDisplayed) {
             <caption>
                 <span>{{ header }}</span>
@@ -72,21 +72,41 @@
         <thead>
             <tr>
                 @if (enableBulkActions && isBulkEditMode) {
-                    <th class="w-12">
-                        <input
-                            class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                            [checked]="isAllSelected"
-                            [indeterminate]="isPartiallySelected"
-                            (change)="toggleSelectAll($event)"
-                            type="checkbox"
-                            title="Select all transfers"
-                        />
+                    <th class="select">
+                        <label
+                            ><span class="select-label">Select all transfers</span>
+                            <input
+                                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                [checked]="isAllSelected"
+                                [indeterminate]="isPartiallySelected"
+                                (change)="toggleSelectAll($event)"
+                                type="checkbox"
+                                title="Select all transfers"
+                        /></label>
                     </th>
                 }
-                <th class="text-left">
-                    <span>Category</span>
+                <th class="name" scope="col">
+                    @if (!showFilters) {
+                        <span>Name</span>
+                    }
                     @if (showFilters) {
                         <app-table-filter
+                            [showLabel]="true"
+                            [filterName]="TableColumn.Name"
+                            [filterType]="FilterType.TextBox"
+                            [popupSide]="PopupSide.ToRight"
+                            [cachedFilterValue]="filter.name"
+                            (filterEvent)="onPerformFilter($event)"
+                        ></app-table-filter>
+                    }
+                </th>
+                <th class="category" scope="col">
+                    @if (!showFilters) {
+                        <span>Category</span>
+                    }
+                    @if (showFilters) {
+                        <app-table-filter
+                            [showLabel]="true"
                             [filterName]="TableColumn.Category"
                             [filterType]="FilterType.MultiCheckbox"
                             [filterOptions]="optionsForCheckboxFilters.categories"
@@ -96,59 +116,29 @@
                         ></app-table-filter>
                     }
                 </th>
-                <th>
-                    <span>Name</span>
-                    @if (showFilters) {
-                        <app-table-filter
-                            [filterName]="TableColumn.Name"
-                            [filterType]="FilterType.TextBox"
-                            [popupSide]="PopupSide.ToLeft"
-                            [cachedFilterValue]="filter.name"
-                            (filterEvent)="onPerformFilter($event)"
-                        ></app-table-filter>
+                <th class="account" scope="col">
+                    @if (!showFilters) {
+                        <span>Origin Account</span>
                     }
-                </th>
-                <th class="text-left">
-                    <span title="Matches any included tag and none of the excluded tags, including direct and inherited tags">Tags</span>
                     @if (showFilters) {
                         <app-table-filter
-                            [filterName]="TableColumn.Tags"
-                            [filterType]="FilterType.MultiCheckbox"
-                            [filterOptions]="optionsForCheckboxFilters.tags"
-                            [allowExclusion]="true"
-                            [popupSide]="PopupSide.ToLeft"
-                            (filterEvent)="onPerformFilter($event)"
-                        ></app-table-filter>
-                    }
-                </th>
-                <th class="text-right">
-                    <span>Origin Account</span>
-                    @if (showFilters) {
-                        <app-table-filter
+                            [showLabel]="true"
                             [filterName]="TableColumn.Account"
                             [filterType]="FilterType.MultiCheckbox"
                             [filterOptions]="optionsForCheckboxFilters.accounts"
-                            [popupSide]="PopupSide.ToLeft"
+                            [popupSide]="PopupSide.ToRight"
                             [cachedFilterValue]="filter.account"
                             (filterEvent)="onPerformFilter($event)"
                         ></app-table-filter>
                     }
                 </th>
-                <th class="text-right">
-                    <span>Amount</span>
-                    @if (showFilters) {
-                        <app-table-filter
-                            [filterName]="TableColumn.Amount"
-                            [filterType]="FilterType.NumericRange"
-                            [popupSide]="PopupSide.ToLeft"
-                            (filterEvent)="onPerformFilter($event)"
-                        ></app-table-filter>
+                <th class="contractor" scope="col">
+                    @if (!showFilters) {
+                        <span>Contractor</span>
                     }
-                </th>
-                <th>
-                    <span>Contractor</span>
                     @if (showFilters) {
                         <app-table-filter
+                            [showLabel]="true"
                             [filterName]="TableColumn.Contractor"
                             [filterType]="FilterType.MultiCheckbox"
                             [filterOptions]="optionsForCheckboxFilters.contractors"
@@ -158,10 +148,29 @@
                         ></app-table-filter>
                     }
                 </th>
-                <th class="text-right">
-                    <span>Date</span>
+                <th class="tags" scope="col">
+                    @if (!showFilters) {
+                        <span title="Matches any included tag and none of the excluded tags, including direct and inherited tags">Tags</span>
+                    }
                     @if (showFilters) {
                         <app-table-filter
+                            [showLabel]="true"
+                            [filterName]="TableColumn.Tags"
+                            [filterType]="FilterType.MultiCheckbox"
+                            [filterOptions]="optionsForCheckboxFilters.tags"
+                            [allowExclusion]="true"
+                            [popupSide]="PopupSide.ToLeft"
+                            (filterEvent)="onPerformFilter($event)"
+                        ></app-table-filter>
+                    }
+                </th>
+                <th class="date" scope="col">
+                    @if (!showFilters) {
+                        <span>Date</span>
+                    }
+                    @if (showFilters) {
+                        <app-table-filter
+                            [showLabel]="true"
                             [filterName]="TableColumn.Date"
                             [filterType]="FilterType.DateRange"
                             [popupSide]="PopupSide.ToLeft"
@@ -169,84 +178,157 @@
                         ></app-table-filter>
                     }
                 </th>
+                <th class="amount" scope="col">
+                    @if (!showFilters) {
+                        <span>Amount</span>
+                    }
+                    @if (showFilters) {
+                        <app-table-filter
+                            [showLabel]="true"
+                            [filterName]="TableColumn.Amount"
+                            [filterType]="FilterType.NumericRange"
+                            [popupSide]="PopupSide.ToLeft"
+                            (filterEvent)="onPerformFilter($event)"
+                        ></app-table-filter>
+                    }
+                </th>
             </tr>
         </thead>
+        @for (group of groups; track group.key) {
+            <tbody>
+                @if (group.label) {
+                    <tr class="period">
+                        <th [attr.colspan]="enableBulkActions && isBulkEditMode ? 8 : 7" scope="rowgroup">
+                            <button
+                                [disabled]="isBulkEditMode && enableBulkActions"
+                                [attr.aria-expanded]="(isBulkEditMode && enableBulkActions) || !collapsed.has(group.key)"
+                                (click)="togglePeriod(group.key)"
+                                type="button"
+                            >
+                                <span>{{ group.label }}</span>
+                                <span class="count">{{ group.count }} {{ group.count === 1 ? 'transfer' : 'transfers' }}</span>
+                                @if (!(isBulkEditMode && enableBulkActions)) {
+                                    <svg
+                                        aria-hidden="true"
+                                        width="18"
+                                        height="18"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                    >
+                                        <path d="M6 9L12 15L18 9" />
+                                    </svg>
+                                }
+                            </button>
+                        </th>
+                    </tr>
+                }
+                @if ((isBulkEditMode && enableBulkActions) || !collapsed.has(group.key)) {
+                    @for (transfer of group.rows; track transferIdTracker($index, transfer)) {
+                        <tr [ngClass]="getTransferRowClass(transfer)">
+                            @if (!transfer.isTodayMarkerRow) {
+                                @if (enableBulkActions && isBulkEditMode) {
+                                    <td class="select">
+                                        <input
+                                            class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                            [attr.aria-label]="'Select ' + transfer.name"
+                                            [checked]="isTransferSelected(transfer.id)"
+                                            (change)="toggleTransferSelection(transfer.id, $event)"
+                                            type="checkbox"
+                                        />
+                                    </td>
+                                }
+                                <td class="name">
+                                    <div class="identity">
+                                        <span
+                                            class="direction"
+                                            [class.expense]="transfer.type === 'OUTCOME'"
+                                            [class.income]="transfer.type === 'INCOME'"
+                                            aria-hidden="true"
+                                        >
+                                            <svg
+                                                width="18"
+                                                height="18"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            >
+                                                <path [attr.d]="transfer.type === 'INTERNAL' ? 'M3 8H21L17 4M21 16H3L7 20' : 'M5 19L19 5M6 5H19V18'" />
+                                            </svg>
+                                        </span>
+                                        <div>
+                                            <a [routerLink]="CoinageRoutes.TransferDetailsPage.getUrl({ id: transfer.id })">
+                                                {{ transfer.name || EMPTY_NAME }}
+                                            </a>
+                                            @if (transfer.receiptId) {
+                                                <span class="planned-icon">
+                                                    <a
+                                                        [routerLink]="CoinageRoutes.ReceiptDetailsPage.getUrl({ id: transfer.receiptId })"
+                                                        aria-label="View receipt"
+                                                    >
+                                                        <fa-icon [icon]="receiptIcon" [fixedWidth]="true" title="View receipt"></fa-icon>
+                                                    </a>
+                                                </span>
+                                            }
+                                            @if (transfer.isFlagged) {
+                                                <span class="planned-icon">
+                                                    <fa-icon [icon]="flagIcon" [fixedWidth]="true" title="Flagged as important"></fa-icon>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="category">{{ transfer.categoryName }}</td>
+                                <td class="account">{{ transfer.originAccountName }}</td>
+                                <td class="contractor" [class.empty]="!transfer.contractorName">
+                                    {{ transfer.contractorName | ifNull: EMPTY_CONTRACTOR }}
+                                </td>
+                                <td class="tags" [class.empty]="!transfer.tags || !transfer.tags.length">
+                                    <app-tag-badges [tags]="transfer.tags"></app-tag-badges>
+                                </td>
+                                <td class="date">
+                                    <a [routerLink]="getSummaryPageUrl(transfer)">{{ transfer.date | date: 'mediumDate' : 'UTC' }}</a>
+                                </td>
+                                <td class="amount">
+                                    <app-money-amount
+                                        [compact]="true"
+                                        [transferData]="getTransferValueDetails(transfer)"
+                                        [transferAccounts]="getTransferAccountDetails(transfer)"
+                                    ></app-money-amount>
+                                </td>
+                            } @else {
+                                <td [attr.colspan]="enableBulkActions && isBulkEditMode ? 8 : 7">Today</td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        }
         <tbody>
-            @for (transfer of transfersForTable; track transferIdTracker($index, transfer)) {
-                <tr [ngClass]="getTransferRowClass(transfer)">
-                    @if (!transfer.isTodayMarkerRow) {
-                        @if (enableBulkActions && isBulkEditMode) {
-                            <td>
-                                <input
-                                    class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                    [checked]="isTransferSelected(transfer.id)"
-                                    (change)="toggleTransferSelection(transfer.id, $event)"
-                                    type="checkbox"
-                                />
-                            </td>
-                        }
-                        <td>{{ transfer.categoryName }}</td>
-                        <td>
-                            <a [routerLink]="CoinageRoutes.TransferDetailsPage.getUrl({ id: transfer.id })">
-                                {{ transfer.name }}
-                            </a>
-                            @if (transfer.receiptId) {
-                                <span class="planned-icon">
-                                    <a [routerLink]="CoinageRoutes.ReceiptDetailsPage.getUrl({ id: transfer.receiptId })">
-                                        <fa-icon [icon]="receiptIcon" [fixedWidth]="true" title="View receipt"></fa-icon>
-                                    </a>
-                                </span>
-                            }
-                            @if (transfer.isFlagged) {
-                                <span class="planned-icon">
-                                    <fa-icon [icon]="flagIcon" [fixedWidth]="true" title="Flagged as important"></fa-icon>
-                                </span>
-                            }
-                        </td>
-                        <td><app-tag-badges [tags]="transfer.tags"></app-tag-badges></td>
-                        <td>{{ transfer.originAccountName }}</td>
-                        <td class="currency whitespace-nowrap">
-                            <app-money-amount
-                                [transferData]="getTransferValueDetails(transfer)"
-                                [transferAccounts]="getTransferAccountDetails(transfer)"
-                            ></app-money-amount>
-                        </td>
-                        <td>
-                            {{ transfer.contractorName | ifNull: EMPTY_CONTRACTOR }}
-                        </td>
-                        <!-- <td colspan="2">
-            <app-money-amount [accountToAccountTransfer]="getTransferValueDetails(transfer)"></app-money-amount>
-          </td> -->
-                        <td class="text-right whitespace-nowrap">
-                            <a [routerLink]="getSummaryPageUrl(transfer)">{{ transfer.date | date }}</a>
-                        </td>
-                    }
-                </tr>
-            }
             @if (showSummary && !noRows && outcomesCount > 0) {
-                <tr class="sum-row top-border">
-                    @if (enableBulkActions && isBulkEditMode) {
-                        <td></td>
-                    }
-                    <td colspan="3">Expenses Sum</td>
-                    <td>{{ outcomesCount }}</td>
-                    <td class="currency">{{ outcomesSum | plnCurrency }}</td>
-                    <td colspan="2"></td>
+                <tr class="sum-row outcomes">
+                    <td [attr.colspan]="enableBulkActions && isBulkEditMode ? 7 : 6">
+                        Expenses <span>({{ outcomesCount }})</span>
+                    </td>
+                    <td class="amount">{{ outcomesSum | plnCurrency }}</td>
                 </tr>
             }
             @if (showSummary && !noRows && incomesCount > 0) {
-                <tr class="sum-row">
-                    @if (enableBulkActions && isBulkEditMode) {
-                        <td></td>
-                    }
-                    <td colspan="3">Incomes Sum</td>
-                    <td>{{ incomesCount }}</td>
-                    <td class="currency">{{ incomesSum | plnCurrency }}</td>
-                    <td colspan="2"></td>
+                <tr class="sum-row incomes">
+                    <td [attr.colspan]="enableBulkActions && isBulkEditMode ? 7 : 6">
+                        {{ includesInternalTransfers ? 'Income & internal transfers' : 'Income' }} <span>({{ incomesCount }})</span>
+                    </td>
+                    <td class="amount">{{ incomesSum | plnCurrency }}</td>
                 </tr>
             }
             @if (noRowsFound) {
-                <tr>
+                <tr class="empty-state">
                     <td [attr.colspan]="enableBulkActions && isBulkEditMode ? 8 : 7">
                         <span>No transfers found.</span>
                         @if (isAnyFilterApplied && !noRows) {
@@ -258,14 +340,14 @@
         </tbody>
     </table>
     @if (showFilters && lastPageNumber) {
-        <div class="mt-2 flex items-center justify-between">
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center space-x-4">
                 @if (enableBulkActions && isBulkEditMode && selectedTransferIds.size > 0) {
-                    <div class="flex items-center space-x-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-1">
-                        <span class="text-sm font-medium text-blue-900">
+                    <div class="selection">
+                        <span class="text-sm font-medium">
                             {{ selectedTransferIds.size }} transfer{{ selectedTransferIds.size === 1 ? '' : 's' }} selected
                         </span>
-                        <button class="text-xs text-blue-600 underline hover:text-blue-800" (click)="clearSelection()">Clear</button>
+                        <button class="text-xs underline" (click)="clearSelection()">Clear</button>
                         <div class="flex items-center space-x-1">
                             <app-button-icon [icon]="editIcon" (clicked)="openBulkEditModal()" size="sm" ariaLabel="Bulk edit transfers"></app-button-icon>
                             <app-button-icon

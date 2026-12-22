@@ -1,35 +1,34 @@
-<!-- Top Navigation Bar -->
-<app-top-nav-bar (toggleOpenSidebar)="onToggleOpenSidebar()"></app-top-nav-bar>
-
-<!-- Mobile overlay -->
-@if (isMobileView && isSidebarDisplayed) {
-    <div class="fixed top-[3.75rem] right-0 bottom-0 left-0 z-30 bg-gray-900/50 transition-opacity duration-300 md:hidden" (click)="closeSidebar()"></div>
-}
-
-<!-- Sidebar -->
-<app-sidebar-nav
-    [class.show]="isSidebarDisplayed"
-    [class.hidden]="!isSidebarDisplayed"
-    [class.fixed]="isMobileView"
-    [class.z-40]="isMobileView"
-    [class.top-[3.75rem]]="isMobileView"
-    [class.transition-transform]="isMobileView"
-    [class.duration-300]="isMobileView"
-    [class.ease-in-out]="isMobileView"
-    (linkClicked)="closeSidebar()"
-></app-sidebar-nav>
-
-<!-- Main content -->
-<main
-    class="pt-[3.75rem] transition-all duration-300 ease-in-out"
-    [class.md:ml-64]="isSidebarDisplayed && !isMobileView"
-    [class.ml-0]="!isSidebarDisplayed || isMobileView"
->
-    <router-outlet (activate)="onActivateRoute($event)"></router-outlet>
-</main>
-
+<div class="ambient" aria-hidden="true">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" preserveAspectRatio="none">
+        <defs>
+            <linearGradient id="ocean" x1="0" x2="0.5" y2="1">
+                <stop stop-color="#3782ff" stop-opacity="0" />
+                <stop offset=".63" stop-color="#164dff" stop-opacity=".85" />
+                <stop offset=".9" stop-color="#70baff" />
+                <stop offset="1" stop-color="#2a71ff" stop-opacity=".2" />
+            </linearGradient>
+            <linearGradient id="ruby" x1=".2" y1=".1" x2=".8" y2="1">
+                <stop stop-color="#fd3463" stop-opacity=".12" />
+                <stop offset=".48" stop-color="#ff4f72" />
+                <stop offset="1" stop-color="#ac122f" stop-opacity="0" />
+            </linearGradient>
+        </defs>
+        <path fill="url(#ocean)" d="M-50 210C450 0 510 840 1120 -110L620 -90C420 590 120 18 -50 210" />
+        <path fill="url(#ocean)" d="M-20 830C400 780 820 145 1480 360C600 214 540 1050 -30 1050Z" />
+        <path fill="url(#ruby)" d="M1460 80C1120 480 1440 630 510 1030L1460 1020Z" />
+        <path fill="url(#ruby)" opacity=".6" d="M1460 220C1180 750 850 540 680 980H910C1120 540 1460 620 1460 220" />
+    </svg>
+</div>
+<div class="layout" [class.closed]="!isSidebarDisplayed">
+    <app-top-nav-bar [isSidebarOpen]="isSidebarDisplayed" (toggleOpenSidebar)="onToggleOpenSidebar()" />
+    @if (isMobileView && isSidebarDisplayed) {
+        <div class="shade" (click)="dismissMenu()"></div>
+    }
+    <app-sidebar-nav [hidden]="!isSidebarDisplayed" (linkClicked)="closeSidebar()" />
+    <main><router-outlet (activate)="onActivateRoute($event)" /></main>
+</div>
 <!-- Modals and notifications -->
-<app-modal [isDisplayed]="isTrinketDisplayed" (hideModalEvent)="hideTrinketModal()">
+<app-modal [centered]="true" [moveable]="false" [isDisplayed]="isTrinketDisplayed" (hideModalEvent)="hideTrinketModal()">
     <div>
         <app-create-transfer [embedded]="true" [redirectAfterSave]="false" (saveSuccess)="hideTrinketModal(); forceDashboardRefresh()"></app-create-transfer>
     </div>
