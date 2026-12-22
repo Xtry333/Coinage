@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { CoinageDataService } from '../../services/coinage.data-service';
 import { AccountSettingsPageComponent } from './account-settings-page.component';
+import { CoinageDataService } from '../../services/coinage.data-service';
+import { NotificationService } from '../../services/notification.service';
 
 describe('AccountSettingsPageComponent', () => {
     let component: AccountSettingsPageComponent;
@@ -20,6 +21,16 @@ describe('AccountSettingsPageComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('lets the user opt in and out of notification pop-ups', () => {
+        const checkbox = fixture.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        const notifications = TestBed.inject(NotificationService);
+        expect(checkbox.checked).toBe(false);
+        checkbox.click();
+        expect(notifications.popupsEnabled()).toBe(true);
+        checkbox.click();
+        expect(notifications.popupsEnabled()).toBe(false);
     });
 
     it('offers the browser prompt once and hides installation after success', async () => {

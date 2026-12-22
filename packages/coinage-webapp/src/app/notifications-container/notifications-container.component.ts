@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { CoinageNotification, NotificationService } from '../services/notification.service';
 
@@ -9,16 +10,13 @@ import { CoinageNotification, NotificationService } from '../services/notificati
     changeDetection: ChangeDetectionStrategy.Eager,
     standalone: false,
 })
-export class NotificationsContainerComponent implements OnInit {
+export class NotificationsContainerComponent {
     public notificationsList: CoinageNotification[] = [];
 
-    public constructor(private readonly notificationService: NotificationService) {}
-
-    public ngOnInit(): void {
-        this.notificationService.notifications$.subscribe((notification) => {
+    public constructor(notificationService: NotificationService) {
+        notificationService.notifications$.pipe(takeUntilDestroyed()).subscribe((notification) => {
             this.notificationsList.push(notification);
         });
-        // this.notificationService.push({ title: 'Test', message: 'Test Notification. Quite long message added to the notification for testing purposes.', autoCloseDelay: 0 });
     }
 
     public onNotificationDismiss(id: number) {

@@ -49,7 +49,7 @@ export class AppComponent implements OnInit, OnDestroy {
     public constructor(
         private readonly loader: LoadingService,
         private readonly localStorageService: CoinageStorageService,
-        private readonly notificationService: NotificationService,
+        protected readonly notificationService: NotificationService,
         private readonly socket: Socket,
         private readonly userDataService: CurrentUserDataService,
         private readonly webSocketService: WebSocketService,

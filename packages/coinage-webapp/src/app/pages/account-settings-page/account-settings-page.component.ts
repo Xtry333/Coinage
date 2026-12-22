@@ -5,6 +5,7 @@ import { AccountDTO } from '@app/interfaces';
 import { AppInstallService } from '../../core/app-install.service';
 import { AppUpdateService } from '../../core/app-update.service';
 import { CoinageDataService } from '../../services/coinage.data-service';
+import { NotificationService } from '../../services/notification.service';
 
 @Component({
     selector: 'app-account-settings-page',
@@ -14,6 +15,7 @@ import { CoinageDataService } from '../../services/coinage.data-service';
     standalone: false,
 })
 export class AccountSettingsPageComponent implements OnInit {
+    protected readonly notifications = inject(NotificationService);
     public readonly appInstall = inject(AppInstallService);
     public readonly version = inject(AppUpdateService).version;
     public accounts: AccountDTO[] = [];

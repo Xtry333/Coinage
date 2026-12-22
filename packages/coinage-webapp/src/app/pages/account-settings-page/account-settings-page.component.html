@@ -17,6 +17,15 @@
     </tbody>
 </table>
 
+<section class="cg-panel mt-4" aria-labelledby="notifications-title">
+    <h2 id="notifications-title">Notifications</h2>
+    <label class="flex min-h-11 cursor-pointer items-center gap-3">
+        <input #popups type="checkbox" [checked]="notifications.popupsEnabled()" (change)="notifications.setPopupsEnabled(popups.checked)" />
+        Show in-app notification pop-ups in this browser
+    </label>
+    <p class="text-sm">You can always view recent notifications using the bell icon.</p>
+</section>
+
 @if (!appInstall.installed()) {
     <section class="cg-panel mt-4" aria-labelledby="install-title">
         <h2 id="install-title">Install Coinage</h2>

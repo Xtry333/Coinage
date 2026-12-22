@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
 import { CoinageStorageService } from '../core/services/storage-service/coinage-storage.service';
@@ -26,6 +26,9 @@ export type NewNotification = Omit<CoinageNotification, 'id'>;
     providedIn: 'root',
 })
 export class NotificationService {
+    public static readonly POPUPS_KEY = 'notification-popups';
+    private readonly showPopups = signal(false);
+    public readonly popupsEnabled = this.showPopups.asReadonly();
     public static readonly LAST_NOTIFICATION_ID_KEY = 'last-notification-id';
     public static readonly NOTIFICATION_KEY = 'notification';
     public static readonly HISTORICAL_NOTIFICATIONS_KEY = 'historical-notifications';
@@ -40,7 +43,11 @@ export class NotificationService {
     public readonly historicalNotifications$ = this.historicalNotificationsSubject.asObservable();
 
     public constructor(private readonly localStorageService: CoinageStorageService) {
+        this.showPopups.set(localStorageService.getBoolean(NotificationService.POPUPS_KEY) ?? false);
         localStorageService.attachEventListener((event) => {
+            if (event.key === null || event.key === CoinageStorageService.KEY_BOOLEAN_TEMPLATE(NotificationService.POPUPS_KEY)) {
+                this.showPopups.set(localStorageService.getBoolean(NotificationService.POPUPS_KEY) ?? false);
+            }
             if (event.key === CoinageStorageService.KEY_OBJECT_TEMPLATE(NotificationService.NOTIFICATION_KEY)) {
                 const sharedNofitication = this.localStorageService.getObject<CoinageNotification>(NotificationService.NOTIFICATION_KEY);
                 if (sharedNofitication) {
@@ -48,8 +55,11 @@ export class NotificationService {
                 }
             }
         });
+    }
 
-        console.log(this);
+    public setPopupsEnabled(enabled: boolean): void {
+        this.localStorageService.setBoolean(NotificationService.POPUPS_KEY, enabled);
+        this.showPopups.set(enabled);
     }
 
     public push(newNotification: NewNotification): number {

@@ -34,7 +34,9 @@
     </div>
 </app-modal>
 
-<app-notifications-container></app-notifications-container>
+@if (notificationService.popupsEnabled()) {
+    <app-notifications-container></app-notifications-container>
+}
 
 @if (updates.update()) {
     <aside class="cg-panel update-notice" role="status">

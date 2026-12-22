@@ -38,6 +38,25 @@ describe('NotificationService', () => {
         expect(service).toBeTruthy();
     });
 
+    it('defaults to hidden pop-ups and restores the browser preference on reload', () => {
+        expect(service.popupsEnabled()).toBe(false);
+        service.setPopupsEnabled(true);
+        expect(service.popupsEnabled()).toBe(true);
+        expect(storageService.setBoolean).toHaveBeenCalledWith(NotificationService.POPUPS_KEY, true);
+        storageService.getBoolean.mockReturnValue(true);
+        expect(new NotificationService(storageService).popupsEnabled()).toBe(true);
+    });
+
+    it('follows changes and storage resets from another tab', () => {
+        const [listener] = storageService.attachEventListener.mock.calls[0];
+        storageService.getBoolean.mockReturnValue(true);
+        listener(new StorageEvent('storage', { key: CoinageStorageService.KEY_BOOLEAN_TEMPLATE(NotificationService.POPUPS_KEY) }));
+        expect(service.popupsEnabled()).toBe(true);
+        storageService.getBoolean.mockReturnValue(undefined);
+        listener(new StorageEvent('storage', { key: null }));
+        expect(service.popupsEnabled()).toBe(false);
+    });
+
     describe('.push', () => {
         it('should emit notification on notifications$', async () => {
             const emitted = firstValueFrom(service.notifications$);
