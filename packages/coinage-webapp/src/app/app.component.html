@@ -41,8 +41,8 @@
 @if (updates.update()) {
     <aside class="cg-panel update-notice" role="status">
         <span>Update available. Save your changes before reloading.</span>
-        <button type="button" class="cg-primary" (click)="updates.reload()">Reload</button>
-        <button type="button" (click)="updates.later()">Later</button>
+        <button type="button" appButton="primary" (click)="updates.reload()">Reload</button>
+        <button appButton="secondary" type="button" (click)="updates.later()">Later</button>
     </aside>
 }
 

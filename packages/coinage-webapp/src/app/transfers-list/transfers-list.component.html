@@ -18,7 +18,7 @@
         </fieldset>
     </header>
     @if (failed) {
-        <p role="alert">Could not refresh transfers. <button (click)="refreshData()">Retry</button></p>
+        <p role="alert">Could not refresh transfers. <button appButton="link" (click)="refreshData()">Retry</button></p>
     } @else if (grouping !== displayedGrouping) {
         <p role="status">Grouping transfers…</p>
     }

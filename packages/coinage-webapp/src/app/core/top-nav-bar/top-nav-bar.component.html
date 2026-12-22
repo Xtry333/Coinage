@@ -1,5 +1,5 @@
 <header>
-    <button id="menuToggle" [attr.aria-expanded]="isSidebarOpen" (click)="onToggleOpenSidebar()" aria-label="Toggle sidebar" aria-controls="sidebarMenu">
+    <button appButton="icon" class="h-9 w-9" id="menuToggle" [attr.aria-expanded]="isSidebarOpen" (click)="onToggleOpenSidebar()" aria-label="Toggle sidebar" aria-controls="sidebarMenu">
         <svg
             width="20"
             height="20"
@@ -48,7 +48,7 @@
         }
     </fieldset>
     @if (router.url.split('?')[0] !== add) {
-        <a class="cg-primary" [routerLink]="add" aria-label="Add Transfer"
+        <a appButton="primary" [routerLink]="add" aria-label="Add Transfer"
             ><svg
                 width="20"
                 height="20"

@@ -59,12 +59,7 @@
                                                 <fa-icon class="text-sm" [icon]="linkIcon"></fa-icon>
                                             </a>
                                         }
-                                        <button
-                                            [class]="
-                                                notification.isRead
-                                                    ? 'rounded bg-green-50 p-1 text-green-600'
-                                                    : 'rounded p-1 text-gray-400 transition-colors hover:bg-green-50 hover:text-green-600'
-                                            "
+                                        <button appButton="icon" class="h-7 w-7"
                                             [title]="notification.isRead ? 'Marked as read' : 'Mark as read'"
                                             [disabled]="notification.isRead"
                                             (click)="onMarkAsRead(notification)"

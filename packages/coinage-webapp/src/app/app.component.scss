@@ -1,4 +1,5 @@
 .update-notice {
+    flex-wrap: wrap;
     position: fixed;
     z-index: 50;
     bottom: max(12px, env(safe-area-inset-bottom));

@@ -31,7 +31,7 @@
         <h2 id="install-title">Install Coinage</h2>
         <p class="mb-3 text-sm">Open Coinage from your home screen. An internet connection is required.</p>
         @if (appInstall.available() || appInstall.pending()) {
-            <button type="button" class="cg-primary" [disabled]="appInstall.pending()" (click)="appInstall.install()">Install Coinage</button>
+            <button type="button" appButton="primary" [disabled]="appInstall.pending()" (click)="appInstall.install()">Install Coinage</button>
         } @else if (appInstall.isAppleMobile) {
             <p class="text-sm">In Safari, tap <strong>Share → Add to Home Screen</strong>. Enable <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</p>
         } @else {

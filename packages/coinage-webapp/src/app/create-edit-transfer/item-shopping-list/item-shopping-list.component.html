@@ -53,7 +53,7 @@
                 @if (rateNeedsReview(selectedItem)) {
                     <p class="text-xs text-amber-900">
                         Review the price for this account and contractor.
-                        <button class="text-blue-700 underline" (click)="confirmPrice(selectedItem)" type="button">Keep this price</button>
+                        <button appButton="link" (click)="confirmPrice(selectedItem)" type="button">Keep this price</button>
                     </p>
                 }
             </div>
@@ -117,18 +117,18 @@
                                 ? 'Saving without packaging will omit the quantity unit.'
                                 : 'This rate will be saved without packaging.'
                         }}
-                        <button class="text-blue-700 underline" (click)="confirmLoose(selectedItem)" type="button">Confirm no packaging</button>
+                        <button appButton="link" (click)="confirmLoose(selectedItem)" type="button">Confirm no packaging</button>
                     </p>
                 }
             </div>
         </div>
         <button
-            class="inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-400"
+            appButton="primary"
             [disabled]="!canAddItem"
             (click)="onClickAddNewItemToList()"
             type="button"
         >
-            <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
             </svg>
             Add Item
@@ -147,7 +147,7 @@
                                     <span class="ml-1 text-xs text-gray-600">{{
                                         item.linkedQuantityFactor ? 'Quantity follows parent' : 'Fixed quantity'
                                     }}</span>
-                                    <button class="ml-2 text-xs text-blue-700 underline" [disabled]="saving" (click)="unlinkCompanion(item)" type="button">
+                                    <button appButton="link" class="ml-2 text-xs" [disabled]="saving" (click)="unlinkCompanion(item)" type="button">
                                         Unlink
                                     </button>
                                 }
@@ -229,13 +229,13 @@
                                                 ? 'Saving without packaging will omit the quantity unit.'
                                                 : 'This rate will be saved without packaging.'
                                         }}
-                                        <button class="text-blue-700 underline" (click)="confirmLoose(item)" type="button">Confirm no packaging</button>
+                                        <button appButton="link" (click)="confirmLoose(item)" type="button">Confirm no packaging</button>
                                     </p>
                                 }
                                 @if (rateNeedsReview(item)) {
                                     <p class="text-xs text-amber-900">
                                         Review the price for this account and contractor.
-                                        <button class="text-blue-700 underline" (click)="confirmPrice(item)" type="button">Keep this price</button>
+                                        <button appButton="link" (click)="confirmPrice(item)" type="button">Keep this price</button>
                                     </p>
                                 }
                             </div>
@@ -243,8 +243,8 @@
                                 <app-linked-item-options [draft]="linkedItems" [row]="item" [disabled]="saving"></app-linked-item-options>
                             }
                         </div>
-                        <button [disabled]="saving" (click)="onRemoveItemFromList(item)" type="button" aria-label="Remove item">
-                            <fa-icon class="remove-icon" [icon]="removeIcon" [fixedWidth]="true"></fa-icon>
+                        <button appButton="remove" [disabled]="saving" (click)="onRemoveItemFromList(item)" type="button" aria-label="Remove item">
+                            <fa-icon [icon]="removeIcon" [fixedWidth]="true"></fa-icon>
                         </button>
                     </li>
                 }

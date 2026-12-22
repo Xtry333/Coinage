@@ -3,11 +3,12 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { LinkedItemsDraft } from './linked-items-draft';
+import { ButtonComponent } from '../../core/button/button.component';
 import { NumberInputDirective } from '../../core/directives/number-input.directive';
 
 @Component({
     selector: 'app-linked-item-options',
-    imports: [DecimalPipe, FormsModule, NumberInputDirective],
+    imports: [ButtonComponent, DecimalPipe, FormsModule, NumberInputDirective],
     templateUrl: './linked-item-options.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
 })

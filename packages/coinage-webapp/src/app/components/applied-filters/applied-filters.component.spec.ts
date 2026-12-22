@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { ButtonComponent } from '../../core/button/button.component';
 import { AppliedFiltersComponent } from './applied-filters.component';
 
 describe('AppliedFiltersComponent', () => {
@@ -8,6 +9,7 @@ describe('AppliedFiltersComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
+            imports: [ButtonComponent],
             declarations: [AppliedFiltersComponent],
         }).compileComponents();
         fixture = TestBed.createComponent(AppliedFiltersComponent);
@@ -41,7 +43,7 @@ describe('AppliedFiltersComponent', () => {
         button.click();
 
         expect(button.type).toBe('button');
-        expect(button.classList.contains('underline')).toBe(true);
+        expect(button.getAttribute('data-variant')).toBe('link');
         expect(clearAll).toHaveBeenCalledTimes(1);
     });
 
@@ -59,7 +61,7 @@ describe('AppliedFiltersComponent', () => {
             'Remove Tags (any) filter: Electronics',
             'Remove Tags (none) filter: Groceries',
         ]);
-        expect(buttons.every((button) => button.type === 'button' && button.classList.contains('cursor-pointer'))).toBe(true);
+        expect(buttons.every((button) => button.type === 'button' && button.getAttribute('data-variant') === 'secondary')).toBe(true);
         expect(buttons[1].querySelector('svg')?.classList.contains('group-hover:opacity-100')).toBe(true);
         expect(buttons[1].querySelector('svg')?.classList.contains('group-focus-visible:opacity-100')).toBe(true);
         buttons[1].click();

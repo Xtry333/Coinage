@@ -18,7 +18,7 @@
                 }
             }
         </div>
-        <button class="rounded-md border border-gray-300 px-3 py-1 text-sm disabled:opacity-50" [disabled]="busy" (click)="cancel()" type="button">
+        <button appButton="secondary" class="compact" [disabled]="busy" (click)="cancel()" type="button">
             Cancel
         </button>
     </header>
@@ -29,7 +29,7 @@
         <p class="text-sm text-gray-600" role="status">Loading purchase details…</p>
     } @else if (loadError) {
         <p class="text-sm text-red-700" role="alert">Could not load purchase details.</p>
-        <button class="mt-2 text-sm text-blue-700 underline" (click)="load()" type="button">Retry</button>
+        <button appButton="link" class="mt-2" (click)="load()" type="button">Retry</button>
     } @else if (item?.isArchived) {
         <p class="text-sm text-gray-700">This item is archived and cannot be added to new transfers.</p>
     } @else {
@@ -59,7 +59,7 @@
                         </p>
                     }
                     @if (packagingId === undefined && !packagingSelector.loading && !packagingSelector.error) {
-                        <button class="text-sm text-blue-700 underline" (click)="packagingSelector.select(null)" type="button">Use no packaging</button>
+                        <button appButton="link" (click)="packagingSelector.select(null)" type="button">Use no packaging</button>
                     }
                     @if (packagingId === null) {
                         <label class="flex items-start gap-2 text-sm text-amber-900">
@@ -78,7 +78,7 @@
                         </label>
                         <div class="flex items-center gap-1">
                             @if (hasPackage && !selectedUnit) {
-                                <button class="rounded-md border border-gray-300 px-3 py-2" [disabled]="(quantity ?? 1) <= 1" (click)="changePackageCount(-1)" type="button" aria-label="Remove one package">−</button>
+                                <button appButton="icon" class="h-10 w-10" [disabled]="(quantity ?? 1) <= 1" (click)="changePackageCount(-1)" type="button" aria-label="Remove one package">−</button>
                             }
                             <input
                                 class="w-full min-w-0 rounded-md border border-gray-300 px-3 py-2"
@@ -96,7 +96,7 @@
                                 required
                             />
                             @if (hasPackage && !selectedUnit) {
-                                <button class="rounded-md border border-gray-300 px-3 py-2" (click)="changePackageCount(1)" type="button" aria-label="Add one package">+</button>
+                                <button appButton="icon" class="h-10 w-10" (click)="changePackageCount(1)" type="button" aria-label="Add one package">+</button>
                             }
                         </div>
                         @if (quantityInput.touched && quantityInput.invalid) {
@@ -139,7 +139,7 @@
                         @if (confirmRate) {
                             <p class="text-xs text-amber-900">
                                 {{ suggestion?.price === 0 ? 'Confirm that this purchase is free.' : 'Review the entered price for this account and contractor.' }}
-                                <button class="text-blue-700 underline" (click)="confirmRate = false" type="button">Keep this price</button>
+                                <button appButton="link" (click)="confirmRate = false" type="button">Keep this price</button>
                             </p>
                         }
                     </div>
@@ -148,7 +148,7 @@
                     <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
                 } @else if (linkedItems.error) {
                     <p class="text-sm text-red-700" role="alert">
-                        Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                        Could not load linked items. <button appButton="link" (click)="linkedItems.retry()" type="button">Retry</button>
                     </p>
                 }
                 <app-linked-item-options [draft]="linkedItems" [row]="this" [disabled]="saving"></app-linked-item-options>
@@ -231,7 +231,7 @@
                     } @else if (mergeTargetsError) {
                         <p class="text-xs text-red-700">
                             Could not load same-day transfers.
-                            <button class="text-blue-700 underline" (click)="loadMergeTargets()" type="button">Retry</button>
+                            <button appButton="link" (click)="loadMergeTargets()" type="button">Retry</button>
                         </p>
                     } @else if (!accountId || !date) {
                         <p class="text-xs text-gray-600">Choose a payment account and date to find existing transfers.</p>
@@ -297,9 +297,9 @@
             }
             @if (saveError) {
                 <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
-                <button class="text-sm text-blue-700 underline" [disabled]="saving" (click)="linkedItems.retry()" type="button">Refresh linked items</button>
+                <button appButton="link" [disabled]="saving" (click)="linkedItems.retry()" type="button">Refresh linked items</button>
                 @if (mergeTarget) {
-                    <button class="text-sm text-blue-700 underline" [disabled]="saving" (click)="loadMergeTargets()" type="button">Refresh transfers</button>
+                    <button appButton="link" [disabled]="saving" (click)="loadMergeTargets()" type="button">Refresh transfers</button>
                 }
             }
             <footer class="flex flex-wrap items-end justify-between gap-3 border-t border-gray-200 pt-4">
@@ -311,14 +311,14 @@
                     }
                 </div>
                 <button
-                    class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    appButton="primary"
                     [disabled]="!canContinue || purchaseForm.invalid || baseTotal === null || baseTotal < 0"
                     type="submit"
                 >
                     {{ saving ? 'Saving…' : mergeTarget ? 'Merge into transfer' : 'Save transfer' }}
                 </button>
                 @if (!mergeTarget) {
-                    <button class="w-full text-right text-sm text-blue-700 underline disabled:text-gray-500" [disabled]="!canHandOff(purchaseForm)" (click)="continueInEditor(purchaseForm)" type="button">
+                    <button appButton="link" class="w-full text-right" [disabled]="!canHandOff(purchaseForm)" (click)="continueInEditor(purchaseForm)" type="button">
                         Continue in full editor
                     </button>
                 }

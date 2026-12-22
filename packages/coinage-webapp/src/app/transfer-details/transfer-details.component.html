@@ -11,7 +11,7 @@
         <header class="mb-4 flex items-start justify-between gap-4">
             <h2 class="text-xl font-semibold text-gray-900" id="duplicate-transfer-title" tabindex="-1" autofocus>Duplicate transfer</h2>
             <button
-                class="rounded-md border border-gray-300 px-3 py-1 text-sm disabled:opacity-50"
+                appButton="secondary" class="compact"
                 [disabled]="editor.saving"
                 (click)="duplicateDialog.close()"
                 type="button"
@@ -61,7 +61,7 @@
                             <span>{{ transfer.name }}</span>
                             @if (transfer.isEthereal) {
                                 <button
-                                    class="inline-flex items-center rounded-md border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 transition-colors duration-200 hover:bg-gray-200 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                    appButton="secondary" class="compact"
                                     (click)="onClickCommit()"
                                 >
                                     <fa-icon class="mr-1" [icon]="etherealIcon" title="Transfer has not been commited"></fa-icon>
@@ -225,10 +225,10 @@
         <app-section class="mb-6">
             <div class="flex flex-wrap gap-3">
                 <button
-                    class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                    appButton="primary"
                     (click)="onClickEditMode()"
                 >
-                    <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
                             stroke-linecap="round"
                             stroke-linejoin="round"
@@ -240,10 +240,10 @@
                 </button>
                 @if (isSplittable) {
                     <button
-                        class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                        appButton="secondary"
                         (click)="onToggleShowSplit()"
                     >
-                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
                         Show Split Transfer
@@ -251,22 +251,22 @@
                 }
                 @if (transfer.isRefundable) {
                     <button
-                        class="inline-flex items-center rounded-md border border-red-300 bg-red-100 px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors duration-200 hover:bg-red-200 focus:ring-2 focus:ring-red-500 focus:ring-offset-2 focus:outline-none"
+                        appButton="danger"
                         (click)="onClickRefundTransfer()"
                         type="button"
                     >
-                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
                         </svg>
                         Refund
                     </button>
                 }
                 <button
-                    class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                    appButton="secondary"
                     (click)="onClickDuplicateTransfer()"
                     type="button"
                 >
-                    <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
                             stroke-linecap="round"
                             stroke-linejoin="round"
@@ -325,11 +325,11 @@
                 </div>
                 <div class="mt-4">
                     <button
-                        class="inline-flex items-center rounded-md border border-transparent bg-green-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-green-700 focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:outline-none"
+                        appButton="primary"
                         [disabled]="!isSplitAmountValid"
                         (click)="onClickSplitTransfer()"
                     >
-                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
                         Split Transfer

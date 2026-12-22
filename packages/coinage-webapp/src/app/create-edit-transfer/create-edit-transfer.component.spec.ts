@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { ShoppingListItem, TransferDetailsDTO } from '@app/interfaces';
 
 import { LinkedItemOptionsComponent } from '../components/linked-items/linked-item-options.component';
+import { ButtonComponent } from '../core/button/button.component';
 import { NumberInputDirective } from '../core/directives/number-input.directive';
 import { CoinageDataService } from '../services/coinage.data-service';
 import { NotificationService } from '../services/notification.service';
@@ -21,7 +22,7 @@ describe('CreateEditTransferComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
-            imports: [RouterTestingModule, HttpClientTestingModule, NgSelectModule, NumberInputDirective],
+            imports: [RouterTestingModule, HttpClientTestingModule, NgSelectModule, ButtonComponent, NumberInputDirective],
             declarations: [CreateEditTransferComponent],
             providers: [
                 {
@@ -421,7 +422,7 @@ describe('numeric transfer item drafts', () => {
             postGranularSaveTransfer: jest.fn().mockReturnValue(of({})),
         };
         await TestBed.configureTestingModule({
-            imports: [NgSelectModule, NumberInputDirective, LinkedItemOptionsComponent],
+            imports: [NgSelectModule, ButtonComponent, NumberInputDirective, LinkedItemOptionsComponent],
             declarations: [CreateEditTransferComponent, ItemShoppingListComponent],
             providers: [
                 { provide: ActivatedRoute, useValue: { params: of({}) } },
@@ -565,7 +566,7 @@ describe('numeric transfer item drafts', () => {
             }),
         );
 
-        fixture.nativeElement.querySelector(`${companion} .remove-icon`).parentElement.click();
+        fixture.nativeElement.querySelector(`${companion} button[aria-label="Remove item"]`).click();
         await render();
         expect(amount.value).toBe('20');
         component.onClickSaveTransfer();

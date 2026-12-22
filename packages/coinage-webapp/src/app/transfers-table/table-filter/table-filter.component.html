@@ -1,7 +1,7 @@
 <div class="coinage-app-table-filter" #tableFilterElement [class.labeled]="showLabel" (keydown.escape)="closeOnEscape($event)">
     @if (showLabel) {
         <button
-            class="filter-trigger"
+            appButton="secondary" class="filter-trigger compact"
             [attr.aria-expanded]="isPopupDisplayed"
             [attr.aria-label]="getFilterButtonAriaLabel()"
             [class.applied]="isFilterApplied"
@@ -38,13 +38,13 @@
                         />
                         <div class="inline-filter-buttons">
                             <button
-                                class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                appButton="primary" class="compact"
                                 type="submit"
                             >
                                 Apply
                             </button>
                             <button
-                                class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                appButton="secondary" class="compact"
                                 (click)="onClear()"
                                 type="reset"
                             >
@@ -188,13 +188,13 @@
                 @if (filterValue.filterType !== FilterType.TextBox) {
                     <div class="filter-buttons">
                         <button
-                            class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            appButton="primary" class="compact"
                             type="submit"
                         >
                             Apply
                         </button>
                         <button
-                            class="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            appButton="secondary" class="compact"
                             (click)="onClear()"
                             type="reset"
                         >

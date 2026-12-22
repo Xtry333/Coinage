@@ -8,7 +8,7 @@
         <p class="text-sm text-gray-500">Loading packaging…</p>
     } @else if (error) {
         <p class="text-sm text-red-600" role="alert">{{ error }}</p>
-        <button class="text-sm text-blue-600 underline" (click)="load(true)" type="button">Retry</button>
+        <button appButton="link" (click)="load(true)" type="button">Retry</button>
     } @else {
         <ul class="divide-y divide-gray-200">
             @for (variant of variants; track variant.id) {
@@ -37,7 +37,7 @@
                         </div>
                         @if (allowPurchases && !variant.isArchived) {
                             <button
-                                class="rounded-md border border-gray-300 px-3 py-1 text-sm font-medium text-blue-700 hover:bg-gray-50"
+                                appButton="secondary" class="compact"
                                 [attr.aria-label]="'Add transfer for ' + label(variant)"
                                 (click)="purchase.emit(variant.id)"
                                 type="button"
@@ -47,12 +47,12 @@
                         }
                         @if (!readonly) {
                             <div class="flex flex-wrap gap-3 text-sm">
-                                <button class="text-blue-600 disabled:opacity-50" [disabled]="saving" (click)="start(variant, true)" type="button">
+                                <button appButton="link" [disabled]="saving" (click)="start(variant, true)" type="button">
                                     {{ variant.isArchived ? 'Correct archived package' : 'Edit package' }}
                                 </button>
                                 @if (variant.isArchived) {
                                     <button
-                                        class="text-blue-600 disabled:opacity-50"
+                                        appButton="link"
                                         [disabled]="saving"
                                         (click)="setState(variant, 'unarchive')"
                                         type="button"
@@ -60,12 +60,12 @@
                                         Unarchive
                                     </button>
                                 } @else {
-                                    <button class="text-blue-600 disabled:opacity-50" [disabled]="saving" (click)="start(variant)" type="button">
+                                    <button appButton="link" [disabled]="saving" (click)="start(variant)" type="button">
                                         Duplicate
                                     </button>
                                     @if (!variant.isPreferred) {
                                         <button
-                                            class="text-blue-600 disabled:opacity-50"
+                                            appButton="link"
                                             [disabled]="saving"
                                             (click)="setState(variant, 'prefer')"
                                             type="button"
@@ -75,7 +75,7 @@
                                     }
                                     @if (!variant.canDelete) {
                                         <button
-                                            class="text-gray-600 disabled:opacity-50"
+                                            appButton="link"
                                             [disabled]="saving"
                                             (click)="setState(variant, 'archive')"
                                             type="button"
@@ -86,7 +86,7 @@
                                 }
                                 @if (variant.canDelete) {
                                     <button
-                                        class="text-red-700 hover:underline disabled:opacity-50"
+                                        appButton="danger" class="compact"
                                         [disabled]="saving"
                                         [attr.aria-label]="'Delete packaging ' + label(variant)"
                                         (click)="deleteVariant(variant)"
@@ -109,7 +109,7 @@
         </label>
         @if (!readonly && !draft) {
             <button
-                class="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                appButton="primary"
                 [disabled]="saving"
                 (click)="start()"
                 type="button"
@@ -248,7 +248,7 @@
                                     }
                                 </select>
                                 <button
-                                    class="px-2 py-2 text-sm text-red-700"
+                                    appButton="danger" class="compact"
                                     [attr.aria-label]="'Remove ' + measurementDefinition(measurement.kind).label"
                                     (click)="removeMeasurement(measurement.kind)"
                                     type="button"
@@ -273,7 +273,7 @@
                                     }
                                 </select>
                                 <button
-                                    class="rounded-md border border-blue-300 px-3 py-2 text-sm text-blue-700 disabled:opacity-50"
+                                    appButton="secondary" class="compact"
                                     [disabled]="!measurementToAdd"
                                     (click)="addMeasurement()"
                                     type="button"
@@ -315,7 +315,7 @@
             }
             <div class="flex gap-3">
                 <button
-                    class="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                    appButton="primary"
                     [disabled]="saving || loading || !!error || packagingForm.invalid || !valid"
                     (click)="save()"
                     type="button"
@@ -323,7 +323,7 @@
                     {{ saving ? 'Saving…' : correctExistingPackaging ? 'Save correction' : 'Save packaging' }}
                 </button>
                 <button
-                    class="rounded-md border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
+                    appButton="secondary"
                     [disabled]="saving"
                     (click)="draft = undefined"
                     type="button"

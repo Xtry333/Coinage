@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { ButtonComponent } from '../button/button.component';
 import { PaginationComponent } from './pagination.component';
 
 describe('PaginationComponent', () => {
@@ -8,6 +9,7 @@ describe('PaginationComponent', () => {
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
+            imports: [ButtonComponent],
             declarations: [PaginationComponent],
         }).compileComponents();
     });

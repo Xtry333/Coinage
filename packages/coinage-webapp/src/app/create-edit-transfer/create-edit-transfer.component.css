@@ -46,29 +46,6 @@ dd {
     text-align: right;
     font-weight: 700;
 }
-button {
-    min-height: 44px;
-}
-button[type='submit'],
-.clear-form {
-    width: 100%;
-    border-radius: 24px;
-}
-button[type='submit'] {
-    background: var(--cg-action);
-    justify-content: center;
-    color: white;
-}
-.clear-form {
-    background: var(--cg-pane);
-    border: 1px solid color-mix(in srgb, var(--cg-muted) 50%, transparent);
-    color: var(--cg-ink);
-}
-.clear-form:enabled:hover {
-    background: var(--cg-panel);
-    border-color: var(--cg-positive);
-    color: var(--cg-positive);
-}
 @container (min-width:510px) {
     .fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));

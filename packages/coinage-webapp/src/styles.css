@@ -174,18 +174,6 @@ body {
     position: relative;
     z-index: 10;
 }
-.cg-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    background: var(--cg-action);
-    color: white;
-    border-radius: 24px;
-    padding: 0 18px;
-    font-weight: 700;
-}
 button,
 summary {
     cursor: pointer;

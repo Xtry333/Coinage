@@ -187,9 +187,9 @@
                 @if (saveError) {
                     <p class="text-sm text-red-700" role="alert">{{ saveError }}</p>
                 }
-                <div class="flex flex-wrap gap-3 border-t border-gray-200 pt-6">
+                <div class="grid gap-3 border-t border-[var(--cg-line)] pt-6">
                     <button
-                        class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                        appButton="primary"
                         [disabled]="saving || transferForm.invalid || !isTransferAmountValid || !areItemsValid"
                         type="submit"
                     >
@@ -202,20 +202,20 @@
                         }
                     </button>
                     @if (!editMode && !duplicateOf) {
-                        <button class="clear-form px-4 py-2 text-sm font-medium transition-colors" [disabled]="saving" (click)="clearInputData()" type="button">
+                        <button appButton="secondary" [disabled]="saving" (click)="clearInputData()" type="button">
                             Clear Form
                         </button>
                     }
                     @if (editMode) {
                         <button
-                            class="inline-flex items-center rounded-md border border-red-300 bg-red-100 px-4 py-2 text-sm font-medium text-red-700 shadow-sm transition-colors duration-200 hover:bg-red-200 focus:ring-2 focus:ring-red-500 focus:ring-offset-2 focus:outline-none"
+                            appButton="danger"
                             (click)="onClickDeleteTransfer()"
                             type="button"
                         >
                             Delete
                         </button>
                         <button
-                            class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors duration-200 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                            appButton="secondary"
                             (click)="onClickCancelEdit()"
                             type="button"
                         >
@@ -243,11 +243,11 @@
                     <h3 class="mb-2 text-sm font-medium text-gray-900">No items added yet</h3>
                     <p class="mb-6 text-sm text-gray-500">Add individual items with quantities and prices to create a detailed itemized transfer.</p>
                     <button
-                        class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-200 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:outline-none"
+                        appButton="primary"
                         (click)="openShoppingList()"
                         type="button"
                     >
-                        <svg class="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
                         </svg>
                         Add Itemized Details
@@ -262,7 +262,7 @@
                     <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
                 } @else if (linkedItems.error) {
                     <p class="text-sm text-red-700" role="alert">
-                        Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                        Could not load linked items. <button appButton="link" (click)="linkedItems.retry()" type="button">Retry</button>
                     </p>
                 }
                 <app-item-shopping-list

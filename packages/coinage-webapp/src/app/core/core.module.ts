@@ -10,6 +10,7 @@ import { NullTransformPipe } from '../pipes/null-transform.pipe';
 import { PlnCurrencyPipe } from '../pipes/pln-currency.pipe';
 import { ReplacePipe } from '../pipes/replace.pipe';
 import { BigCounterComponent } from './big-counter/big-counter.component';
+import { ButtonComponent } from './button/button.component';
 import { ButtonIconComponent } from './button-icon/button-icon.component';
 import { DropdownMenuComponent } from './dropdown-menu/dropdown-menu.component';
 import { NotificationsDropdownComponent } from './notifications-dropdown/notifications-dropdown.component';
@@ -24,7 +25,7 @@ import { TopNavBarComponent } from './top-nav-bar/top-nav-bar.component';
 const pipes = [PlnCurrencyPipe, ReplacePipe, MathAbsPipe, CurrencyPipe];
 
 @NgModule({
-    imports: [CommonModule, RouterModule, FontAwesomeModule, FormsModule],
+    imports: [ButtonComponent, CommonModule, RouterModule, FontAwesomeModule, FormsModule],
     declarations: [
         ...pipes,
         NullTransformPipe,
@@ -40,6 +41,7 @@ const pipes = [PlnCurrencyPipe, ReplacePipe, MathAbsPipe, CurrencyPipe];
     ],
     providers: [...pipes, WindowService, CoinageStorageService],
     exports: [
+        ButtonComponent,
         ...pipes,
         NullTransformPipe,
         BigCounterComponent,

@@ -99,7 +99,7 @@ describe('ItemShoppingListComponent', () => {
         expect(component.valid).toBe(false);
         expect(changed).not.toHaveBeenCalled();
 
-        fixture.nativeElement.querySelector('.remove-icon').parentElement.click();
+        fixture.nativeElement.querySelector('button[aria-label="Remove item"]').click();
         await fixture.whenStable();
         fixture.detectChanges();
 

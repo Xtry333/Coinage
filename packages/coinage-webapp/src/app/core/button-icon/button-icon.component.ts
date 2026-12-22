@@ -20,22 +20,14 @@ export class ButtonIconComponent {
 
     @Output() clicked = new EventEmitter<void>();
 
-    private static readonly BASE_CLASSES =
-        'flex items-center justify-center rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-200';
-
     private static readonly SIZE_CLASSES: Record<ButtonSize, string> = {
         sm: 'h-6 w-6 text-xs',
         md: 'h-8 w-8 text-sm',
         lg: 'h-10 w-10 text-base',
     };
 
-    private static readonly VARIANT_CLASSES: Record<'default' | 'ghost', string> = {
-        default: 'border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed',
-        ghost: 'p-2 text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed',
-    };
-
     get buttonClasses(): string {
-        return `${ButtonIconComponent.BASE_CLASSES} ${ButtonIconComponent.SIZE_CLASSES[this.size]} ${ButtonIconComponent.VARIANT_CLASSES[this.variant]}`;
+        return ButtonIconComponent.SIZE_CLASSES[this.size];
     }
 
     get iconSize(): SizeProp {

@@ -3,7 +3,7 @@
     <section class="cg-panel">
         <h2>Total balance</h2>
         @if (accounts.failed) {
-            Balances incomplete or outdated. <button (click)="accounts.refreshData()">Retry</button>
+            Balances incomplete or outdated. <button appButton="link" (click)="accounts.refreshData()">Retry</button>
         } @else if (!accounts.loaded) {
             Loading…
         } @else if (!accounts.totals.length) {
@@ -14,7 +14,7 @@
         }
         <h2>Monthly cash flow</h2>
         @if (statsFailed) {
-            Monthly data unavailable or outdated. <button (click)="refreshData()">Retry</button>
+            Monthly data unavailable or outdated. <button appButton="link" (click)="refreshData()">Retry</button>
         } @else if (!showPage) {
             Loading…
         } @else if (!totalAmountPerMonth.length) {
@@ -79,7 +79,7 @@
             <a [routerLink]="CoinageRoutes.TransfersListPage.getUrl({})">All transfers →</a>
         </div>
         @if (recentFailed) {
-            Transfers unavailable or outdated. <button (click)="refreshData()">Retry</button>
+            Transfers unavailable or outdated. <button appButton="link" (click)="refreshData()">Retry</button>
         } @else if (!recentLoaded) {
             Loading…
         } @else if (!lastTransactions.length) {

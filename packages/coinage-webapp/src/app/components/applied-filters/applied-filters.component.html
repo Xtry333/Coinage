@@ -9,7 +9,7 @@
             @for (filter of filters; track filter.key) {
                 <li class="max-w-full min-w-0">
                     <button
-                        class="group inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--cg-line)] bg-[var(--cg-field)] py-1.5 pr-2 pl-3 text-left text-xs text-[var(--cg-positive)] transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:text-sm"
+                        appButton="secondary" class="group max-w-full text-left compact"
                         [attr.aria-label]="'Remove ' + filter.label + ' filter' + (filter.value ? ': ' + filter.value : '')"
                         [title]="'Remove ' + filter.label + ' filter'"
                         (click)="remove.emit(filter.key)"
@@ -37,7 +37,7 @@
             }
         </ul>
         <button
-            class="shrink-0 cursor-pointer rounded-md px-2 py-1.5 text-xs font-medium text-[var(--cg-muted)] underline decoration-slate-300 underline-offset-4 transition-colors hover:bg-white hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            appButton="link" class="shrink-0"
             (click)="clearAll.emit()"
             type="button"
             aria-label="Clear all filters"

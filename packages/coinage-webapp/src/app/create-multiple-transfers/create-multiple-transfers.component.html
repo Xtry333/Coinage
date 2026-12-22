@@ -17,7 +17,7 @@
                 <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
             } @else if (linkedItems.error) {
                 <p class="text-sm text-red-700" role="alert">
-                    Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+                    Could not load linked items. <button appButton="link" (click)="linkedItems.retry()" type="button">Retry</button>
                 </p>
             }
             <app-selected-items
@@ -33,7 +33,7 @@
         <div class="actions-container">
             <div class="button-group">
                 <button
-                    class="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    appButton="primary"
                     [disabled]="saving || !linkedItems.valid"
                     (click)="onClickCreateTransfer()"
                     type="button"
@@ -41,7 +41,7 @@
                     Create Transfer
                 </button>
                 <button
-                    class="rounded-md border border-red-300 bg-white px-4 py-2 text-red-700 hover:bg-red-50 focus:ring-2 focus:ring-red-500 focus:outline-none"
+                    appButton="danger"
                     (click)="onClickClearItemList()"
                     type="button"
                 >

@@ -28,7 +28,7 @@
             <input type="month" [(ngModel)]="selectedMonth" (ngModelChange)="onMonthChange()" />
         </div>
         @if (shouldShowGoUpButton()) {
-            <button (click)="goUp()">Go Up</button>
+            <button appButton="secondary" (click)="goUp()">Go Up</button>
         }
         @if (isDateTargetDay || isDateTargetMonth) {
             <div>

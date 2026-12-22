@@ -19,7 +19,7 @@
                         <span class="ml-1 text-xs text-gray-500" role="status">Checking…</span>
                     } @else if (contractorLookup === 'failed') {
                         <span class="ml-1 text-xs text-red-700" role="alert">
-                            Could not check contractor. <button class="underline" (click)="loadContractor()" type="button">Retry</button>
+                            Could not check contractor. <button appButton="link" (click)="loadContractor()" type="button">Retry</button>
                         </span>
                     } @else if (contractor) {
                         <span class="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-700">Matched</span>
@@ -51,7 +51,7 @@
     @if (imageUrl) {
         <div class="rounded-lg border border-gray-200 bg-white">
             <button
-                class="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                appButton="row"
                 (click)="toggleReceiptImage()"
                 type="button"
             >
@@ -118,15 +118,15 @@
         <p class="text-sm text-gray-600" role="status">Checking linked-item rules…</p>
     } @else if (linkedItems.error) {
         <p class="text-sm text-red-700" role="alert">
-            Could not load linked items. <button class="underline" (click)="linkedItems.retry()" type="button">Retry</button>
+            Could not load linked items. <button appButton="link" (click)="linkedItems.retry()" type="button">Retry</button>
         </p>
     }
     <div class="rounded-lg border border-gray-200 bg-white">
         <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <h4 class="text-sm font-semibold text-gray-700">Extracted Items <span class="ml-1 font-normal text-gray-400">(editable)</span></h4>
             <div class="flex gap-2">
-                <button class="rounded px-2 py-1 text-xs text-blue-600 hover:bg-blue-50" (click)="toggleAll(true)" type="button">Select All</button>
-                <button class="rounded px-2 py-1 text-xs text-gray-500 hover:bg-gray-50" (click)="toggleAll(false)" type="button">Deselect All</button>
+                <button appButton="secondary" class="compact" (click)="toggleAll(true)" type="button">Select All</button>
+                <button appButton="secondary" class="compact" (click)="toggleAll(false)" type="button">Deselect All</button>
             </div>
         </div>
 
@@ -194,7 +194,7 @@
                                 @if (item.needsPackagingConfirmation && item.packagingId === undefined) {
                                     <div class="mt-1 text-xs text-amber-800" role="alert">
                                         Select packaging or
-                                        <button class="underline" (click)="onPackagingChanged(item, null)" type="button">explicitly choose no packaging</button
+                                        <button appButton="link" (click)="onPackagingChanged(item, null)" type="button">explicitly choose no packaging</button
                                         >.
                                     </div>
                                 }
@@ -277,11 +277,11 @@
     <!-- Actions -->
     <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
-            <button class="text-sm text-gray-500 underline hover:text-gray-700" (click)="showRawData = !showRawData" type="button">
+            <button appButton="link" (click)="showRawData = !showRawData" type="button">
                 {{ showRawData ? 'Hide' : 'Show' }} Raw AI Data
             </button>
             <button
-                class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:ring-2 focus:ring-gray-300 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                appButton="secondary"
                 [disabled]="isSubmitting"
                 (click)="onRetry()"
                 title="Discard the current AI result and re-run receipt parsing"
@@ -308,7 +308,7 @@
             </p>
         }
         <button
-            class="rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            appButton="primary"
             [disabled]="
                 isSubmitting ||
                 contractorLookup !== 'ready' ||

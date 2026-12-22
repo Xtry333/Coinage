@@ -7,21 +7,4 @@
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
-    button {
-        min-width: 32px;
-        min-height: 32px;
-        border-radius: 50px;
-        padding: 3px 6px;
-        color: var(--cg-muted);
-        font-size: 13px;
-        font-weight: 700;
-        &:hover {
-            background: var(--cg-field);
-            color: var(--cg-positive);
-        }
-        &.active {
-            color: white;
-            background: var(--cg-action);
-        }
-    }
 }

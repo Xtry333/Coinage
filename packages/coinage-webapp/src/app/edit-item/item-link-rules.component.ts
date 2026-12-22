@@ -7,6 +7,7 @@ import { NgSelectModule } from '@ng-select/ng-select';
 import { ItemLinkRuleDTO, ItemLinkRuleInput, ItemPackagingDTO, ItemWithLastUsedPriceDTO, packagingLabel } from '@app/interfaces';
 
 import { SectionComponent } from '../components/section/section.component';
+import { ButtonComponent } from '../core/button/button.component';
 import { isValidNumber, NumberInputDirective } from '../core/directives/number-input.directive';
 import { CoinageDataService } from '../services/coinage.data-service';
 
@@ -17,7 +18,7 @@ type RuleDraft = Omit<ItemLinkRuleInput, 'companionItemId' | 'multiplier'> & {
 
 @Component({
     selector: 'app-item-link-rules',
-    imports: [SectionComponent, FormsModule, NgSelectModule, DecimalPipe, NumberInputDirective],
+    imports: [ButtonComponent, SectionComponent, FormsModule, NgSelectModule, DecimalPipe, NumberInputDirective],
     templateUrl: './item-link-rules.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
 })

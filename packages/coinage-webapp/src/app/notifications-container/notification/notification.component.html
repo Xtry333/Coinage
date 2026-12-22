@@ -1,7 +1,7 @@
 <div class="notification">
     <div class="flex gap-1">
         <button
-            class="btn-dismiss rounded-md border border-gray-300 bg-white px-2 py-1 text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+            appButton="icon" class="btn-dismiss h-9 w-9"
             (click)="dismiss()"
             aria-label="Dismiss notification"
         >
@@ -9,7 +9,7 @@
         </button>
         @if (displayGoToIcon) {
             <button
-                class="btn-goto rounded-md border border-gray-300 bg-white px-2 py-1 text-gray-700 hover:bg-gray-50 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                appButton="icon" class="btn-goto h-9 w-9"
                 [routerLink]="content.linkTo"
                 aria-label="Open notification"
             >

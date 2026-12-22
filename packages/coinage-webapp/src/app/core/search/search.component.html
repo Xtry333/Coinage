@@ -20,7 +20,7 @@
 
         <!-- Clear button -->
         @if (searchQuery) {
-            <button class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600" (click)="clearSearch()" type="button">
+            <button aria-label="Clear search" appButton="icon" class="absolute inset-y-0 right-1 my-auto h-7 w-7" (click)="clearSearch()" type="button">
                 <fa-icon [icon]="clearIcon" size="sm"></fa-icon>
             </button>
         }
@@ -64,11 +64,11 @@
                         <h3 class="mb-2 px-2 text-xs font-semibold tracking-wide text-gray-500 uppercase">Items</h3>
                         @for (item of searchResults.items; track item.id) {
                             <button
-                                class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
+                                appButton="row"
                                 (click)="onItemClick(item.id)"
                                 type="button"
                             >
-                                <div class="flex items-center justify-between">
+                                <div class="flex w-full items-center justify-between">
                                     <div class="flex-1">
                                         <div class="font-medium text-gray-900">
                                             @if (item.brand) {
@@ -97,11 +97,11 @@
                         <h3 class="mb-2 px-2 text-xs font-semibold tracking-wide text-gray-500 uppercase">Transfers</h3>
                         @for (transfer of searchResults.transfers; track transfer.id) {
                             <button
-                                class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
+                                appButton="row"
                                 (click)="onTransferClick(transfer.id)"
                                 type="button"
                             >
-                                <div class="flex items-center justify-between">
+                                <div class="flex w-full items-center justify-between">
                                     <div class="flex-1">
                                         <div class="font-medium text-gray-900">{{ transfer.name }}</div>
                                         <div class="flex items-center gap-2 text-xs text-gray-500">

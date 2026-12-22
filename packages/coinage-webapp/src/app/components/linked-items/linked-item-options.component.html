@@ -8,11 +8,11 @@
             } @else if (option.existingLineIndices.length) {
                 @if (matchedLine !== undefined) {
                     <span class="text-xs">Linked to receipt line {{ matchedLine + 1 }}.</span>
-                    <button class="ml-2 text-blue-700 underline" [disabled]="disabled" (click)="draft.linkExisting(row, option)" type="button">Unlink</button>
+                    <button appButton="link" class="ml-2" [disabled]="disabled" (click)="draft.linkExisting(row, option)" type="button">Unlink</button>
                 } @else {
                     @for (index of option.existingLineIndices; track index) {
                         <button
-                            class="mr-3 text-blue-700 underline disabled:text-gray-500"
+                            appButton="link" class="mr-3"
                             [disabled]="disabled || !draft.canLink(index)"
                             (click)="draft.linkExisting(row, option, index)"
                             type="button"
@@ -56,10 +56,10 @@
                     @if (draft.validNumbers(row, option)) {
                         <span class="pb-1">{{ draft.lineTotal(row, option) | number: '1.2-2' }} {{ draft.currency }}</span>
                     }
-                    <button class="text-blue-700 underline" [disabled]="disabled" (click)="draft.setIncluded(row, option, false)" type="button">Remove</button>
+                    <button appButton="link" [disabled]="disabled" (click)="draft.setIncluded(row, option, false)" type="button">Remove</button>
                 </div>
                 @if (draft.hasQuantityOverride(row, option)) {
-                    <button class="text-xs text-blue-700 underline" [disabled]="disabled" (click)="draft.setQuantity(row, option, undefined)" type="button">
+                    <button appButton="link" class="text-xs" [disabled]="disabled" (click)="draft.setQuantity(row, option, undefined)" type="button">
                         Use calculated quantity
                     </button>
                 }
@@ -75,7 +75,7 @@
                         · unit price needed
                     }
                 </span>
-                <button class="ml-2 text-blue-700 underline" [disabled]="disabled" (click)="draft.setIncluded(row, option, true)" type="button">
+                <button appButton="link" class="ml-2" [disabled]="disabled" (click)="draft.setIncluded(row, option, true)" type="button">
                     Add companion
                 </button>
             }

@@ -1,6 +1,6 @@
 <h2>Accounts</h2>
 @if (failed) {
-    <p role="status">Balances incomplete or outdated. <button (click)="refreshData()">Retry</button></p>
+    <p role="status">Balances incomplete or outdated. <button appButton="link" (click)="refreshData()">Retry</button></p>
 } @else if (!loaded) {
     Loading accounts…
 } @else if (!balance.length) {
@@ -14,7 +14,7 @@
 }
 <h2>Spending today</h2>
 @if (todayFailed) {
-    <p>Spending unavailable or outdated. <button (click)="refreshData()">Retry</button></p>
+    <p>Spending unavailable or outdated. <button appButton="link" (click)="refreshData()">Retry</button></p>
 } @else if (!todayLoaded) {
     Loading spending…
 } @else if (!today.length) {

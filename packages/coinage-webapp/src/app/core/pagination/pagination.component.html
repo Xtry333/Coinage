@@ -2,7 +2,8 @@
     <div class="page-numbers">
         @for (number of pageNumbers; track number) {
             <button
-                class="page-number-button"
+                [appButton]="number.isActive ? 'primary' : 'secondary'"
+                class="page-number-button compact"
                 [attr.aria-current]="number.isActive ? 'page' : null"
                 [attr.aria-label]="number.isSpacer ? 'Show all pages' : 'Page ' + number.value"
                 [ngClass]="{ active: number.isActive, spacer: number.isSpacer }"

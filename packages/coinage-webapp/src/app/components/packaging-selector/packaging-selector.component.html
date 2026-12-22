@@ -16,7 +16,7 @@
         ></ng-select>
         @if (itemId && !loading && !error) {
             <button
-                class="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-none"
+                appButton="secondary" class="shrink-0 compact"
                 [attr.aria-expanded]="adding"
                 (click)="adding = !adding"
                 type="button"
@@ -29,7 +29,7 @@
         }
     </div>
     @if (error) {
-        <p class="text-xs text-red-600" role="alert">{{ error }} <button class="underline" (click)="load()" type="button">Retry</button></p>
+        <p class="text-xs text-red-600" role="alert">{{ error }} <button appButton="link" (click)="load()" type="button">Retry</button></p>
     }
     @if (selectionError) {
         <p class="text-xs text-red-600" role="alert">{{ selectionError }}</p>

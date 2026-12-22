@@ -44,7 +44,7 @@
                         <span class="text-sm font-medium">
                             {{ selectedTransferIds.size }} transfer{{ selectedTransferIds.size === 1 ? '' : 's' }} selected
                         </span>
-                        <button class="text-xs underline" (click)="clearSelection()">Clear</button>
+                        <button appButton="link" (click)="clearSelection()">Clear</button>
                         <div class="flex items-center space-x-1">
                             <app-button-icon [icon]="editIcon" (clicked)="openBulkEditModal()" size="sm" ariaLabel="Bulk edit transfers"></app-button-icon>
                             <app-button-icon
@@ -199,7 +199,7 @@
                 @if (group.label) {
                     <tr class="period">
                         <th [attr.colspan]="enableBulkActions && isBulkEditMode ? 8 : 7" scope="rowgroup">
-                            <button
+                            <button appButton="row"
                                 [disabled]="isBulkEditMode && enableBulkActions"
                                 [attr.aria-expanded]="(isBulkEditMode && enableBulkActions) || !collapsed.has(group.key)"
                                 (click)="togglePeriod(group.key)"
@@ -347,7 +347,7 @@
                         <span class="text-sm font-medium">
                             {{ selectedTransferIds.size }} transfer{{ selectedTransferIds.size === 1 ? '' : 's' }} selected
                         </span>
-                        <button class="text-xs underline" (click)="clearSelection()">Clear</button>
+                        <button appButton="link" (click)="clearSelection()">Clear</button>
                         <div class="flex items-center space-x-1">
                             <app-button-icon [icon]="editIcon" (clicked)="openBulkEditModal()" size="sm" ariaLabel="Bulk edit transfers"></app-button-icon>
                             <app-button-icon

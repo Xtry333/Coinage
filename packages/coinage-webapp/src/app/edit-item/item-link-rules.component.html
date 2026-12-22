@@ -12,7 +12,7 @@
                 <p class="text-sm text-gray-600" role="status">Loading linked-item rules…</p>
             } @else if (loadError) {
                 <p class="text-sm text-red-700" role="alert">
-                    Could not load linked-item rules. <button class="underline" (click)="load()" type="button">Retry</button>
+                    Could not load linked-item rules. <button appButton="link" (click)="load()" type="button">Retry</button>
                 </p>
             } @else {
                 @for (rule of rules; track rule.id) {
@@ -37,8 +37,8 @@
                             </p>
                         </div>
                         <div class="flex gap-3">
-                            <button class="text-blue-700 underline" [disabled]="saving" (click)="edit(rule)" type="button">Edit</button>
-                            <button class="text-red-700 underline" [disabled]="saving" (click)="delete(rule)" type="button">Delete</button>
+                            <button appButton="link" [disabled]="saving" (click)="edit(rule)" type="button">Edit</button>
+                            <button appButton="danger" class="compact" [disabled]="saving" (click)="delete(rule)" type="button">Delete</button>
                         </div>
                     </div>
                 } @empty {
@@ -154,22 +154,22 @@
                         </fieldset>
                         @if (packageLoadError) {
                             <p class="text-sm text-red-700" role="alert">
-                                Could not load rule options. <button class="underline" (click)="loadEditOptions()" type="button">Retry</button>
+                                Could not load rule options. <button appButton="link" (click)="loadEditOptions()" type="button">Retry</button>
                             </p>
                         }
                         <div class="flex gap-3">
                             <button
-                                class="rounded bg-blue-600 px-3 py-1.5 text-white disabled:opacity-50"
+                                appButton="primary"
                                 [disabled]="saving || loadingPackages || packageLoadError || form.invalid"
                                 type="submit"
                             >
                                 Save rule
                             </button>
-                            <button class="text-blue-700 underline" [disabled]="saving" (click)="cancelEdit()" type="button">Cancel</button>
+                            <button appButton="secondary" [disabled]="saving" (click)="cancelEdit()" type="button">Cancel</button>
                         </div>
                     </form>
                 } @else if (!asCompanion) {
-                    <button class="rounded bg-blue-600 px-3 py-1.5 text-sm text-white disabled:opacity-50" [disabled]="saving" (click)="edit()" type="button">
+                    <button appButton="primary" [disabled]="saving" (click)="edit()" type="button">
                         Add linked-item rule
                     </button>
                 }
@@ -181,6 +181,6 @@
     </app-section>
 } @else if (loadError) {
     <p class="text-sm text-red-700" role="alert">
-        Could not check whether this item is used as a companion. <button class="underline" (click)="load()" type="button">Retry</button>
+        Could not check whether this item is used as a companion. <button appButton="link" (click)="load()" type="button">Retry</button>
     </p>
 }
