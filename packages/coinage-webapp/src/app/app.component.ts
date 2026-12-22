@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { faUser } from '@fortawesome/free-solid-svg-icons';
 import { Socket } from 'ngx-socket-io';
 
+import { AppUpdateService } from './core/app-update.service';
 import { CoinageStorageService } from './core/services/storage-service/coinage-storage.service';
 import { StorageScope } from './core/services/storage-service/storage-scope.enum';
 import { CreateEditTransferComponent } from './create-edit-transfer/create-edit-transfer.component';
@@ -26,6 +27,7 @@ export class AppComponent implements OnInit, OnDestroy {
     public static readonly WELCOME_DELAY = 1000 * 60 * 60 * 12; // 1000ms * 60s * 60m * 12h;
 
     public userIcon = faUser;
+    public readonly updates = inject(AppUpdateService);
 
     public isPageLoading = true;
     public title = 'Coinage';

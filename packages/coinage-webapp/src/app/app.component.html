@@ -36,6 +36,14 @@
 
 <app-notifications-container></app-notifications-container>
 
+@if (updates.update()) {
+    <aside class="cg-panel update-notice" role="status">
+        <span>Update available. Save your changes before reloading.</span>
+        <button type="button" class="cg-primary" (click)="updates.reload()">Reload</button>
+        <button type="button" (click)="updates.later()">Later</button>
+    </aside>
+}
+
 <div class="loader-transition" [ngClass]="{ hidden: !isPageLoading }">
     <app-spinner></app-spinner>
 </div>

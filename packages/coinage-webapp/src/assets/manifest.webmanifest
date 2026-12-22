@@ -4,7 +4,7 @@
     "short_name": "Coinage",
     "description": "Track your accounts, transfers and expenses.",
     "lang": "en",
-    "start_url": "/",
+    "start_url": "/dashboard?source=pwa",
     "scope": "/",
     "display": "standalone",
     "background_color": "#090f1d",

@@ -64,7 +64,7 @@ http {
 
         location = /index.html {
             gzip_static on;
-            add_header Cache-Control "no-cache";
+            add_header Cache-Control "no-store" always;
         }
 
         location / {
