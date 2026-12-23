@@ -1,3 +1,4 @@
+/** @deprecated Use tags for new classification and reporting features. */
 export interface TotalInMonthByCategory {
     categoryId: number;
     categoryName: string;

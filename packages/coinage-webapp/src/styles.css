@@ -105,8 +105,11 @@ html.dark {
     --color-action: var(--cg-action);
 }
 .cg-panel {
-    min-width: 0;
     padding: var(--cg-pad);
+}
+.cg-panel,
+.cg-surface {
+    min-width: 0;
     color: var(--cg-ink);
     background: var(--cg-panel);
     border: 1px solid var(--cg-line);
@@ -114,7 +117,8 @@ html.dark {
     box-shadow: 0 2px 4px #17294b04;
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .cg-panel {
+    .cg-panel,
+    .cg-surface {
         border-radius: 22px;
         background: linear-gradient(134deg, var(--cg-reflex), transparent 30%, transparent 76%, #ffffff08), var(--cg-pane);
         border-top-color: var(--cg-edge);
@@ -128,7 +132,8 @@ html.dark {
     }
 }
 @media (prefers-reduced-transparency: reduce) {
-    .cg-panel {
+    .cg-panel,
+    .cg-surface {
         background: var(--cg-panel);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;

@@ -210,6 +210,17 @@ describe('TransferDetailsComponent', () => {
         expect(split).toHaveBeenCalledWith(component.transfer.id, expect.objectContaining({ amount: 12.5 }));
     });
 
+    it('puts tags before the deprecated category and keeps the existing path visible', () => {
+        component.transfer.categoryPath = [{ id: 2, name: 'Groceries' }];
+        fixture.detectChanges();
+        const details: HTMLElement = fixture.nativeElement.querySelector('dl');
+        const labels = Array.from(details.querySelectorAll('dt'), (label) => label.textContent?.trim());
+        expect(labels).toContain('Tags');
+        expect(labels.indexOf('Tags')).toBeLessThan(labels.indexOf('Category (deprecated)'));
+        expect(details.textContent).toContain('No tags');
+        expect(details.textContent).toContain('Groceries');
+    });
+
     it('shows a nonempty description under the details with line breaks intact', () => {
         component.transfer.name = 'Shopping';
         component.transfer.description = 'First line.\nSecond line.';

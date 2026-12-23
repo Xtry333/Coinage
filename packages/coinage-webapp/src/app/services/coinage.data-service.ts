@@ -12,6 +12,7 @@ import {
     CategoryDTO,
     ConfirmReceiptDTO,
     ContractorDTO,
+    ContractorUsageDTO,
     CreateEditCategoryDTO,
     CreateEditContractorDTO,
     CreateEditItemDTO,
@@ -44,6 +45,7 @@ import {
     ScheduleDTO,
     SplitTransferDTO,
     TagDTO,
+    TagUsageDTO,
     TotalInMonthByCategory,
     TransferDTO,
     TransferDetailsDTO,
@@ -148,10 +150,12 @@ export class CoinageDataService {
         });
     }
 
+    /** @deprecated Use getTags for new classifications. */
     public getCategoryTree(): Observable<CategoryDTO[]> {
         return this.http.get<CategoryDTO[]>(`${CoinageDataService.API_URL}category/tree`);
     }
 
+    /** @deprecated Use getTags for new classifications. */
     public getCategoryList(): Observable<CategoryDTO[]> {
         return this.http.get<CategoryDTO[]>(`${CoinageDataService.API_URL}category/list`);
     }
@@ -162,12 +166,32 @@ export class CoinageDataService {
         });
     }
 
-    public getTags(): Observable<TagDTO[]> {
-        return this.http.get<TagDTO[]>(`${CoinageDataService.API_URL}tags`);
+    public getContractorUsage(): Observable<ContractorUsageDTO[]> {
+        return this.http.get<ContractorUsageDTO[]>(`${CoinageDataService.API_URL}contractor/usage`);
+    }
+
+    public deleteContractor(id: number): Promise<BaseResponseDTO> {
+        return lastValueFrom(this.http.delete<BaseResponseDTO>(`${CoinageDataService.API_URL}contractor/${id}`));
+    }
+
+    public getTags(includeArchived = false): Observable<TagDTO[]> {
+        return this.http.get<TagDTO[]>(`${CoinageDataService.API_URL}tags`, { params: includeArchived ? {includeArchived: true} : {} });
+    }
+
+    public getTagUsage(): Observable<TagUsageDTO[]> {
+        return this.http.get<TagUsageDTO[]>(`${CoinageDataService.API_URL}tags/usage`);
+    }
+
+    public setTagArchived(id: number, isArchived: boolean): Promise<BaseResponseDTO> {
+        return lastValueFrom(this.http.patch<BaseResponseDTO>(`${CoinageDataService.API_URL}tags/${id}/archive`, { isArchived }));
     }
 
     public saveTag(tag: CreateEditTagDTO): Promise<BaseResponseDTO> {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}tags`, tag));
+    }
+
+    public deleteTag(id: number): Promise<BaseResponseDTO> {
+        return lastValueFrom(this.http.delete<BaseResponseDTO>(`${CoinageDataService.API_URL}tags/${id}`));
     }
 
     public setItemTags(itemId: number, tagIds: number[]): Promise<BaseResponseDTO> {
@@ -216,6 +240,7 @@ export class CoinageDataService {
         return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/duplicate`, request);
     }
 
+    /** @deprecated Use saveTag for new classifications. */
     public postCreateCategory(request: CreateEditCategoryDTO) {
         return this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}category/save`, request);
     }
@@ -276,6 +301,7 @@ export class CoinageDataService {
         return lastValueFrom(this.http.post<BaseResponseDTO>(`${CoinageDataService.API_URL}transfer/${transferId}/split`, request));
     }
 
+    /** @deprecated Use tags for new reports. */
     public getTotalPerCategory(year: number, month: number, day?: number): Observable<TotalInMonthByCategory[]> {
         return this.http.get<TotalInMonthByCategory[]>(`${CoinageDataService.API_URL}category/totalPerCategory/${year}/${month}${day ? '/' + day : ''}`);
     }

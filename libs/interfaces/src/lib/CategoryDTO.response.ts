@@ -1,3 +1,4 @@
+/** @deprecated Use tags for new classification and reporting features. */
 export interface CategoryDTO {
     id: number;
     description?: string | null;

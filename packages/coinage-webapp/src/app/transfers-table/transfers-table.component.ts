@@ -177,7 +177,7 @@ export class TransfersTableComponent implements OnInit, OnChanges {
                 this.dataService.getCategoryList(),
                 this.dataService.getContractorList(true),
                 this.dataService.getAllAvailableAccounts(),
-                this.dataService.getTags(),
+                this.dataService.getTags(true),
             ).subscribe(([categories, contractors, accounts, tags]) => {
                 this.optionsForCheckboxFilters.categories = categories.map((c) =>
                     TableFilterComponent.mapToFilterOptions(c.id, c.name, this.filter.categoryIds),

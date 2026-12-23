@@ -1,23 +1,23 @@
 <div class="overflow-x-auto">
-    <table class="w-full border-collapse">
-        <thead class="bg-gray-50">
-            <tr class="border-b border-gray-200">
-                <th class="px-4 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase">Name</th>
-                <th class="px-4 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase">Est. Unit Price</th>
-                <th class="px-4 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase">Amount</th>
-                <th class="px-4 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase">Total Price</th>
+    <table class="w-full min-w-[32rem] border-collapse">
+        <thead class="bg-gray-500/5">
+            <tr class="border-b border-(--cg-line)">
+                <th class="px-2 py-3 text-left text-xs font-medium tracking-wider text-gray-500 uppercase sm:px-4">Name</th>
+                <th class="px-2 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase sm:px-4">Est. Unit Price</th>
+                <th class="px-2 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase sm:px-4">Amount</th>
+                <th class="px-2 py-3 text-right text-xs font-medium tracking-wider text-gray-500 uppercase sm:px-4">Total Price</th>
             </tr>
         </thead>
-        <tbody class="divide-y divide-gray-200 bg-white">
+        <tbody class="divide-y divide-(--cg-line)">
             @for (item of tableItems; track idTracker($index, item)) {
-                <tr class="transition-colors duration-200 hover:bg-gray-50">
-                    <td class="px-4 py-3 text-sm">
+                <tr class="transition-colors duration-200 hover:bg-gray-500/5">
+                    <td class="px-2 py-3 text-sm sm:px-4">
                         <div class="flex flex-wrap items-center gap-1" [class.pl-4]="item.parentTransferItemId">
                             @if (item.parentTransferItemId) {
                                 <span class="text-gray-500" title="Linked companion">↳</span>
                             }
                             <a
-                                class="font-medium text-blue-600 hover:text-blue-700 hover:underline"
+                                class="font-medium text-(--cg-positive) hover:underline"
                                 [routerLink]="CoinageRoutes.TransferItemDetailsPage.getUrl({ id: item.id })"
                             >
                                 {{ item.displayName }}
@@ -34,7 +34,7 @@
                             }
                         </div>
                     </td>
-                    <td class="px-4 py-3 text-right font-mono text-sm whitespace-nowrap text-gray-900">
+                    <td class="px-2 py-3 text-right text-sm whitespace-nowrap text-gray-900 sm:px-4">
                         @if (item.discountedUnitPrice !== null) {
                             <s class="mr-2 text-gray-500" title="Original unit price">{{ item.unitPrice | plnCurrency: false }}</s>
                             {{ item.discountedUnitPrice | plnCurrency }}
@@ -45,23 +45,23 @@
                             /{{ unitLabel(unit) }}
                         }
                     </td>
-                    <td class="px-4 py-3 text-right text-sm text-gray-900">
+                    <td class="px-2 py-3 text-right text-sm text-gray-900 sm:px-4">
                         {{ item.amount }} {{ item.packaging?.quantityUnit ? unitLabel(item.packaging!.quantityUnit!) : '' }}
                     </td>
-                    <td class="px-4 py-3 text-right font-mono text-sm text-gray-900">{{ item.totalPrice - item.setDiscount | plnCurrency }}</td>
+                    <td class="px-2 py-3 text-right text-sm text-gray-900 sm:px-4">{{ item.totalPrice - item.setDiscount | plnCurrency }}</td>
                 </tr>
             }
             @if (!noRowsFound) {
-                <tr class="border-t-2 border-gray-300 bg-gray-50 font-semibold">
-                    <td class="px-4 py-3 text-sm text-gray-900">Total ({{ tableItems.length }} items)</td>
-                    <td class="px-4 py-3 text-sm text-gray-900"></td>
-                    <td class="px-4 py-3 text-right text-sm font-bold text-gray-900">{{ quantitySummary }}</td>
-                    <td class="px-4 py-3 text-right font-mono text-sm font-bold text-gray-900">{{ totalSum | plnCurrency }}</td>
+                <tr class="border-t-2 border-gray-300 bg-gray-500/5 font-semibold">
+                    <td class="px-2 py-3 text-sm text-gray-900 sm:px-4">Total ({{ tableItems.length }} {{ tableItems.length === 1 ? 'item' : 'items' }})</td>
+                    <td class="px-2 py-3 text-sm text-gray-900 sm:px-4"></td>
+                    <td class="px-2 py-3 text-right text-sm font-bold text-gray-900 sm:px-4">{{ quantitySummary }}</td>
+                    <td class="px-2 py-3 text-right text-sm font-bold text-gray-900 sm:px-4">{{ totalSum | plnCurrency }}</td>
                 </tr>
             }
             @if (noRowsFound) {
                 <tr>
-                    <td class="px-4 py-8 text-center text-sm text-gray-500" colspan="4">
+                    <td class="px-2 py-8 text-center text-sm text-gray-500 sm:px-4" colspan="4">
                         <div class="flex flex-col items-center gap-2">
                             <svg class="h-8 w-8 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path

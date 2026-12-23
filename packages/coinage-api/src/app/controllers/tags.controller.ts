@@ -1,4 +1,19 @@
-import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import {
+    Body,
+    ConflictException,
+    Controller,
+    Delete,
+    ForbiddenException,
+    Get,
+    NotFoundException,
+    Param,
+    ParseBoolPipe,
+    ParseIntPipe,
+    Patch,
+    Post,
+    Query,
+    UseGuards,
+} from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
 import { AssignTagDTO, BaseResponseDTO, CreateEditTagDTO, SetTagIdsDTO, uniqueTags } from '@app/interfaces';
@@ -19,9 +34,21 @@ export class TagsController {
     ) {}
 
     @Get()
-    public async getAllTags() {
-        const tags = await this.tagDao.getAll();
+    public async getAllTags(@Query('includeArchived') includeArchived?: string) {
+        const tags = await this.tagDao.getAll(includeArchived === 'true');
         return uniqueTags(tags);
+    }
+
+    @Get('usage')
+    public getUsage() {
+        return this.tagDao.getUsage();
+    }
+
+    @Patch(':id/archive')
+    public async setArchived(@Param('id', ParseIntPipe) id: number, @Body('isArchived', ParseBoolPipe) isArchived: boolean): Promise<BaseResponseDTO> {
+        const result = await this.tagDao.setArchived(id, isArchived);
+        if (!result.affected) throw new NotFoundException('Tag not found.');
+        return { message: isArchived ? 'Tag archived.' : 'Tag restored.' };
     }
 
     @Get(':id')
@@ -31,6 +58,7 @@ export class TagsController {
             id: tag.id,
             name: tag.name,
             color: tag.color,
+            isArchived: tag.isArchived,
         };
     }
 
@@ -53,7 +81,7 @@ export class TagsController {
     @Post('items/:itemId')
     public async setItemTags(@Param('itemId', ParseIntPipe) itemId: number, @Body() body: SetTagIdsDTO): Promise<BaseResponseDTO> {
         const item = await this.itemDao.getById(itemId);
-        item.tags = await this.tagDao.getByIds(body.tagIds);
+        item.tags = await this.tagDao.getByIds(body.tagIds, { itemId });
         await this.itemDao.save(item);
         return { insertedId: item.id };
     }
@@ -68,7 +96,7 @@ export class TagsController {
         if (transfer.ownerUserId !== userId && transfer.originAccount.userId !== userId && transfer.targetAccount?.userId !== userId) {
             throw new ForbiddenException('Transfer is not owned by user.');
         }
-        transfer.tags = await this.tagDao.getByIds(body.tagIds);
+        transfer.tags = await this.tagDao.getByIds(body.tagIds, { transferId });
         await this.transferDao.setTags(transfer.id, transfer.tags);
         return { insertedId: transfer.id };
     }
@@ -80,6 +108,7 @@ export class TagsController {
 
         const ids = new Set((item.tags ?? []).map((assigned) => assigned.id));
         if (!ids.has(tag.id)) {
+            if (tag.isArchived) throw new ConflictException('Restore this tag before assigning it.');
             item.tags = [...(item.tags ?? []), tag];
             await this.itemDao.save(item);
         }
@@ -101,7 +130,14 @@ export class TagsController {
 
     @Delete(':id')
     public async deleteTag(@Param('id', ParseIntPipe) id: number): Promise<BaseResponseDTO> {
-        await this.tagDao.deleteById(id);
-        return { message: 'Tag deleted.' };
+        try {
+            const result = await this.tagDao.deleteIfUnused(id);
+            if (result.affected) return { message: 'Tag deleted.' };
+        } catch (error) {
+            if (!(error instanceof QueryFailedError) || !['23001', '23503'].includes(error.driverError.code)) throw error;
+            throw new ConflictException('This tag is still in use.');
+        }
+        await this.tagDao.getById(id);
+        throw new ConflictException('This tag is assigned to items or transfers and cannot be deleted.');
     }
 }

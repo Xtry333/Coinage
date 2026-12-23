@@ -81,7 +81,7 @@ describe('direct tags in full and granular transfer saves', () => {
         if (mode === 'full') await controller.saveTransferObject(user, fullRequest([]));
         else await controller.saveTransferObjectGranular(user, granularRequest([]));
         expect(entity.tags).toEqual([]);
-        expect(tagDao.getByIds).toHaveBeenCalledWith([]);
+        expect(tagDao.getByIds).toHaveBeenCalledWith([], { transferId: 3 });
         expect(transfers.saveTransfer).toHaveBeenCalledWith(entity, manager);
     });
 

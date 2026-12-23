@@ -9,6 +9,7 @@ import {
     measurementUnitLabel,
     packagingQuantityLabel,
     purchaseStandardRates,
+    TagDTO,
 } from '@app/interfaces';
 
 import { CoinageRoutes } from '../app-routing/app-routes';
@@ -97,7 +98,7 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
         this.destroy$.complete();
     }
 
-    private loadItems(): void {
+    public loadItems(): void {
         this.dataService
             .getItemsWithPackaging()
             .pipe(takeUntil(this.destroy$))
@@ -133,13 +134,15 @@ export class ItemsListTableComponent implements OnInit, OnDestroy {
                 );
             });
         this.dataService
-            .getTags()
+            .getTags(true)
             .pipe(takeUntil(this.destroy$))
-            .subscribe((tags) => {
-                this.optionsForCheckboxFilters.tags = tags.map((tag) =>
-                    TableFilterComponent.mapToFilterOptions(tag.id, tag.name, this.filter.tagIds, this.filter.excludedTagIds),
-                );
-            });
+            .subscribe((tags) => this.updateTagOptions(tags));
+    }
+
+    public updateTagOptions(tags: TagDTO[]): void {
+        this.optionsForCheckboxFilters.tags = tags.map((tag) =>
+            TableFilterComponent.mapToFilterOptions(tag.id, tag.name, this.filter.tagIds, this.filter.excludedTagIds),
+        );
     }
 
     private setupPackagingFilterOptions(): void {

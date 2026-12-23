@@ -100,10 +100,7 @@
                         ></app-table-filter>
                     }
                 </th>
-                <th class="category" scope="col">
-                    @if (!showFilters) {
-                        <span>Category</span>
-                    }
+                <th class="category" scope="col" title="Categories are deprecated. Use tags for new filters.">
                     @if (showFilters) {
                         <app-table-filter
                             [showLabel]="true"
@@ -114,7 +111,10 @@
                             [cachedFilterValue]="filter.category"
                             (filterEvent)="onPerformFilter($event)"
                         ></app-table-filter>
+                    } @else {
+                        <span>Category</span>
                     }
+                    <small class="block">(deprecated)</small>
                 </th>
                 <th class="account" scope="col">
                     @if (!showFilters) {

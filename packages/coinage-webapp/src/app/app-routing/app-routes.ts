@@ -11,8 +11,10 @@ import { EditItemComponent } from '../edit-item/edit-item.component';
 import { MonthSummaryComponent } from '../month-summary/month-summary.component';
 import { AccountDetailsPage } from '../pages/account-details-page/account-details-page.component';
 import { AccountSettingsPageComponent } from '../pages/account-settings-page/account-settings-page.component';
+import { ContractorsComponent } from '../pages/contractors/contractors.component';
 import { DashboardComponent } from '../pages/dashboard/dashboard.component';
 import { ItemsListPageComponent } from '../pages/items-list-page/items-list-page.component';
+import { TagManagerComponent } from '../pages/tag-manager/tag-manager.component';
 import { ReceiptDetailsComponent } from '../receipt-details/receipt-details.component';
 import { ReceiptUploadPageComponent } from '../receipt-upload/receipt-upload.component';
 import { TransferDetailsComponent } from '../transfer-details/transfer-details.component';
@@ -37,6 +39,8 @@ export const CoinageRoutes = {
     EditTransferPage: new CoinageRoute('transfer/edit/:id', CreateEditTransferComponent, guarded, { id: 'number' }),
     CreateMultipleTransfersPage: new CoinageRoute('transfer/create', CreateMultipleTransfersComponent, guarded),
     SummaryPage: new CoinageRoute('summary/:month', MonthSummaryComponent, guarded, { month: 'string' }),
+    ContractorsPage: new CoinageRoute('manage/contractors', ContractorsComponent, guarded),
+    TagManagerPage: new CoinageRoute('manage/tags', TagManagerComponent, guarded),
     CategoryManagerPage: new CoinageRoute('manage/categories', CategoryManagerComponent, guarded),
     ManageAccountsPage: new CoinageRoute('manage/accounts', AccountSettingsPageComponent, guarded),
     AccountSettingsPage: new CoinageRoute('manage/account/:accountId', AccountSettingsPageComponent, guarded, { accountId: 'number' }),

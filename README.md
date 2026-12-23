@@ -32,7 +32,8 @@ Currently Coinage supports limited features:
 - Run in dockerized environment (3 containers)
 - Run in development mode (no docker)
 - Possibility to add contractors
-- Possibility to add categories
+- Tags for organizing items and transfers. Transfers also inherit tags from their items.
+- Categories are deprecated. Use tags for new work. Existing category fields, filters and reports remain available for compatibility.
 - Possibility to add transfers from and to contractors
 - Possibility to add multiple accounts (currently only through database)
 - Virtual accounts (currently only through database)

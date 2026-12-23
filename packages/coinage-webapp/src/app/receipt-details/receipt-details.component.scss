@@ -8,10 +8,9 @@
         border-collapse: collapse;
         border-spacing: 0;
         table-layout: fixed;
-        margin-top: 20px;
 
         tr {
-            border-bottom: 1px solid #ccc;
+            border-bottom: 1px solid var(--cg-line);
         }
 
         td,
@@ -19,8 +18,6 @@
             padding: 10px;
             text-align: left;
         }
-
-        border: 1px solid #ccc;
 
         td {
             .planned-icon {

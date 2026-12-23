@@ -1,6 +1,6 @@
 @if (showDuplicateDialog) {
     <dialog
-        class="fixed inset-0 m-auto max-h-[90dvh] w-11/12 max-w-5xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-gray-950/50 sm:p-6"
+        class="cg-panel fixed inset-0 m-auto max-h-[90dvh] w-11/12 max-w-5xl overflow-y-auto backdrop:bg-gray-950/50"
         id="duplicate-transfer-dialog"
         #duplicateDialog
         (cancel)="editor.saving ? $event.preventDefault() : undefined"
@@ -8,226 +8,34 @@
         appDialogNgSelect
         aria-labelledby="duplicate-transfer-title"
     >
-        <header class="mb-4 flex items-start justify-between gap-4">
-            <h2 class="text-xl font-semibold text-gray-900" id="duplicate-transfer-title" tabindex="-1" autofocus>Duplicate transfer</h2>
-            <button
-                appButton="secondary" class="compact"
-                [disabled]="editor.saving"
-                (click)="duplicateDialog.close()"
-                type="button"
-            >
-                Cancel
-            </button>
+        <header class="mb-4 flex items-center justify-between gap-4">
+            <h2 class="dialog-title" id="duplicate-transfer-title" tabindex="-1" autofocus>Duplicate transfer</h2>
+            <button class="compact" [disabled]="editor.saving" (click)="duplicateDialog.close()" appButton="secondary" type="button">Cancel</button>
         </header>
         <app-create-transfer #editor [embedded]="true" [duplicateOf]="transfer" (saveSuccess)="duplicateDialog.close()"></app-create-transfer>
     </dialog>
 }
 
 @if (showPage) {
-    <div class="bg-gray-50 p-4 sm:ml-auto md:px-4">
-        <!-- Breadcrumb -->
-        <div class="mb-6">
-            <nav class="flex rounded-lg border border-gray-300 bg-white p-3 shadow-sm">
-                <ol class="inline-flex items-center space-x-1 md:space-x-3">
-                    <li class="inline-flex items-center">
-                        <span class="text-sm font-medium text-gray-500">Root</span>
-                    </li>
-                    @for (category of transfer.categoryPath; track category) {
-                        <li>
-                            <div class="flex items-center">
-                                <svg class="h-4 w-4 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                                    <path
-                                        fill-rule="evenodd"
-                                        d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z"
-                                        clip-rule="evenodd"
-                                    ></path>
-                                </svg>
-                                <span class="ml-1 text-sm font-medium text-gray-700 md:ml-2">{{ category.name }}</span>
-                            </div>
-                        </li>
-                    }
-                </ol>
-            </nav>
-        </div>
+    <h1 class="cg-title">Transfer Details</h1>
+    <div class="details-layout">
+        <section class="cg-panel">
+            <header class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <p class="text-sm text-gray-500">{{ transferTypeDisplayName }}</p>
+                    <h2 class="transfer-name">{{ transfer.name }}</h2>
+                </div>
+                <p class="amount" [class.expense]="isOutcome">{{ transferTypeDisplaySymbol }} {{ transfer.amount | plnCurrency }}</p>
+            </header>
+            <div class="actions grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                @if (transfer.isEthereal) {
+                    <button (click)="onClickCommit()" appButton="secondary">
+                        <fa-icon class="mr-1" [icon]="etherealIcon" title="Transfer has not been committed"></fa-icon>
+                        Commit transfer
+                    </button>
+                }
 
-        <!-- Main Content Grid -->
-        <div class="mb-6 grid grid-cols-1 gap-6" [class.lg:grid-cols-2]="hasItems">
-            <!-- Transfer Details -->
-            <app-section header="Transfer Details">
-                <dl class="space-y-4">
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Name</dt>
-                        <dd class="flex w-2/3 items-center gap-2 text-sm text-gray-900">
-                            <span>{{ transfer.name }}</span>
-                            @if (transfer.isEthereal) {
-                                <button
-                                    appButton="secondary" class="compact"
-                                    (click)="onClickCommit()"
-                                >
-                                    <fa-icon class="mr-1" [icon]="etherealIcon" title="Transfer has not been commited"></fa-icon>
-                                    Not committed
-                                </button>
-                            }
-                        </dd>
-                    </div>
-
-                    @if (transfer.receipt) {
-                        <div class="flex items-start justify-between">
-                            <dt class="w-1/3 text-sm font-medium text-gray-500">Receipt</dt>
-                            <dd class="w-2/3 text-sm text-gray-900">
-                                <a class="text-blue-600 hover:text-blue-700 hover:underline" [routerLink]="receiptDetailsLink">
-                                    {{ transfer.receipt.description }}
-                                </a>
-                            </dd>
-                        </div>
-                    }
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Amount</dt>
-                        <dd class="flex w-2/3 items-center gap-2 text-sm text-gray-900">
-                            <span class="font-semibold"> {{ transferTypeDisplaySymbol }} {{ transfer.amount | plnCurrency }}</span>
-                            @if (transfer.receipt) {
-                                <a class="text-blue-600 hover:text-blue-700" [routerLink]="receiptDetailsLink">
-                                    <fa-icon [icon]="receiptIcon" [fixedWidth]="true" title="View receipt"></fa-icon>
-                                </a>
-                            }
-                        </dd>
-                    </div>
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Type</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">{{ transferTypeDisplayName }}</dd>
-                    </div>
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Date</dt>
-                        <dd class="flex w-2/3 items-center gap-2 text-sm text-gray-900">
-                            <time [dateTime]="transfer.date.toJSON()">{{ transfer.date | date }}</time>
-                            @if (transfer.isPlanned) {
-                                <span
-                                    class="inline-flex items-center rounded-md border border-orange-200 bg-orange-100 px-2 py-1 text-xs font-medium text-orange-700"
-                                >
-                                    <fa-icon class="mr-1" [icon]="plannedIcon" title="Transfer is planned"></fa-icon>
-                                    Planned
-                                </span>
-                            }
-                            @if (transfer.refundedBy) {
-                                <a
-                                    class="inline-flex items-center rounded-md border border-red-200 bg-red-100 px-2 py-1 text-xs font-medium text-red-700 transition-colors duration-200 hover:bg-red-200"
-                                    [routerLink]="refundedByLink"
-                                >
-                                    <fa-icon class="mr-1" [icon]="refundedIcon" title="Refunded"></fa-icon>
-                                    Refunded {{ transfer.refundedOn | date }}
-                                </a>
-                            }
-                        </dd>
-                    </div>
-
-                    @if (!transfer.isPlanned) {
-                        <div class="flex items-start justify-between">
-                            <dt class="w-1/3 text-sm font-medium text-gray-500">Accounting Date</dt>
-                            <dd class="w-2/3 text-sm text-gray-900">
-                                <time [dateTime]="$safeNavigationMigration(transfer.accountingDate?.toJSON())">{{
-                                    transfer.accountingDate | date | ifNull
-                                }}</time>
-                            </dd>
-                        </div>
-                    }
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Contractor</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">{{ transfer.contractor | ifNull }}</dd>
-                    </div>
-
-                    @if (transfer.contractor) {
-                        <div class="flex items-start justify-between">
-                            <dt class="w-1/3 text-sm font-medium text-gray-500">
-                                Total {{ totalPaymentToContractor < 0 ? 'paid to' : 'received from' }} {{ transfer.contractor }}
-                            </dt>
-                            <dd class="w-2/3 text-sm text-gray-900">
-                                <time [dateTime]="transfer.date.toJSON()">{{ transfer.date | date }}</time
-                                >:
-                                <span class="font-medium">{{ totalPaymentToContractor | mathAbs | plnCurrency }}</span>
-                            </dd>
-                        </div>
-                    }
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Category</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">
-                            <nav class="flex" aria-label="Category breadcrumb">
-                                <ol class="inline-flex items-center space-x-1">
-                                    @for (category of transfer.categoryPath; track category; let last = $last) {
-                                        <li class="inline-flex items-center">
-                                            @if (!last) {
-                                                <span>{{ category.name }}</span>
-                                                <svg class="mx-1 h-3 w-3 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                                                    <path
-                                                        fill-rule="evenodd"
-                                                        d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z"
-                                                        clip-rule="evenodd"
-                                                    ></path>
-                                                </svg>
-                                            } @else {
-                                                <span class="font-medium">{{ category.name }}</span>
-                                            }
-                                        </li>
-                                    }
-                                </ol>
-                            </nav>
-                        </dd>
-                    </div>
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Tags</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">
-                            <app-tag-badges [tags]="transfer.tags"></app-tag-badges>
-                        </dd>
-                    </div>
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Account</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">{{ transfer.originAccount.name }} → {{ transfer.targetAccount.name }}</dd>
-                    </div>
-
-                    <div class="flex items-start justify-between">
-                        <dt class="w-1/3 text-sm font-medium text-gray-500">Internal</dt>
-                        <dd class="w-2/3 text-sm text-gray-900">
-                            <span
-                                class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium"
-                                [class.bg-green-100]="transfer.isInternal"
-                                [class.text-green-700]="transfer.isInternal"
-                                [class.bg-gray-100]="!transfer.isInternal"
-                                [class.text-gray-700]="!transfer.isInternal"
-                            >
-                                {{ transfer.isInternal ? 'Yes' : 'No' }}
-                            </span>
-                        </dd>
-                    </div>
-                </dl>
-            </app-section>
-
-            <!-- Items Table -->
-            @if (hasItems) {
-                <app-section header="Items">
-                    <app-items-table [items]="transfer.items"></app-items-table>
-                </app-section>
-            }
-        </div>
-
-        @if (transfer.description) {
-            <app-section class="mb-6" header="Description">
-                <p class="text-sm break-words whitespace-pre-wrap text-gray-900">{{ transfer.description }}</p>
-            </app-section>
-        }
-
-        <!-- Action Buttons -->
-        <app-section class="mb-6">
-            <div class="flex flex-wrap gap-3">
-                <button
-                    appButton="primary"
-                    (click)="onClickEditMode()"
-                >
+                <button (click)="onClickEditMode()" appButton="primary">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
                             stroke-linecap="round"
@@ -239,33 +47,22 @@
                     Edit
                 </button>
                 @if (isSplittable) {
-                    <button
-                        appButton="secondary"
-                        (click)="onToggleShowSplit()"
-                    >
+                    <button [attr.aria-expanded]="shouldShowSplit" (click)="onToggleShowSplit()" appButton="secondary">
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
-                        Show Split Transfer
+                        {{ shouldShowSplit ? 'Hide split form' : 'Split' }}
                     </button>
                 }
                 @if (transfer.isRefundable) {
-                    <button
-                        appButton="danger"
-                        (click)="onClickRefundTransfer()"
-                        type="button"
-                    >
+                    <button (click)="onClickRefundTransfer()" appButton="danger" type="button">
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
                         </svg>
                         Refund
                     </button>
                 }
-                <button
-                    appButton="secondary"
-                    (click)="onClickDuplicateTransfer()"
-                    type="button"
-                >
+                <button (click)="onClickDuplicateTransfer()" appButton="secondary" type="button">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
                             stroke-linecap="round"
@@ -277,26 +74,114 @@
                     Duplicate
                 </button>
             </div>
-        </app-section>
+            <dl>
+                @if (transfer.receipt) {
+                    <div>
+                        <dt>Receipt</dt>
+                        <dd>
+                            <a class="detail-link" [routerLink]="receiptDetailsLink">
+                                <fa-icon [icon]="receiptIcon"></fa-icon> {{ transfer.receipt.description || 'View receipt' }}
+                            </a>
+                        </dd>
+                    </div>
+                }
 
-        <!-- Split Transaction Form -->
+                <div>
+                    <dt>Date</dt>
+                    <dd>
+                        <time [dateTime]="transfer.date.toJSON()">{{ transfer.date | date }}</time>
+                        @if (transfer.isPlanned) {
+                            <span class="status">
+                                <fa-icon class="mr-1" [icon]="plannedIcon" title="Transfer is planned"></fa-icon>
+                                Planned
+                            </span>
+                        }
+                        @if (transfer.refundedBy) {
+                            <a class="status detail-link" [routerLink]="refundedByLink">
+                                <fa-icon class="mr-1" [icon]="refundedIcon" title="Refunded"></fa-icon>
+                                Refunded {{ transfer.refundedOn | date }}
+                            </a>
+                        }
+                    </dd>
+                </div>
+
+                @if (!transfer.isPlanned) {
+                    <div>
+                        <dt>Accounting Date</dt>
+                        <dd>
+                            <time [dateTime]="$safeNavigationMigration(transfer.accountingDate?.toJSON())">{{ transfer.accountingDate | date | ifNull }}</time>
+                        </dd>
+                    </div>
+                }
+
+                <div>
+                    <dt>Contractor</dt>
+                    <dd>{{ transfer.contractor | ifNull }}</dd>
+                </div>
+
+                @if (transfer.contractor) {
+                    <div>
+                        <dt>Total {{ totalPaymentToContractor < 0 ? 'paid to' : 'received from' }} {{ transfer.contractor }}</dt>
+                        <dd>
+                            <time [dateTime]="transfer.date.toJSON()">{{ transfer.date | date }}:</time>
+                            <span class="font-medium">{{ totalPaymentToContractor | mathAbs | plnCurrency }}</span>
+                        </dd>
+                    </div>
+                }
+
+                <div>
+                    <dt>Tags</dt>
+                    <dd>
+                        @if (transfer.tags.length) {
+                            <app-tag-badges [tags]="transfer.tags"></app-tag-badges>
+                        } @else {
+                            <span class="text-gray-500">No tags</span>
+                        }
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>Category (deprecated)</dt>
+                    <dd>
+                        <ol class="flex flex-wrap items-center gap-1" aria-label="Category path">
+                            @for (category of transfer.categoryPath; track category) {
+                                <li>
+                                    @if (!$first) {
+                                        <span class="mr-1 text-gray-500" aria-hidden="true">&rsaquo;</span>
+                                    }
+                                    {{ category.name }}
+                                </li>
+                            } @empty {
+                                <li>Root</li>
+                            }
+                        </ol>
+                    </dd>
+                </div>
+
+                <div>
+                    <dt>Account</dt>
+                    <dd>{{ transfer.originAccount.name }} → {{ transfer.targetAccount.name }}</dd>
+                </div>
+
+                <div>
+                    <dt>Internal</dt>
+                    <dd>
+                        {{ transfer.isInternal ? 'Yes' : 'No' }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
         @if (shouldShowSplit && isSplittable) {
             <app-section header="Split Transaction">
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div>
                         <label class="mb-1 block text-sm font-medium text-gray-700" for="splitName">Name</label>
-                        <input
-                            class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="splitName"
-                            [(ngModel)]="splitTransfer.name"
-                            type="text"
-                            required
-                        />
+                        <input class="block w-full text-sm" id="splitName" [(ngModel)]="splitTransfer.name" type="text" required />
                     </div>
                     <div>
-                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitAmount">Price</label>
+                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitAmount">Amount</label>
                         <input
-                            class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
+                            class="block w-full text-sm"
                             id="splitAmount"
                             #splitAmount
                             [(ngModel)]="splitTransfer.amount"
@@ -310,13 +195,8 @@
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitCategory">Category</label>
-                        <select
-                            class="block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:ring-blue-500 focus:outline-none sm:text-sm"
-                            id="splitCategory"
-                            [(ngModel)]="splitTransfer.categoryId"
-                            required
-                        >
+                        <label class="mb-1 block text-sm font-medium text-gray-700" for="splitCategory">Category (deprecated)</label>
+                        <select class="block w-full text-sm" id="splitCategory" [(ngModel)]="splitTransfer.categoryId" required>
                             @for (category of categories; track category) {
                                 <option [ngValue]="category.id">{{ category.name }}</option>
                             }
@@ -324,11 +204,7 @@
                     </div>
                 </div>
                 <div class="mt-4">
-                    <button
-                        appButton="primary"
-                        [disabled]="!isSplitAmountValid"
-                        (click)="onClickSplitTransfer()"
-                    >
+                    <button [disabled]="!isSplitAmountValid" (click)="onClickSplitTransfer()" appButton="primary">
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
@@ -338,15 +214,28 @@
             </app-section>
         }
 
-        <!-- Related Transfers -->
-        @if (transfer.otherTransfers.length > 0) {
-            <app-transfers-table [header]="'All Transfers This Day'" [transfers]="transfer.otherTransfers" [showTodayMarker]="false"></app-transfers-table>
+        @if (transfer.description) {
+            <app-section header="Description">
+                <p class="whitespace-pre-wrap">{{ transfer.description }}</p>
+            </app-section>
         }
-
-        <p class="mt-4 text-xs text-gray-500">
-            Created: <time [dateTime]="transfer.createdDate.toJSON()">{{ transfer.createdDate | date }}</time>
-            <span class="mx-1">·</span>
-            Last edited: <time [dateTime]="transfer.editedDate.toJSON()">{{ transfer.editedDate | date }}</time>
-        </p>
+        @if (hasItems) {
+            <app-section header="Items">
+                <app-items-table [items]="transfer.items"></app-items-table>
+            </app-section>
+        }
+        @if (transfer.otherTransfers.length > 0) {
+            <app-transfers-table
+                class="cg-panel"
+                [transfers]="transfer.otherTransfers"
+                [showTodayMarker]="false"
+                header="All Transfers This Day"
+            ></app-transfers-table>
+        }
     </div>
+    <p class="mt-4 text-xs text-gray-500">
+        Created: <time [dateTime]="transfer.createdDate.toJSON()">{{ transfer.createdDate | date }}</time>
+        <span class="mx-1">·</span>
+        Last edited: <time [dateTime]="transfer.editedDate.toJSON()">{{ transfer.editedDate | date }}</time>
+    </p>
 }

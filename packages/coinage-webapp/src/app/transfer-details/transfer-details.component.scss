@@ -1,4 +1,69 @@
-/* Most styling moved to Tailwind classes in template */
 :host {
     display: block;
+}
+
+.details-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cg-gap);
+}
+
+.cg-panel .dialog-title,
+.cg-panel .transfer-name {
+    margin: 0;
+}
+
+.cg-panel .transfer-name {
+    font-size: 1.375rem;
+}
+
+.amount {
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+    color: var(--cg-positive);
+
+    &.expense {
+        color: var(--cg-negative);
+    }
+}
+
+.actions {
+    margin-block: var(--cg-gap);
+}
+
+dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: var(--cg-gap);
+    border-top: 1px solid var(--cg-line);
+    padding-top: var(--cg-gap);
+}
+
+dt {
+    font-size: 0.8125rem;
+    color: var(--cg-muted);
+    margin-bottom: 4px;
+}
+
+dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+}
+
+.status {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    background: color-mix(in srgb, var(--cg-action) 12%, transparent);
+}
+
+.detail-link {
+    color: var(--cg-positive);
+
+    &:hover {
+        text-decoration: underline;
+    }
 }

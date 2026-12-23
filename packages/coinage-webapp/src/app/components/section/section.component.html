@@ -1,8 +1,6 @@
-<div class="w-full rounded-lg border border-gray-300 bg-white p-5 shadow-sm" [ngClass]="class">
+<section class="cg-panel" [ngClass]="class">
     @if (header) {
-        <div class="mb-4 border-b border-gray-200 pb-3">
-            <h3 class="m-0 text-xl font-semibold text-gray-900">{{ header }}</h3>
-        </div>
+        <h2>{{ header }}</h2>
     }
     <ng-content></ng-content>
-</div>
+</section>

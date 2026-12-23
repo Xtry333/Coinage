@@ -12,6 +12,7 @@ export class GetFilteredTransfersRequest extends PagedRequest {
     public name?: string;
     public amount?: Range<number>;
     public contractorIds?: number[];
+    /** @deprecated Use tagIds and excludedTagIds for new filters. */
     public categoryIds?: number[];
     @IsOptional()
     @IsArray()

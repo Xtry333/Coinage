@@ -1,6 +1,6 @@
 <div class="mt-4 space-y-4">
     <!-- Header: Summary -->
-    <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="cg-panel">
         <div class="mb-3 flex items-center justify-between">
             <h3 class="text-lg font-semibold text-gray-900">AI Extraction Results</h3>
             <span class="rounded-full px-2.5 py-1 text-xs font-medium" [class]="confidenceClass"> {{ confidencePercent }}% confidence </span>
@@ -49,7 +49,7 @@
 
     <!-- Receipt Image -->
     @if (imageUrl) {
-        <div class="rounded-lg border border-gray-200 bg-white">
+        <div class="cg-surface">
             <button
                 appButton="row"
                 (click)="toggleReceiptImage()"
@@ -85,7 +85,7 @@
     }
 
     <!-- Account & Date Selection -->
-    <div class="rounded-lg border border-gray-200 bg-white p-4">
+    <div class="cg-panel">
         <h4 class="mb-3 text-sm font-semibold text-gray-700">Transfer Details</h4>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
@@ -121,7 +121,7 @@
             Could not load linked items. <button appButton="link" (click)="linkedItems.retry()" type="button">Retry</button>
         </p>
     }
-    <div class="rounded-lg border border-gray-200 bg-white">
+    <div class="cg-surface">
         <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <h4 class="text-sm font-semibold text-gray-700">Extracted Items <span class="ml-1 font-normal text-gray-400">(editable)</span></h4>
             <div class="flex gap-2">

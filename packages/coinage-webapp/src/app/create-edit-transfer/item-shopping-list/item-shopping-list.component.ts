@@ -115,13 +115,10 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     private filterItems(): void {
-        this.searchableItems = this.allItems; //.filter((item) => this.selectedCategoryId === null || item.categoryId === this.selectedCategoryId);
+        this.searchableItems = this.allItems;
     }
 
     public async onAddNewItem(name: string): Promise<ItemWithLastUsedPriceDTO> {
-        if (this.selectedCategoryId === null) {
-            throw new Error();
-        }
         const item = new CreateEditItemDTO(null, null, name, this.selectedCategoryId);
         const response = await this.coinageDataService.postCreateItem(item);
         if (response.insertedId) {
@@ -130,7 +127,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
         const addedItem: ItemWithLastUsedPriceDTO = {
             id: response.insertedId ?? 0,
             name,
-            categoryId: 0,
+            categoryId: item.categoryId ?? 0,
             lastUnitPrice: 0,
             kindCode: 'PRODUCT',
             lastUsedDate: null,
@@ -152,7 +149,7 @@ export class ItemShoppingListComponent implements OnInit, OnChanges, OnDestroy {
             price,
             roundMoney(price * amount),
             this.selectedItem.setDiscount ?? 0,
-            item?.categoryId ?? 0,
+            item?.categoryId || null,
             null,
             item?.tags ?? [],
             this.selectedItem.packagingId,

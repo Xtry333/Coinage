@@ -52,7 +52,7 @@ describe('item tag save and listing contracts', () => {
         tags.getByIds.mockResolvedValue([]);
         await controller.saveItem(new CreateEditItemDTO(2, null, 'Milk', 5, []));
         expect(item.tags).toEqual([]);
-        expect(tags.getByIds).toHaveBeenCalledWith([]);
+        expect(tags.getByIds).toHaveBeenCalledWith([], { itemId: 2 });
     });
 
     it('edits the existing catalog item and supports clearing its brand and category', async () => {

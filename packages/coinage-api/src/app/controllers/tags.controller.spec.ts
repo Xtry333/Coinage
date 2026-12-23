@@ -1,5 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { createSpyFromClass, Spy } from 'jest-auto-spies';
+import { QueryFailedError } from 'typeorm';
 
 import { TagsController } from './tags.controller';
 import { ItemDao } from '../daos/item.dao';
@@ -23,6 +24,17 @@ describe('TagsController', () => {
         itemDao = createSpyFromClass(ItemDao);
         transferDao = createSpyFromClass(TransferDao);
         controller = new TagsController(tagDao, itemDao, transferDao);
+    });
+
+    it('returns a conflict when an assigned tag cannot be removed', async () => {
+        tagDao.deleteIfUnused.mockResolvedValue({ affected: 0, raw: [] });
+        tagDao.getById.mockResolvedValue(tag);
+        await expect(controller.deleteTag(1)).rejects.toThrow(ConflictException);
+    });
+
+    it.each(['23001', '23503'])('handles concurrent tag assignment (%s)', async (code) => {
+        tagDao.deleteIfUnused.mockRejectedValue(new QueryFailedError('DELETE', [], Object.assign(new Error(), { code })));
+        await expect(controller.deleteTag(1)).rejects.toThrow(ConflictException);
     });
 
     it('removes only a direct assignment while keeping the inherited tag visible', async () => {

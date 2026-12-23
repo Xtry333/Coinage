@@ -1,48 +1,50 @@
 @if (receiptDetails) {
     <div class="receipt-details-component">
-        <table class="receipt-details-table">
-            <tr>
-                <th>Description</th>
-                <td>{{ receiptDetails.description }}</td>
-            </tr>
-            @if (receiptDetails.amount !== null && receiptDetails.amount !== undefined) {
+        <div class="cg-panel">
+            <table class="receipt-details-table">
                 <tr>
-                    <th>Amount</th>
+                    <th>Description</th>
+                    <td>{{ receiptDetails.description }}</td>
+                </tr>
+                @if (receiptDetails.amount !== null && receiptDetails.amount !== undefined) {
+                    <tr>
+                        <th>Amount</th>
+                        <td>
+                            <span>{{ receiptDirectionDisplaySymbol }} {{ receiptDisplayAmount | plnCurrency }}</span>
+                        </td>
+                    </tr>
+                }
+                <tr>
+                    <th>Total Transferred</th>
                     <td>
-                        <span>{{ receiptDirectionDisplaySymbol }} {{ receiptDisplayAmount | plnCurrency }}</span>
+                        <span>{{ receiptDetails.totalTransferred | plnCurrency }} / {{ receiptDetails.totalAmount | plnCurrency }}</span>
+                        <span> ({{ remainingAmount | plnCurrency }})</span>
                     </td>
                 </tr>
-            }
-            <tr>
-                <th>Total Transferred</th>
-                <td>
-                    <span>{{ receiptDetails.totalTransferred | plnCurrency }} / {{ receiptDetails.totalAmount | plnCurrency }}</span>
-                    <span> ({{ remainingAmount | plnCurrency }})</span>
-                </td>
-            </tr>
-            <tr>
-                <th>Date</th>
-                <td>
-                    <span>{{ receiptDetails.date | date }}</span>
-                </td>
-            </tr>
-            @if (receiptDetails.nextTransferDate) {
                 <tr>
-                    <th>Next Transfer Date</th>
+                    <th>Date</th>
                     <td>
-                        <span>{{ receiptDetails.nextTransferDate | date }}</span>
+                        <span>{{ receiptDetails.date | date }}</span>
                     </td>
                 </tr>
-            }
-            <tr>
-                <th>Contractor</th>
-                <td>{{ receiptDetails.contractorName | ifNull }}</td>
-            </tr>
-            <tr>
-                <th>Tags</th>
-                <td><app-tag-badges [tags]="receiptDetails.tags" [receipt]="true"></app-tag-badges></td>
-            </tr>
-        </table>
+                @if (receiptDetails.nextTransferDate) {
+                    <tr>
+                        <th>Next Transfer Date</th>
+                        <td>
+                            <span>{{ receiptDetails.nextTransferDate | date }}</span>
+                        </td>
+                    </tr>
+                }
+                <tr>
+                    <th>Contractor</th>
+                    <td>{{ receiptDetails.contractorName | ifNull }}</td>
+                </tr>
+                <tr>
+                    <th>Tags</th>
+                    <td><app-tag-badges [tags]="receiptDetails.tags" [receipt]="true"></app-tag-badges></td>
+                </tr>
+            </table>
+        </div>
 
         <!-- Receipt Image Upload Section -->
         <div class="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
@@ -103,6 +105,7 @@
         }
 
         <app-transfers-table
+            class="cg-panel mt-4"
             [header]="'Transfers in receipt'"
             [transfers]="receiptDetails.allTransfers"
             [showTodayMarker]="true"

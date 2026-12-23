@@ -149,7 +149,7 @@ export class CreateEditTransferComponent implements OnInit {
             contractorId: transfer.contractorId ?? undefined,
             originAccountId: transfer.originAccount.id,
             targetAccountId: transfer.targetAccount.id === CONTRACTOR_ACCOUNT_ID ? null : transfer.targetAccount.id || null,
-            tagIds: (transfer.tags ?? []).filter((tag) => tag.isDirect).map((tag) => tag.id),
+            tagIds: (transfer.tags ?? []).filter((tag) => tag.isDirect && !(this.duplicateOf && tag.isArchived)).map((tag) => tag.id),
         };
         this.updateContractorOptions();
         this.includeTransferAccounts();

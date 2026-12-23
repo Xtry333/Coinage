@@ -5,6 +5,14 @@ export interface TagDTO {
     id: number;
     name: string;
     color: string | null;
+    isArchived?: boolean;
+}
+
+export interface TagUsageDTO extends TagDTO {
+    isArchived: boolean;
+    itemCount: number;
+    /** Distinct transfers using the tag directly or through an item. */
+    transferCount: number;
 }
 
 /** A unique effective tag. Both flags can be true without duplicating the tag. */

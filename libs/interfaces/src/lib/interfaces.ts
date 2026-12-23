@@ -14,6 +14,7 @@ export interface AccountDTO {
     isContractorAccount?: boolean;
 }
 
+/** @deprecated Use tags for new classification and reporting features. */
 export interface CategoryPathDTO {
     id: number;
     name: string;

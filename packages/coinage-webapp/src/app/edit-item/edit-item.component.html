@@ -1,5 +1,5 @@
 @if (selectedItemInputs) {
-    <div class="bg-gray-50 p-4 sm:ml-auto md:px-4">
+    <div class="min-w-0">
         <app-section header="Item Form">
             <form class="space-y-6" #itemForm="ngForm" (ngSubmit)="onClickSaveItem()">
                 <fieldset class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" [disabled]="saving">
@@ -29,7 +29,7 @@
                         />
                     </div>
                     <div class="space-y-2">
-                        <label class="block text-sm font-medium text-gray-700" for="itemCategory">Category</label>
+                        <label class="block text-sm font-medium text-gray-700" for="itemCategory">Category (deprecated)</label>
                         <ng-select
                             [(ngModel)]="selectedItemInputs.categoryId"
                             [items]="categories"

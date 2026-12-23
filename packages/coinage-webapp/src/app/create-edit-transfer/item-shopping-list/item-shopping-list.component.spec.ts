@@ -286,17 +286,21 @@ describe('ItemShoppingListComponent', () => {
         expect(changed).toHaveBeenCalledWith([historicalItem]);
     });
 
-    it('allows creating a new item when the active picker is empty', async () => {
-        component.selectedCategoryId = 5;
+    it.each([null, 5])('creates and adds an item with category selection %p', async (categoryId) => {
+        component.selectedCategoryId = categoryId;
         await load();
         expect(fixture.nativeElement.querySelector('ng-select')).not.toBeNull();
 
         const addedItem = await component.onAddNewItem('New milk');
 
-        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(null, null, 'New milk', 5));
+        expect(data.postCreateItem).toHaveBeenCalledWith(new CreateEditItemDTO(null, null, 'New milk', categoryId));
         expect(component.searchableItems).toEqual([addedItem]);
         expect(addedItem).toMatchObject({ id: 13, name: 'New milk' });
         expect(notifications.push).toHaveBeenCalledWith({ title: 'Item Created', message: 'New milk' });
+
+        component.selectedItem = new ShoppingListItem(addedItem.id, addedItem.name, 1, 5, 5, 0, null);
+        component.onClickAddNewItemToList();
+        expect(component.itemList[0]).toMatchObject({ id: 13, categoryId });
     });
 
     it('adds the total set discount without changing the gross line price and resets it for the next item', async () => {

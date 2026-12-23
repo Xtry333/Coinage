@@ -27,6 +27,19 @@ describe('TagSelectorComponent', () => {
         expect(changed).toHaveBeenLastCalledWith([]);
     });
 
+    it('retains existing archived tags without offering them for new assignments', async () => {
+        const archived = { ...tag, isArchived: true };
+        data.getTags.mockReturnValue(of([archived]));
+        component.tagIds = [1];
+        await component.ngOnInit();
+        expect(component.options).toEqual([archived]);
+        component.tagIds = [];
+        component.ngOnChanges();
+        expect(component.options).toEqual([]);
+        await expect(component.addTag(tag.name)).rejects.toThrow('archived');
+        expect(data.saveTag).not.toHaveBeenCalled();
+    });
+
     it('reuses an existing tag by name rather than creating a duplicate', async () => {
         await component.ngOnInit();
         expect(await component.addTag('  Holiday  ')).toEqual(tag);

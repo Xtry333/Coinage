@@ -7,7 +7,7 @@ export function uniqueTags(tags: readonly TagDTO[] = []): TagDTO[] {
     for (const tag of tags) {
         if (ids.has(tag.id)) continue;
         ids.add(tag.id);
-        unique.push({ id: tag.id, name: tag.name, color: tag.color });
+        unique.push({ id: tag.id, name: tag.name, color: tag.color, ...(tag.isArchived ? { isArchived: true } : {}) });
     }
     return unique.sort(compareTags);
 }

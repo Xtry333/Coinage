@@ -110,7 +110,7 @@ describe('EditItemComponent', () => {
     it('hides the companion section when the item has no incoming rules', async () => {
         await load();
         const element: HTMLElement = fixture.nativeElement;
-        const headings = Array.from(element.querySelectorAll('h3'), (heading) => heading.textContent?.trim());
+        const headings = Array.from(element.querySelectorAll('app-section h2'), (heading) => heading.textContent?.trim());
         expect(data.getItemLinkRules).toHaveBeenCalledWith(12, true);
         expect(headings).toContain('Linked-item rules');
         expect(headings).not.toContain('Linked-item rules (as companion)');

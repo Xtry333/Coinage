@@ -30,7 +30,9 @@ export class TransferDetailsDTO {
     public type!: TransferTypeEnum;
     public originAccount!: AccountDTO;
     public targetAccount!: AccountDTO;
+    /** @deprecated Use tags for classification. */
     public categoryPath!: CategoryPathDTO[];
+    /** @deprecated Use tags for classification. */
     public categoryId!: number;
     public tags!: EffectiveTagDTO[];
     public contractor?: string;

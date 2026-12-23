@@ -64,7 +64,7 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
         expect(find.mock.calls[0][0]?.where).toHaveLength(4);
     });
 
-    it('defines composite primary keys and cascade cleanup for both assignment tables', () => {
+    it('cleans up links on owner deletion but restricts deletion of assigned tags', () => {
         for (const [entity, table, ownerId] of [
             [Item, 'item_tag', 'item_id'],
             [Transfer, 'transfer_tag', 'transfer_id'],
@@ -72,7 +72,9 @@ describe('PostgreSQL tag queries and many-to-many metadata', () => {
             const relation = source.getMetadata(entity).relations.find((candidate) => candidate.propertyName === 'tags');
             expect(relation?.junctionEntityMetadata?.tableName).toBe(table);
             expect(relation?.junctionEntityMetadata?.primaryColumns.map((column) => column.databaseName)).toEqual([ownerId, 'tag_id']);
-            expect(relation?.junctionEntityMetadata?.foreignKeys.every((key) => key.onDelete === 'CASCADE')).toBe(true);
+            const keys = relation?.junctionEntityMetadata?.foreignKeys;
+            expect(keys?.find((key) => key.columnNames.includes(ownerId))?.onDelete).toBe('CASCADE');
+            expect(keys?.find((key) => key.columnNames.includes('tag_id'))?.onDelete).toBe('RESTRICT');
         }
     });
 

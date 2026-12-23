@@ -383,7 +383,8 @@ export class TransferController {
         duplicate?: Transfer,
     ): Promise<BaseResponseDTO> {
         assertNonnegativeTransferAmount(transfer.amount);
-        const directTags = transfer.tagIds !== undefined ? await this.tagDao.getByIds(transfer.tagIds) : undefined;
+        const existing = !duplicate && transfer.id ? { transferId: transfer.id } : undefined;
+        const directTags = transfer.tagIds !== undefined ? await this.tagDao.getByIds(transfer.tagIds, existing) : undefined;
         const category = await this.categoryDao.getById(transfer.categoryId);
         const account = await this.accountDao.getById(transfer.originAccountId);
         const targetAccount = await this.accountDao.getById(transfer.targetAccountId ?? 17);
@@ -556,6 +557,7 @@ export class TransferController {
 
         const duplicate = Object.assign(new Transfer(), transfer, {
             id: undefined,
+            tags: (transfer.tags ?? []).filter((tag) => !tag.isArchived),
             createdDate: undefined,
             editedDate: undefined,
             accountingDate: null,

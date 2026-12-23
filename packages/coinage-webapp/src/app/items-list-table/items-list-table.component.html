@@ -1,4 +1,4 @@
-<div class="items-table-container">
+<div class="items-table-container cg-panel overflow-x-auto">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <label class="flex items-center gap-2 text-sm text-gray-700">
             <input #archivedToggle [checked]="showArchived" (change)="onShowArchivedChanged(archivedToggle.checked)" name="showArchived" type="checkbox" />
@@ -30,7 +30,7 @@
                     }
                 </th>
                 <th class="text-left">
-                    <span>Category</span>
+                    <span title="Categories are deprecated. Use tags for new filters.">Category <small class="block">(deprecated)</small></span>
                     @if (showFilters) {
                         <app-table-filter
                             [filterName]="ItemTableColumn.Category"

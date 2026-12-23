@@ -1,0 +1,70 @@
+:host {
+    display: block;
+}
+
+table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+}
+
+th,
+td {
+    padding: 10px clamp(4px, 1vw, 16px);
+
+    &:nth-child(2) {
+        text-align: right;
+        width: 20%;
+    }
+
+    &:last-child {
+        width: 18%;
+        text-align: right;
+        white-space: nowrap;
+    }
+}
+
+thead th {
+    background: color-mix(in srgb, var(--cg-action) 9%, transparent);
+    color: var(--cg-muted);
+    font-size: 13px;
+    overflow-wrap: normal;
+
+    &:first-child {
+        border-radius: 12px 0 0 12px;
+    }
+    &:last-child {
+        border-radius: 0 12px 12px 0;
+    }
+}
+
+tbody :is(th, td) {
+    border-bottom: 1px solid var(--cg-line);
+}
+
+tbody th {
+    font-weight: 500;
+}
+
+.archived {
+    display: inline-block;
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--cg-muted);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+td.empty:last-child {
+    padding: 24px 0;
+    text-align: center;
+    color: var(--cg-muted);
+    white-space: normal;
+}
+
+@media (max-width: 480px) {
+    td button[appButton] {
+        padding-inline: 10px;
+    }
+}

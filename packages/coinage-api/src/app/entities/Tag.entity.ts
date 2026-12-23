@@ -14,9 +14,12 @@ export class Tag {
     @Column({ type: 'varchar', length: 7, nullable: true })
     public color!: string | null;
 
-    @ManyToMany(() => Item, (item) => item.tags, { onDelete: 'CASCADE', onUpdate: 'CASCADE' })
+    @Column({ type: 'boolean', name: 'is_archived', default: false })
+    public isArchived!: boolean;
+
+    @ManyToMany(() => Item, (item) => item.tags, { onDelete: 'RESTRICT', onUpdate: 'CASCADE' })
     public items!: Item[];
 
-    @ManyToMany(() => Transfer, (transfer) => transfer.tags, { onDelete: 'CASCADE', onUpdate: 'CASCADE' })
+    @ManyToMany(() => Transfer, (transfer) => transfer.tags, { onDelete: 'RESTRICT', onUpdate: 'CASCADE' })
     public transfers!: Transfer[];
 }

@@ -1,12 +1,14 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { QueryFailedError } from 'typeorm';
 
-import { ContractorController } from './contractors.controller';
 import { PartialProvider } from '../../test/partial-provider';
 import { AuthService } from '../auth/auth.service';
 import { ContractorDao } from '../daos/contractor.dao';
 import { UserDao } from '../daos/user.dao';
 import { Contractor } from '../entities/Contractor.entity';
 import { AuthGuard } from '../services/auth.guard';
+import { ContractorController } from './contractors.controller';
 
 function makeContractor(id: number, name: string): Contractor {
     const c = new Contractor();
@@ -22,6 +24,7 @@ describe('ContractorController', () => {
     beforeEach(async () => {
         contractorDao = {
             getActive: jest.fn(),
+            deleteIfUnused: jest.fn(),
             getById: jest.fn(),
             save: jest.fn(),
         };
@@ -52,6 +55,27 @@ describe('ContractorController', () => {
         }).compile();
 
         controller = module.get<ContractorController>(ContractorController);
+    });
+
+    describe('deleteContractor', () => {
+        it('returns success only when a row was deleted', async () => {
+            contractorDao.deleteIfUnused.mockResolvedValue({ affected: 1 });
+            await expect(controller.deleteContractor(8)).resolves.toEqual({ message: 'Contractor deleted.' });
+            expect(contractorDao.deleteIfUnused).toHaveBeenCalledWith(8);
+        });
+
+        it('distinguishes a contractor with transfers from a missing contractor', async () => {
+            contractorDao.deleteIfUnused.mockResolvedValue({ affected: 0 });
+            contractorDao.getById.mockResolvedValueOnce(makeContractor(8, 'Store')).mockRejectedValueOnce(new NotFoundException());
+            await expect(controller.deleteContractor(8)).rejects.toThrow(ConflictException);
+            await expect(controller.deleteContractor(9)).rejects.toThrow(NotFoundException);
+        });
+
+        it.each(['23001', '23503'])('returns a conflict if the foreign key blocks deletion (%s)', async (code) => {
+            const error = new QueryFailedError('DELETE', [], Object.assign(new Error(), { code }));
+            contractorDao.deleteIfUnused.mockRejectedValue(error);
+            await expect(controller.deleteContractor(8)).rejects.toThrow(ConflictException);
+        });
     });
 
     describe('getCategoryList', () => {

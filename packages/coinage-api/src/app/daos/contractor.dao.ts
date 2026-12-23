@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DeleteResult, EntityManager, Equal, Repository, UpdateResult } from 'typeorm';
 
+import { ContractorUsageDTO } from '@app/interfaces';
+
 import { BaseDao } from './base.dao';
 import { Contractor } from '../entities/Contractor.entity';
 
@@ -28,7 +30,23 @@ export class ContractorDao extends BaseDao {
         return this.contractorRepository.save(contractor);
     }
 
-    public async deleteById(id: number): Promise<DeleteResult> {
-        return await this.contractorRepository.delete({ id: Equal(id) });
+    public getUsage(): Promise<ContractorUsageDTO[]> {
+        return this.contractorRepository.query(`
+            SELECT c.id, c.name, c.is_archived AS "isArchived", COUNT(t.id)::int AS "transferCount"
+            FROM contractor c
+            LEFT JOIN transfer t ON t.contractor_id = c.id
+            WHERE c.is_active OR c.is_archived
+            GROUP BY c.id
+            ORDER BY LOWER(c.name), c.id
+        `);
+    }
+
+    public deleteIfUnused(id: number): Promise<DeleteResult> {
+        return this.contractorRepository
+            .createQueryBuilder()
+            .delete()
+            .where('id = :id', { id })
+            .andWhere('NOT EXISTS (SELECT 1 FROM transfer WHERE contractor_id = :id)')
+            .execute();
     }
 }

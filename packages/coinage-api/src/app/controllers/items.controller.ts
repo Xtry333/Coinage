@@ -183,7 +183,7 @@ export class ItemsController {
             entity.isArchived = item.isArchived;
         }
         if (item.tagIds !== undefined) {
-            entity.tags = await this.tagDao.getByIds(item.tagIds);
+            entity.tags = await this.tagDao.getByIds(item.tagIds, item.id ? { itemId: item.id } : undefined);
         }
 
         const inserted = await this.itemDao.save(entity);

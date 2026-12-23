@@ -69,7 +69,7 @@ export class Transfer extends WithDateEntity {
     @Column({ name: 'contractor_id', nullable: true })
     public contractorId!: number | null;
 
-    @ManyToOne(() => Contractor, { eager: true, onUpdate: 'CASCADE', onDelete: 'SET NULL' })
+    @ManyToOne(() => Contractor, { eager: true, onUpdate: 'CASCADE', onDelete: 'RESTRICT' })
     @JoinColumn({ name: 'contractor_id' })
     public contractor!: Contractor | null;
 
